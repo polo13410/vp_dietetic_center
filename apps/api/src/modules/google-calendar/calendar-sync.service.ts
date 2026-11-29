@@ -112,7 +112,8 @@ export class CalendarSyncService {
         const previousOwner = appt.googleEventOwnerId;
         const previous = await this.connections.authorizedClient(previousOwner);
         if (previous && previous !== 'revoked') {
-          await this.deleteEvent(previous, eventId, sendUpdates).catch(async (error) => {
+          const holding = { ...previous, calendarId: appt.googleCalendarId ?? previous.calendarId };
+          await this.deleteEvent(holding, eventId, sendUpdates).catch(async (error) => {
             // Her access is gone: the event stays in her calendar, the appointment moves on
             if (!isRevoked(error)) throw error;
             await this.connections.markRevoked(previousOwner);
@@ -130,15 +131,27 @@ export class CalendarSyncService {
           error: 'Accès à Google Agenda retiré',
         });
       }
+      // The calendar her event is in: another one than she now uses if she changed it since
+      const holding = eventId && appt.googleCalendarId ? appt.googleCalendarId : calendar.calendarId;
 
       if (appt.status === AppointmentStatus.CANCELLED) {
-        if (eventId) await this.deleteEvent(calendar, eventId, sendUpdates);
+        if (eventId) await this.deleteEvent({ ...calendar, calendarId: holding }, eventId, sendUpdates);
         return this.save(appointmentId, CalendarSyncStatus.SYNCED, { eventId: null, eventOwner: null });
+      }
+
+      // She picked another calendar: the event moves there, keeping its guests, without e-mails
+      if (eventId && holding !== calendar.calendarId) {
+        const moved = await this.moveEvent(calendar.client, eventId, holding, calendar.calendarId);
+        if (!moved) eventId = null;
       }
 
       const event = toCalendarEvent(appt);
       const id = await this.upsertEvent(calendar, event, sendUpdates, !!eventId);
-      return this.save(appointmentId, CalendarSyncStatus.SYNCED, { eventId: id, eventOwner: owner });
+      return this.save(appointmentId, CalendarSyncStatus.SYNCED, {
+        eventId: id,
+        eventOwner: owner,
+        calendarId: calendar.calendarId,
+      });
     } catch (error) {
       if (isRevoked(error)) {
         await this.connections.markRevoked(owner);
@@ -248,6 +261,21 @@ export class CalendarSyncService {
     return event.id;
   }
 
+  /** False when the event is no longer in the old calendar (deleted by hand): it is created again. */
+  private async moveEvent(client: OAuth2Client, eventId: string, from: string, to: string): Promise<boolean> {
+    try {
+      await client.request({
+        url: `${API}/${encodeURIComponent(from)}/events/${eventId}/move`,
+        method: 'POST',
+        params: { destination: to, sendUpdates: 'none' },
+      });
+      return true;
+    } catch (error) {
+      if (gone(error)) return false;
+      throw error;
+    }
+  }
+
   /** Already deleted (by hand in Google, or by an earlier try) is fine. */
   private async deleteEvent(calendar: Calendar, eventId: string, sendUpdates: string) {
     const url = `${API}/${encodeURIComponent(calendar.calendarId)}/events/${eventId}`;
@@ -261,7 +289,12 @@ export class CalendarSyncService {
   private async save(
     appointmentId: string,
     status: CalendarSyncStatus,
-    { eventId, eventOwner, error }: { eventId?: string | null; eventOwner?: string | null; error?: string } = {},
+    {
+      eventId,
+      eventOwner,
+      calendarId,
+      error,
+    }: { eventId?: string | null; eventOwner?: string | null; calendarId?: string; error?: string } = {},
   ): Promise<CalendarSyncStatus> {
     await this.prisma.appointment.update({
       where: { id: appointmentId },
@@ -270,6 +303,9 @@ export class CalendarSyncService {
         calendarSyncError: error ?? null,
         ...(eventId !== undefined && { googleEventId: eventId }),
         ...(eventOwner !== undefined && { googleEventOwnerId: eventId === null ? null : eventOwner }),
+        // No event, no calendar; otherwise the one it was just written to
+        ...(eventId === null && { googleCalendarId: null }),
+        ...(calendarId !== undefined && eventId && { googleCalendarId: calendarId }),
         ...(status === CalendarSyncStatus.SYNCED && { calendarSyncAttempts: 0, calendarSyncedAt: new Date() }),
       },
     });

@@ -10,6 +10,18 @@ import { decryptToken, encryptToken } from './token-crypto';
 
 /** Create, change and delete events: no access to the rest of her Google account. */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** The names of her calendars, to pick the one her appointments go to (optional). */
+export const CALENDAR_LIST_SCOPE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+
+const CALENDAR_LIST = 'https://www.googleapis.com/calendar/v3/users/me/calendarList';
+
+/** One of her calendars where events can be written. Her main one has the id `primary`. */
+export interface GoogleCalendarOption {
+  id: string;
+  name: string;
+  primary: boolean;
+  color: string | null;
+}
 
 export interface CalendarConnectionStatus {
   /** The sync is on for this deployment: otherwise the settings hide the section */
@@ -19,6 +31,10 @@ export interface CalendarConnectionStatus {
   inviteByDefault: boolean;
   /** She withdrew the access from her Google account: she has to connect again */
   revoked: boolean;
+  /** The calendar her appointments go to (`primary`: her main one) */
+  calendarId: string | null;
+  /** She gave access to the list of her calendars: she can pick one (else connect again) */
+  canChooseCalendar: boolean;
 }
 
 /**
@@ -57,6 +73,8 @@ export class CalendarConnectionService {
       googleEmail: connection?.googleEmail ?? null,
       inviteByDefault: connection?.inviteByDefault ?? true,
       revoked: !!connection?.revokedAt,
+      calendarId: connection?.calendarId ?? null,
+      canChooseCalendar: !!connection?.scopes.includes(CALENDAR_LIST_SCOPE),
     };
   }
 
@@ -117,12 +135,74 @@ export class CalendarConnectionService {
     return { id: connection.id, ...(await this.status(userId)) };
   }
 
-  async updateSettings(userId: string, inviteByDefault: boolean): Promise<CalendarConnectionStatus> {
+  async updateSettings(
+    userId: string,
+    { inviteByDefault, calendarId }: { inviteByDefault?: boolean; calendarId?: string },
+  ): Promise<CalendarConnectionStatus> {
     this.assertEnabled();
     const connection = await this.prisma.googleCalendarConnection.findUnique({ where: { userId } });
     if (!connection) throw new NotFoundException("Votre Google Agenda n'est pas connecté");
-    await this.prisma.googleCalendarConnection.update({ where: { userId }, data: { inviteByDefault } });
+
+    const changesCalendar = calendarId !== undefined && calendarId !== connection.calendarId;
+    if (changesCalendar && !(await this.listCalendars(userId)).some((c) => c.id === calendarId)) {
+      throw new BadRequestException("Cet agenda n'existe pas ou vous ne pouvez pas y ajouter d'événements.");
+    }
+    await this.prisma.googleCalendarConnection.update({
+      where: { userId },
+      data: { ...(inviteByDefault !== undefined && { inviteByDefault }), ...(changesCalendar && { calendarId }) },
+    });
+    if (changesCalendar) {
+      // Her upcoming events move to the new calendar, sent by the retry job within minutes
+      await this.prisma.appointment.updateMany({
+        where: { practitionerId: userId, googleEventId: { not: null }, startAt: { gte: new Date() } },
+        data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0, calendarSyncError: null },
+      });
+    }
     return this.status(userId);
+  }
+
+  /**
+   * Her calendars where events can be written (owner or editor), her main one first. Needs the
+   * list access, given when she connected (else she connects again).
+   */
+  async listCalendars(userId: string): Promise<GoogleCalendarOption[]> {
+    const calendar = await this.authorizedClient(userId);
+    if (calendar === null) throw new NotFoundException("Votre Google Agenda n'est pas connecté");
+    if (calendar === 'revoked') throw new BadRequestException("L'accès à votre Google Agenda a été retiré : reconnectez-le.");
+    const connection = await this.prisma.googleCalendarConnection.findUnique({ where: { userId }, select: { scopes: true } });
+    if (!connection?.scopes.includes(CALENDAR_LIST_SCOPE)) {
+      throw new BadRequestException("Reconnectez Google Agenda pour choisir l'agenda de vos rendez-vous.");
+    }
+
+    type Entry = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; backgroundColor?: string };
+    const items: Entry[] = [];
+    let pageToken: string | undefined;
+    try {
+      do {
+        const { data } = await calendar.client.request<{ items?: Entry[]; nextPageToken?: string }>({
+          url: CALENDAR_LIST,
+          params: { minAccessRole: 'writer', ...(pageToken && { pageToken }) },
+        });
+        items.push(...(data.items ?? []));
+        pageToken = data.nextPageToken;
+      } while (pageToken);
+    } catch (error) {
+      if ((error as { response?: { data?: { error?: string } } })?.response?.data?.error === 'invalid_grant') {
+        await this.markRevoked(userId);
+        throw new BadRequestException("L'accès à votre Google Agenda a été retiré : reconnectez-le.");
+      }
+      throw new BadRequestException("La liste de vos agendas ne s'est pas chargée. Réessayez.");
+    }
+
+    return items
+      .map((c) => ({
+        // Her main calendar is stored as "primary", like before she picked one
+        id: c.primary ? 'primary' : c.id,
+        name: c.summaryOverride ?? c.summary ?? c.id,
+        primary: !!c.primary,
+        color: c.backgroundColor ?? null,
+      }))
+      .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name, 'fr'));
   }
 
   /**

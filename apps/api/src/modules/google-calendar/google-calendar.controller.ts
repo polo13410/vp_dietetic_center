@@ -35,11 +35,17 @@ export class GoogleCalendarController {
     return this.connection.connect(user.id, dto.code);
   }
 
+  @Get('calendars')
+  @ApiOperation({ summary: 'Mes agendas Google où les rendez-vous peuvent aller (le principal en premier)' })
+  calendars(@CurrentUser() user: AccessUser) {
+    return this.connection.listCalendars(user.id);
+  }
+
   @Patch()
   @Audited({ action: AuditAction.UPDATE, entity: 'google_calendar' })
-  @ApiOperation({ summary: 'Inviter le patient par défaut ou non' })
+  @ApiOperation({ summary: "Inviter le patient par défaut ou non, choisir l'agenda des rendez-vous" })
   update(@CurrentUser() user: AccessUser, @Body() dto: UpdateGoogleCalendarDto) {
-    return this.connection.updateSettings(user.id, dto.inviteByDefault);
+    return this.connection.updateSettings(user.id, dto);
   }
 
   @Post('backfill')

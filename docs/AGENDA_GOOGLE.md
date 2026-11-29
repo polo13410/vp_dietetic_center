@@ -10,7 +10,7 @@
 > - la route de réessai est la seule ouverte sans le secret du proxy ; elle exige le jeton signé du compte `vp-<env>-scheduler` (`CALENDAR_SYNC_INVOKER`, `CALENDAR_SYNC_AUDIENCE`) ;
 > - toute la synchro est coupée tant que `CALENDAR_SYNC_ENABLED` n'est pas `true` (variable Terraform `calendar_sync_enabled`).
 >
-> Ajouts après la recette du 2026-11-29 :
+> Ajouts après la recette du 2026-11-29 (titre et lieu de l'événement : voir § 3) :
 > - **choix de l'agenda** : Paramètres › Google Agenda liste ses agendas où elle peut écrire (droit `calendar.calendarlist.readonly`, demandé avec `calendar.events`). Changer d'agenda y déplace ses événements à venir (`events.move`, sans e-mail) ; chaque rendez-vous retient l'agenda de son événement (`googleCalendarId`). Connectée avant cet ajout, elle reconnecte une fois pour donner la liste ;
 > - **reconnexion** : ses rendez-vous à venir en échec repassent en attente et sont renvoyés.
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
@@ -39,7 +39,7 @@
    - en mode « Testing », le refresh token **expire au bout de 7 jours** : à exclure ;
    - **retenu** : passer l'app en **« In production » sans validation**. Google tolère une app non validée tant qu'elle sert un usage personnel : moins de 100 utilisateurs, tous connus de nous. Les jetons n'expirent pas. En contrepartie, chaque praticienne voit **une fois** l'écran « Google n'a pas validé cette application » quand elle connecte son agenda (« Paramètres avancés » → « Continuer »). La connexion à l'app (openid/email) n'est pas touchée : l'autorisation de l'agenda est demandée à part, dans Paramètres ;
    - plus tard, si l'app s'ouvre à d'autres cabinets : demander la validation Google (page de confidentialité publique sur un domaine vérifié, vidéo de démo, quelques jours à quelques semaines). Rien à changer dans le code.
-2. **Titre de l'événement.** Il est visible par le patient **et** par la praticienne. Proposition : `Consultation – {Prénom Nom praticienne}`. La praticienne voit le patient dans la liste des invités. Si le patient n'est pas invité, le titre est `{Prénom Nom patient} – {type}`, puisque personne d'autre ne le voit.
+2. **Titre de l'événement.** Il est visible par le patient **et** par la praticienne. **Décidé le 2026-11-29 à la recette** : `Consultation - {Prénom Nom praticienne} - {Prénom Nom patient}`, le même qu'il soit invité ou non (plus clair pour tout le monde).
 3. **Case « Envoyer l'invitation au patient »** : cochée par défaut si le patient a un e-mail ? Proposition : oui, avec un réglage par praticienne pour changer ce défaut.
 4. **Rendez-vous existants à la connexion** : les importer dans Google (rendez-vous futurs, **sans** envoyer d'invitation) ? Proposition : oui, avec un bouton « Ajouter mes rendez-vous à venir ».
 
@@ -49,7 +49,7 @@
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `summary`                     | voir décision 2                                                                                            |
 | `start` / `end`               | `startAt` / `endAt`, `timeZone: Europe/Paris`                                                              |
-| `location`                    | adresse du cabinet (`address, zipCode city`) en présentiel ; vide sinon                                    |
+| `location`                    | adresse du cabinet (`address, zipCode city`) en présentiel, **sans son nom** (un repère à elle, « cab 1 ») ; vide sinon |
 | `description`                 | uniquement pratique : « Rendez-vous par téléphone » / « en visio », téléphone du cabinet. **Jamais** le motif (`reason`), la formule ni rien de médical |
 | `attendees`                   | `[{ email: patient.email }]` si invitation, sinon vide                                                     |
 | `extendedProperties.private`  | `{ appointmentId }` : visible seulement dans l'agenda de la praticienne                                     |

@@ -40,6 +40,8 @@ const appointment = (
   practice: { id: 'pr-aix', name: 'Cabinet d’Aix' },
   reason: null,
   consultation: null,
+  invitePatient: false,
+  calendarSyncStatus: 'NONE',
   createdAt: NOW.toISOString(),
   updatedAt: NOW.toISOString(),
   ...extra,

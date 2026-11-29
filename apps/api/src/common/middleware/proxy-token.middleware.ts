@@ -3,8 +3,13 @@ import { timingSafeEqual } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 
 const HEADER = 'x-proxy-token';
-/** Cloud Run's startup probe and CD call it directly; it reveals nothing. */
-const OPEN_PATHS = new Set(['/api/v1/health']);
+/**
+ * Called directly, not through the frontend:
+ * - the health check: Cloud Run's startup probe and CD; it reveals nothing;
+ * - the Google Calendar retry job: Cloud Scheduler, checked by its own guard (Google-signed
+ *   token of the scheduler's service account, see SchedulerGuard).
+ */
+const OPEN_PATHS = new Set(['/api/v1/health', '/api/v1/internal/calendar-sync/retry']);
 
 /**
  * Only the frontend's nginx may call the API: it adds a shared secret header to every

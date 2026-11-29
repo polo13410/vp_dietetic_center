@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router';
 import { type AgendaAppointment, AgendaGrid } from '../../components/appointments/AgendaGrid';
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
 import { AppointmentsTable } from '../../components/appointments/AppointmentsTable';
+import { CalendarRevokedBanner } from '../../components/appointments/CalendarRevokedBanner';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
 import { Button } from '../../components/ui/button';
@@ -85,6 +86,7 @@ export default function AppointmentsPage() {
       />
 
       <div className="space-y-4">
+        <CalendarRevokedBanner />
         <Card className="flex flex-wrap items-center gap-3 p-3">
           <SegmentedControl label="Affichage" options={VIEWS} value={view} onChange={(next) => set({ view: next })} />
           {view !== 'list' && (

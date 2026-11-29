@@ -123,16 +123,18 @@ describe.skipIf(!url)('lot 15 migration on existing data', () => {
 
   it('places her sessions and in-person appointments in it, not the video ones', async () => {
     const practice = await db.practice.findFirstOrThrow({ where: { practitionerId: 'u-val' } });
-    // Only the columns of that time: later migrations (lot 16) added others
+    // Only the columns of that time: later migrations (lots 16 and 17) added others
     expect(await db.consultation.findUnique({ where: { id: 'c-1' }, select: { practiceId: true } })).toMatchObject({
       practiceId: practice.id,
     });
-    expect(await db.appointment.findUnique({ where: { id: 'a-cab' } })).toMatchObject({
+    const appointment = (id: string) =>
+      db.appointment.findUnique({ where: { id }, select: { practiceId: true, formulaId: true, reason: true } });
+    expect(await appointment('a-cab')).toMatchObject({
       practiceId: practice.id,
       formulaId: null,
       reason: 'Bilan',
     });
-    expect(await db.appointment.findUnique({ where: { id: 'a-visio' } })).toMatchObject({ practiceId: null });
+    expect(await appointment('a-visio')).toMatchObject({ practiceId: null });
   });
 
   it('gives each formula a duration: an hour for « Bilan », 45 minutes otherwise', async () => {

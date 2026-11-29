@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { AppointmentDto } from '@vp/types';
 import { Loader2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -43,9 +44,17 @@ const schema = z.object({
   type: z.enum(['IN_PERSON', 'VIDEO', 'PHONE']),
   practiceId: z.string(),
   reason: z.string().optional(),
+  /** Google Calendar: the patient gets the invitation */
+  invitePatient: z.boolean(),
 });
 
 type FormData = z.infer<typeof schema>;
+
+/** Said after saving when the appointment did not reach Google Calendar at once */
+const CALENDAR_NOTES = {
+  PENDING: 'Il sera ajouté à Google Agenda dans quelques minutes.',
+  FAILED: 'Il n’a pas pu être ajouté à Google Agenda : vérifiez la connexion dans les Paramètres.',
+} as const;
 
 const DURATIONS = [
   { value: '30', label: '30 min' },
@@ -68,6 +77,7 @@ const EMPTY: FormData = {
   type: 'IN_PERSON',
   practiceId: '',
   reason: '',
+  invitePatient: false,
 };
 
 interface AppointmentFormDialogProps {
@@ -117,13 +127,19 @@ export function AppointmentFormDialog({
     defaultValues: bookingDefaults(defaultValues),
   });
 
-  const [patientId, type, formulaId] = useWatch({ control, name: ['patientId', 'type', 'formulaId'] });
+  const [patientId, type, formulaId, invitePatient] = useWatch({
+    control,
+    name: ['patientId', 'type', 'formulaId', 'invitePatient'],
+  });
   const { data: options, isFetching, isError, refetch } = useBookingOptions(patientId || undefined, open);
   const formulas = useMemo(() => options?.formulas ?? [], [options]);
   const practices = useMemo(() => options?.practices ?? [], [options]);
   const formulaGone = !!booked?.formula && !formulas.some((f) => f.id === booked.formula?.id);
   const practiceGone = !!booked?.practice && !practices.some((p) => p.id === booked.practice?.id);
   const showPractice = type === 'IN_PERSON' && practices.length + (practiceGone ? 1 : 0) > 1;
+  // Set when the appointment goes to the practitioner's Google Calendar
+  const calendar = options?.calendar ?? null;
+  const patientEmail = calendar?.patientEmail ?? null;
 
   // Compared by content: a parent passing a new but equal object on each render must not wipe
   // what is being typed (or the patient just created)
@@ -159,6 +175,12 @@ export function AppointmentFormDialog({
     }
   }, [open, isEdit, isFetching, patientId, options, formulas, getValues, setValue]);
 
+  // A new appointment: « Inviter le patient » as she set it, when the patient has an e-mail
+  useEffect(() => {
+    if (!open || isEdit || !options || getValues('patientId') !== patientId) return;
+    setValue('invitePatient', !!options.calendar?.inviteByDefault && !!options.calendar.patientEmail);
+  }, [open, isEdit, options, patientId, getValues, setValue]);
+
   const changePatient = (id: string) => {
     if (id === patientId) return;
     setValue('formulaId', '');
@@ -186,14 +208,21 @@ export function AppointmentFormDialog({
         // The API puts an in-person appointment in her default practice when none is given
         ...(data.type === 'IN_PERSON' && data.practiceId ? { practiceId: data.practiceId } : {}),
         reason: data.reason?.trim() || null,
+        ...(calendar && { invitePatient: data.invitePatient && !!patientEmail }),
       };
-      return isEdit ? api.patch(`/appointments/${editId}`, payload) : api.post('/appointments', payload);
+      return isEdit
+        ? api.patch<AppointmentDto>(`/appointments/${editId}`, payload)
+        : api.post<AppointmentDto>('/appointments', payload);
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       queryClient.invalidateQueries({ queryKey: ['appointment'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      toast({ title: isEdit ? 'Rendez-vous modifié' : 'Rendez-vous pris' });
+      const calendarNote = CALENDAR_NOTES[response?.data?.calendarSyncStatus as keyof typeof CALENDAR_NOTES];
+      toast({
+        title: isEdit ? 'Rendez-vous modifié' : 'Rendez-vous pris',
+        ...(calendarNote && { description: calendarNote }),
+      });
       onOpenChange(false);
     },
   });
@@ -363,6 +392,33 @@ export function AppointmentFormDialog({
             <Field label="Note" hint="Facultatif. Par exemple : apporter ses analyses.">
               <Textarea {...register('reason')} rows={2} className="min-h-20" />
             </Field>
+
+            {calendar && (
+              <div className="space-y-1">
+                <label className={cn('flex min-h-11 items-center gap-3 text-base', !patientEmail && 'text-muted-foreground')}>
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    disabled={!patientEmail}
+                    {...register('invitePatient')}
+                    checked={!!patientEmail && invitePatient}
+                  />
+                  <span>
+                    Envoyer l’invitation Google Agenda
+                    {patientEmail && (
+                      <>
+                        {' '}à <span className="break-words">{patientEmail}</span>
+                      </>
+                    )}
+                  </span>
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  {patientEmail
+                    ? 'Le patient reçoit aussi les changements et l’annulation.'
+                    : 'Ce patient n’a pas d’e-mail : ajoutez-le dans sa fiche pour lui envoyer l’invitation.'}
+                </p>
+              </div>
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

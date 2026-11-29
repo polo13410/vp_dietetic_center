@@ -28,3 +28,13 @@ variable "db_password" {
   type        = string
   sensitive   = true
 }
+
+variable "calendar_sync_enabled" {
+  description = <<-EOT
+    Appointments pushed to the practitioners' Google Calendar (docs/AGENDA_GOOGLE.md). Turn on
+    once bootstrap has created the scheduler account and google-oauth-client-secret has a value:
+    the API refuses to start without it.
+  EOT
+  type        = bool
+  default     = false
+}

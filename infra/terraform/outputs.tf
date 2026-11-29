@@ -18,6 +18,10 @@ output "frontend_url" {
   value = google_cloud_run_v2_service.frontend.uri
 }
 
+output "calendar_sync_retry_job" {
+  value = var.calendar_sync_enabled ? google_cloud_scheduler_job.calendar_sync_retry[0].name : null
+}
+
 # ─── Artifact Registry ───────────────────────────────────────
 
 output "artifact_registry_url" {

@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AppointmentType } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 /** Optional, but when sent it may be null (cleared). */
 const nullable = ValidateIf((_, value) => value !== null && value !== undefined);
@@ -42,4 +42,11 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(2000)
   reason?: string | null;
+
+  @ApiPropertyOptional({
+    description: "Google Agenda : le patient reçoit l'invitation (il lui faut un e-mail)",
+  })
+  @IsOptional()
+  @IsBoolean()
+  invitePatient?: boolean;
 }

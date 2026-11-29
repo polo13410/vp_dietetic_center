@@ -41,7 +41,8 @@ Also add the domain to the OAuth client's authorized JavaScript origins (Google 
 
 The API's own `run.app` address is public, but it only answers requests carrying the
 `<env>-proxy-token` secret, which the frontend's nginx adds to everything it forwards under
-`/api`. Direct calls get a 403 (only `/api/v1/health` is open, for the startup probe and CD).
+`/api`. Direct calls get a 403 (only `/api/v1/health` is open, for the startup probe and CD, and
+the Google Calendar retry job, which checks Cloud Scheduler's signed token instead).
 
 ## Sign-in
 
@@ -49,6 +50,28 @@ Google is the only way to sign in (no passwords, and the app sends no e-mail): t
 ID token against the `google-oauth-client-id` secret. The sign-in without Google used for local
 development (`DEV_LOGIN=true`) is never set here, and the API refuses to start with it on Cloud
 Run. Accounts are created with `apps/api/prisma/create-user.cjs` (see `apps/api/README.md`).
+
+## Google Calendar
+
+Appointments can be pushed to each practitioner's Google Calendar, with Google's invitation to the
+patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
+(`calendar_sync_enabled = false`). To turn it on for an environment:
+
+1. Google Cloud console › APIs & Services › OAuth consent screen: add the
+   `https://www.googleapis.com/auth/calendar.events` scope and check that the app is
+   **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
+   practitioners see Google's « unverified app » screen once, when they connect their calendar.
+2. Re-run bootstrap (Calendar and Cloud Scheduler APIs, `vp-<env>-scheduler` account,
+   `<env>-token-encryption-key`), then give `google-oauth-client-secret` the client secret of the
+   same OAuth client as sign-in (bootstrap prints the command).
+3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret,
+   the encryption key and the scheduler settings, and a Cloud Scheduler job calls
+   `POST /api/v1/internal/calendar-sync/retry` every 10 minutes with a Google-signed token of
+   `vp-<env>-scheduler`. That path is the only one open without the proxy token; the API checks
+   the token's account and audience instead.
+
+Never rotate `<env>-token-encryption-key`: the stored refresh tokens could no longer be read and
+every practitioner would have to connect her calendar again.
 
 ## Database access
 

@@ -136,6 +136,30 @@ export interface MeDto {
   recoveryCodesLeft: number;
 }
 
+// ─── Google Calendar (lot 17) ───────────────────────────────────────────────────
+
+/** Where an appointment stands with the practitioner's Google Calendar */
+export type CalendarSyncStatus = 'NONE' | 'PENDING' | 'SYNCED' | 'FAILED';
+
+/** GET /me/google-calendar (and the answer of every change to it) */
+export interface GoogleCalendarStatusDto {
+  /** The sync is on for this deployment: otherwise the section is hidden */
+  enabled: boolean;
+  connected: boolean;
+  googleEmail: string | null;
+  /** « Inviter le patient » ticked by default on a new appointment */
+  inviteByDefault: boolean;
+  /** She withdrew the access in her Google account: to connect again */
+  revoked: boolean;
+}
+
+/** POST /me/google-calendar/backfill */
+export interface GoogleCalendarBackfillResult {
+  added: number;
+  /** Not sent yet: the retry job sends them */
+  pending: number;
+}
+
 /** POST /auth/google: Google is done, the code of her authenticator app is still to type. */
 export interface TwoFactorChallengeDto {
   twoFactor: 'setup' | 'verify';
@@ -473,6 +497,9 @@ export interface AppointmentDto {
   /** Optional note */
   reason: string | null;
   consultation?: { id: string } | null;
+  /** Google Calendar (lot 17): the patient gets Google's invitation */
+  invitePatient: boolean;
+  calendarSyncStatus: CalendarSyncStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -487,6 +514,8 @@ export interface CreateAppointmentDto {
   /** In person: defaults to her default practice. Ignored for video and phone. */
   practiceId?: string | null;
   reason?: string | null;
+  /** Google Calendar: the patient gets the invitation (needs his e-mail) */
+  invitePatient?: boolean;
 }
 
 /** GET /appointments/options?patientId=: what an appointment of that patient can be booked with. */
@@ -496,6 +525,11 @@ export interface BookingOptionsDto {
   formulas: Pick<FormulaDto, 'id' | 'label' | 'priceCents' | 'durationMinutes'>[];
   /** Her active practices, the default one first */
   practices: Pick<PracticeDto, 'id' | 'name' | 'address' | 'zipCode' | 'city' | 'isDefault'>[];
+  /**
+   * With a patient: set when the appointment goes to the practitioner's Google Calendar, to offer
+   * the invitation (null otherwise)
+   */
+  calendar?: { inviteByDefault: boolean; patientEmail: string | null } | null;
 }
 
 export interface UpdateAppointmentDto extends Partial<CreateAppointmentDto> {

@@ -29,6 +29,11 @@ describe('proxyTokenMiddleware', () => {
     expect(run('s3cret-value', '/api/v1/health').next).toHaveBeenCalled();
   });
 
+  it('leaves the Google Calendar retry job to its own guard (Cloud Scheduler)', () => {
+    expect(run('s3cret-value', '/api/v1/internal/calendar-sync/retry').next).toHaveBeenCalled();
+    expect(run('s3cret-value', '/api/v1/internal/calendar-sync/other').next).not.toHaveBeenCalled();
+  });
+
   it('accepts everything when no secret is configured (development)', () => {
     expect(run(undefined, '/api/v1/patients').next).toHaveBeenCalled();
   });

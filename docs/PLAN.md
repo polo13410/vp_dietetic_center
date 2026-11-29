@@ -1,7 +1,7 @@
 # Plan directeur — VP Dietetic Center
 
 > Référence pour toute personne (ou agent) qui travaille sur le projet : ce que fait l'app, comment elle est construite et déployée, ce qui reste à faire.
-> Mis à jour le 2026-11-24, après la refonte métier et UX ([REFONTE.md](REFONTE.md), lots 0 à 10 et 12 à 16). La charte visuelle est dans [DESIGN.md](DESIGN.md).
+> Mis à jour le 2026-11-29, après la refonte métier et UX ([REFONTE.md](REFONTE.md), lots 0 à 10 et 12 à 16) et l'ajout des rendez-vous dans Google Agenda ([AGENDA_GOOGLE.md](AGENDA_GOOGLE.md), lot 17). La charte visuelle est dans [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -153,12 +153,13 @@ Le domaine `dietetiquecenter.fr` est chez LWS (site vitrine actuel). Les enregis
 
 ```
 User ─── rôle, préférences (thème), sessions (RefreshToken)
+ ├── GoogleCalendarConnection ─── son Google Agenda (jeton chiffré, invitation par défaut, accès retiré)
  ├── PractitionerProfile ─── son activité (nom, SIRET, ADELI/RPPS, mention TVA, pied de facture)
  ├── Practice ─── ses cabinets (adresse, SIRET facultatif, par défaut, archivé)
  ├── Formula ─── ses tarifs = types de rendez-vous (libellé, prix, durée, ordre, archivé)
  └── Payer ─── organismes qui prennent en charge (rythme de facturation, archivé)
 Patient ─── appartient à une praticienne ; sexe, âge déclaré, situation, médecin traitant, archivedAt, consentements (Consent)
- ├── Appointment ─── rendez-vous (formule, cabinet, lieu, statut)
+ ├── Appointment ─── rendez-vous (formule, cabinet, lieu, statut, invitation et synchro Google Agenda)
  │    └── Consultation ─── séance : copie de la formule et du prix, cabinet, paiement, remise,
  │                         répartition patient / organisme, textes ; liée ou non au rendez-vous
  ├── Measurement ─── une valeur par type (MetricType) et par date, note, liée ou non à une séance
@@ -190,6 +191,7 @@ AuditLog ─── qui, quoi, quand, sur quel patient
 - **Journal d'accès** : décorateur `@Audited` + intercepteur global ; consultation et modification des dossiers, exports (PDF, CSV, documents), connexions. Visible par l'admin (page Journal d'accès) et sur chaque dossier.
 - **En-têtes** : helmet côté API ; CSP (avec `'wasm-unsafe-eval'` pour le moteur de mise en page des PDF, jamais `'unsafe-eval'`), X-Frame-Options, nosniff côté nginx. Les réponses `/api` sont `no-store`.
 - **Secrets** : uniquement dans Secret Manager (prod/staging) ou `.env` (local). Aucune clé de compte de service (interdit par une règle d'organisation). Tous les secrets ont été renouvelés le 2026-11-20 après l'incident du 16 octobre.
+- **Google Agenda** (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : la praticienne autorise l'accès à son agenda depuis Paramètres, avec le compte Google de sa connexion, et seulement `calendar.events`. Le jeton de renouvellement est chiffré en AES-256-GCM (`TOKEN_ENCRYPTION_KEY`). Les événements ne contiennent que la date, le lieu et son nom : jamais la note ni le dossier. Les logs n'écrivent jamais une erreur Google entière (elle contient le jeton). La route de réessai n'accepte que Cloud Scheduler (jeton signé par Google).
 - **RGPD** : minimisation (seulement ce qui sert à son suivi), consentements tracés, accès réservé à la praticienne du patient, journal des accès.
 
 ---
@@ -238,12 +240,14 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 - Nettoyage, tests de bout en bout en CI, seuils de couverture remontés, documentation à jour (lot 9).
 - Documents dans Cloud Storage avec aperçu, journal d'accès, API accessible uniquement par le frontend.
 - Staging en ligne sur son domaine, région Paris, coupure budgétaire.
+- Secret du client OAuth Google renouvelé le 2026-11-21 (Google Agenda est la première fonction qui s'en sert).
 - Import de ses patients existants depuis ses fichiers Numbers (un par patient), relus avant l'enregistrement.
+- Rendez-vous dans le Google Agenda de la praticienne, avec l'invitation au patient (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : codé, à activer par environnement.
 
 ### À faire
 
 1. **Recette avec Valérie** ([REFONTE.md](REFONTE.md), lot 11) : compte de démonstration sur staging, parcours sans aide sur son iPad, questions encore ouvertes (§ 5), liste d'ajustements classés qui devient le plan suivant.
-2. **Rotation du secret du client OAuth** Google (côté propriétaire ; l'app n'utilise que l'identifiant client, rien à changer dans le code).
+2. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
 3. **Mise en production** :
    - `ENVS=prod` pour le bootstrap ;
    - `terraform apply` avec `env=prod` ;
@@ -263,6 +267,6 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 
 ## 8. Variables d'environnement
 
-Les modèles commentés sont dans `apps/api/.env.example` et `apps/frontend/.env.example`. En staging/prod, Terraform les fournit aux services Cloud Run, et les valeurs sensibles viennent de Secret Manager : `DATABASE_URL`, `JWT_SECRET`, `PROXY_TOKEN`, `GOOGLE_CLIENT_ID`. Le frontend ne lit que `VITE_GOOGLE_CLIENT_ID`, fourni au build par la CD.
+Les modèles commentés sont dans `apps/api/.env.example` et `apps/frontend/.env.example`. En staging/prod, Terraform les fournit aux services Cloud Run, et les valeurs sensibles viennent de Secret Manager : `DATABASE_URL`, `JWT_SECRET`, `PROXY_TOKEN`, `GOOGLE_CLIENT_ID`, et pour Google Agenda `GOOGLE_CLIENT_SECRET` et `TOKEN_ENCRYPTION_KEY`. Google Agenda ajoute aussi `CALENDAR_SYNC_ENABLED`, `CALENDAR_SYNC_INVOKER` et `CALENDAR_SYNC_AUDIENCE` (avec la variable Terraform `calendar_sync_enabled`). Le frontend ne lit que `VITE_GOOGLE_CLIENT_ID`, fourni au build par la CD.
 
 Tests : `TEST_DATABASE_URL` (tests de l'API sur une vraie base, migrée, dédiée aux tests ; sans elle, ces tests sont sautés) et `E2E_DATABASE_URL` (tests de bout en bout, base reconstruite à chaque lancement ; par défaut `vp_e2e` en local).

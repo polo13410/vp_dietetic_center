@@ -68,7 +68,9 @@ function serve(me: MeDto) {
             ? activity
             : url === '/me/practices'
               ? practices
-              : formulas,
+              : url === '/me/google-calendar'
+                ? { enabled: false }
+                : formulas,
     }),
   );
   api.patch.mockImplementation((url: string, body: object) =>

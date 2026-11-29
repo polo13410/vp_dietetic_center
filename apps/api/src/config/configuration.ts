@@ -1,4 +1,5 @@
 import { devLoginEnabled } from '../modules/auth/dev-login/dev-login-enabled';
+import { googleCalendarConfig } from '../modules/google-calendar/google-calendar-config';
 
 /**
  * The JWT signing secret. A known default is only acceptable in development: in production a
@@ -30,6 +31,10 @@ export const configuration = () => ({
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID ?? '',
   },
+
+  // Appointments pushed to the practitioners' Google Calendar (lot 17). Off by default; once on,
+  // a missing client secret or encryption key throws here: the API refuses to start.
+  googleCalendar: googleCalendarConfig(),
 
   // Sign-in without Google (local development and tests). Asked for on staging or prod, it
   // throws here: the API refuses to start.

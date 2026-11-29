@@ -1,0 +1,208 @@
+# Lot 17 — Rendez-vous dans Google Agenda
+
+> Plan d'implémentation, rédigé le 2026-11-29. Rien n'est codé.
+> Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
+
+---
+
+## 1. Périmètre
+
+**Dans le lot**
+
+- Synchro dans un seul sens : app → Google Agenda. L'app reste la source de vérité.
+- Création, modification (date, durée, lieu, type, patient) et annulation d'un rendez-vous → création, mise à jour et suppression de l'événement Google.
+- Invitation au patient (`attendees` + `sendUpdates=all`) si une case est cochée et que le patient a un e-mail. Google envoie aussi les mises à jour et l'annulation.
+- Connexion et déconnexion du Google Agenda dans Paramètres, pour les praticiennes seulement.
+- Réessai automatique quand Google ne répond pas, et un statut visible sur le rendez-vous.
+
+**Hors lot (plus tard, si besoin)**
+
+- Lire Google Agenda pour bloquer les créneaux déjà pris (synchro dans les deux sens).
+- Ramener dans l'app un événement déplacé ou supprimé directement dans Google.
+- Lien Google Meet automatique pour les rendez-vous en visio (facile à ajouter : `conferenceData`, voir § 9).
+
+## 2. Décisions à valider avant de coder
+
+1. **Comptes Gmail perso (décidé le 2026-11-29)**, donc écran de consentement **External**. `calendar.events` est une autorisation **sensible** :
+   - en mode « Testing », le refresh token **expire au bout de 7 jours** : à exclure ;
+   - **retenu** : passer l'app en **« In production » sans validation**. Google tolère une app non validée tant qu'elle sert un usage personnel : moins de 100 utilisateurs, tous connus de nous. Les jetons n'expirent pas. En contrepartie, chaque praticienne voit **une fois** l'écran « Google n'a pas validé cette application » quand elle connecte son agenda (« Paramètres avancés » → « Continuer »). La connexion à l'app (openid/email) n'est pas touchée : l'autorisation de l'agenda est demandée à part, dans Paramètres ;
+   - plus tard, si l'app s'ouvre à d'autres cabinets : demander la validation Google (page de confidentialité publique sur un domaine vérifié, vidéo de démo, quelques jours à quelques semaines). Rien à changer dans le code.
+2. **Titre de l'événement.** Il est visible par le patient **et** par la praticienne. Proposition : `Consultation – {Prénom Nom praticienne}`. La praticienne voit le patient dans la liste des invités. Si le patient n'est pas invité, le titre est `{Prénom Nom patient} – {type}`, puisque personne d'autre ne le voit.
+3. **Case « Envoyer l'invitation au patient »** : cochée par défaut si le patient a un e-mail ? Proposition : oui, avec un réglage par praticienne pour changer ce défaut.
+4. **Rendez-vous existants à la connexion** : les importer dans Google (rendez-vous futurs, **sans** envoyer d'invitation) ? Proposition : oui, avec un bouton « Ajouter mes rendez-vous à venir ».
+
+## 3. Contenu de l'événement
+
+| Champ Google                  | Valeur                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `summary`                     | voir décision 2                                                                                            |
+| `start` / `end`               | `startAt` / `endAt`, `timeZone: Europe/Paris`                                                              |
+| `location`                    | adresse du cabinet (`address, zipCode city`) en présentiel ; vide sinon                                    |
+| `description`                 | uniquement pratique : « Rendez-vous par téléphone » / « en visio », téléphone du cabinet. **Jamais** le motif (`reason`), la formule ni rien de médical |
+| `attendees`                   | `[{ email: patient.email }]` si invitation, sinon vide                                                     |
+| `extendedProperties.private`  | `{ appointmentId }` : visible seulement dans l'agenda de la praticienne                                     |
+| `reminders`                   | réglages par défaut de l'agenda                                                                             |
+| `guestsCanModify` / `guestsCanInviteOthers` | `false`                                                                                       |
+
+RGPD : l'événement passe par Google, comme les e-mails de la praticienne. À ajouter au registre des traitements et à l'information patient. Rien de médical ne sort de l'app.
+
+## 4. Modèle de données (migration Prisma)
+
+```prisma
+/// Google Agenda d'une praticienne (lot 17)
+model GoogleCalendarConnection {
+  id                    String    @id @default(uuid())
+  userId                String    @unique @map("user_id")
+  googleEmail           String    @map("google_email")
+  calendarId            String    @default("primary") @map("calendar_id")
+  /// Refresh token chiffré (AES-256-GCM : iv.tag.ciphertext en base64)
+  refreshTokenEncrypted String    @map("refresh_token_encrypted")
+  scopes                String[]
+  /// Invitation cochée par défaut sur un nouveau rendez-vous
+  inviteByDefault       Boolean   @default(true) @map("invite_by_default")
+  connectedAt           DateTime  @default(now()) @map("connected_at")
+  /// Rempli quand Google refuse le jeton (invalid_grant) : à reconnecter
+  revokedAt             DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("google_calendar_connection")
+}
+
+enum CalendarSyncStatus {
+  NONE      // praticienne non connectée, ou rien à faire
+  PENDING   // à envoyer ou à réessayer
+  SYNCED
+  FAILED    // abandon après N essais, ou jeton révoqué
+}
+```
+
+Sur `Appointment` :
+
+```prisma
+  invitePatient     Boolean            @default(false) @map("invite_patient")
+  googleEventId     String?            @map("google_event_id")
+  /// Agenda où vit l'événement (pour le supprimer si la praticienne change)
+  googleCalendarOwnerId String?        @map("google_calendar_owner_id")
+  calendarSyncStatus CalendarSyncStatus @default(NONE) @map("calendar_sync_status")
+  calendarSyncAttempts Int             @default(0) @map("calendar_sync_attempts")
+  calendarSyncError String?            @map("calendar_sync_error")
+  calendarSyncedAt  DateTime?          @map("calendar_synced_at")
+
+  @@index([calendarSyncStatus])
+```
+
+`reminderSentAt` ne sert plus depuis le lot 14 (plus d'envoi d'e-mails). On le laisse pour l'instant : les rappels viennent maintenant de Google Agenda chez le patient.
+
+## 5. API (NestJS)
+
+### 5.1 Configuration et secrets
+
+- `GOOGLE_CLIENT_SECRET` : nouveau secret `google-oauth-client-secret` dans Secret Manager (bootstrap + Terraform, comme `google-oauth-client-id`).
+- `TOKEN_ENCRYPTION_KEY` : 32 octets en base64, secret `${env}-token-encryption-key`. L'API refuse de démarrer en production s'il manque (même règle que `JWT_SECRET`).
+- `CALENDAR_SYNC_ENABLED` : désactive tout (dev, tests, panne).
+- `configuration.ts` : `google.clientSecret`, `google.calendarSyncEnabled`, `crypto.tokenKey`.
+- Dépendance : `@googleapis/calendar` (client léger, pas tout `googleapis`).
+
+### 5.2 Module `google-calendar`
+
+```
+apps/api/src/modules/google-calendar/
+  google-calendar.module.ts
+  google-calendar.controller.ts   # /me/google-calendar
+  connection.service.ts           # OAuth, chiffrement, révocation
+  calendar-sync.service.ts        # appointment → événement
+  event-mapper.ts                 # fonction pure Appointment → Schema$Event (testée seule)
+  token-crypto.ts                 # AES-256-GCM
+  calendar-sync.controller.ts     # /internal/calendar-sync/retry (Cloud Scheduler)
+```
+
+**Routes**
+
+| Méthode  | Route                                   | Qui                 | Rôle                                                                 |
+| -------- | --------------------------------------- | ------------------- | -------------------------------------------------------------------- |
+| `GET`    | `/me/google-calendar`                   | praticienne         | `{ connected, googleEmail, inviteByDefault, revoked }`               |
+| `POST`   | `/me/google-calendar/connect`           | praticienne         | `{ code }` → échange, vérifie l'adresse, chiffre, enregistre          |
+| `PATCH`  | `/me/google-calendar`                   | praticienne         | `{ inviteByDefault }`                                                |
+| `DELETE` | `/me/google-calendar`                   | praticienne         | révoque le jeton chez Google, supprime la connexion                  |
+| `POST`   | `/me/google-calendar/backfill`          | praticienne         | met les rendez-vous futurs en `PENDING` (sans invitation)            |
+| `POST`   | `/internal/calendar-sync/retry`         | Cloud Scheduler     | traite les `PENDING` ; authentifié par jeton OIDC du compte Scheduler |
+
+**Connexion (`connect`)**
+
+1. `OAuth2Client(clientId, clientSecret, 'postmessage').getToken(code)`.
+2. Vérifier que l'id_token renvoyé a `email == user.email` : on veut **le** compte avec lequel elle se connecte, pas un autre.
+3. Vérifier que `scope` contient `https://www.googleapis.com/auth/calendar.events`. Sinon, 400 « Autorisez l'accès à l'agenda ».
+4. Pas de `refresh_token` (déjà accordé avant) → 400 et le front relance avec `prompt: 'consent'`.
+5. Chiffrer et faire un upsert, `revokedAt = null`. Enregistrer l'action dans le journal d'audit (`audit` existe déjà).
+
+### 5.3 Synchro
+
+Point d'entrée unique : `CalendarSyncService.sync(appointmentId)`. Il est idempotent : il lit l'état en base et en déduit l'action.
+
+```
+connexion de la praticienne absente/révoquée → NONE (ou FAILED si révoquée), fin
+status == CANCELLED            → events.delete (sendUpdates = all si invité) ; googleEventId = null
+googleCalendarOwnerId ≠ practitionerId et googleEventId → delete dans l'ancien agenda, puis create
+googleEventId vide             → events.insert
+sinon                          → events.patch
+404/410 sur patch              → insert (l'événement a été supprimé à la main dans Google)
+invalid_grant                  → connexion.revokedAt = now, FAILED
+5xx / 429 / réseau             → PENDING, attempts++ (FAILED après 8 essais)
+```
+
+- `sendUpdates` : `all` si `invitePatient && patient.email`, sinon `none`. Au backfill, toujours `none`.
+- COMPLETED / NO_SHOW : on ne touche pas à l'événement.
+- Seuls les champs qui changent l'événement déclenchent une synchro (date, durée, type, cabinet, patient, praticienne, statut annulé, invitation). Modifier la note `reason` n'envoie rien au patient.
+
+**Quand ça tourne (Cloud Run)**
+
+- Dans `AppointmentsService.create / update / remove` : après l'écriture en base, passer en `PENDING` (même transaction), puis `await sync(id)` avec un timeout de 5 s, dans un `try/catch`. **Une erreur Google ne fait jamais échouer la requête.** Le rendez-vous est renvoyé avec son `calendarSyncStatus`.
+- On attend la réponse plutôt que de lancer en tâche de fond : sur Cloud Run, le CPU est coupé après la réponse.
+- Cloud Scheduler (Terraform) appelle `/internal/calendar-sync/retry` toutes les 10 min : il traite les `PENDING` par lots de 20, avec un délai exponentiel calculé depuis `calendarSyncAttempts` et `updatedAt`.
+
+### 5.4 Ce qui change ailleurs
+
+- `CreateAppointmentDto` / `UpdateAppointmentDto` : `invitePatient?: boolean`. Si `true` et que le patient n'a pas d'e-mail → 400 « Ajoutez l'e-mail du patient pour lui envoyer l'invitation ».
+- `APPOINTMENT_INCLUDE` / réponse : `calendarSyncStatus`, `invitePatient` (pas `googleEventId`).
+- `packages/types` : types partagés.
+- Patient : si son e-mail change et qu'il a des rendez-vous futurs avec invitation → les repasser en `PENDING`.
+- Suppression d'un compte utilisateur : la connexion part en cascade ; révoquer le jeton avant.
+
+## 6. Frontend
+
+- **Paramètres → nouvelle section « Google Agenda »** (`components/settings/GoogleCalendarSection.tsx`, praticienne seulement) :
+  - non connecté : texte court (ce qui est envoyé, ce qui ne l'est jamais) et bouton **Connecter mon Google Agenda** ;
+  - `useGoogleLogin({ flow: 'auth-code', scope: 'https://www.googleapis.com/auth/calendar.events', hint: user.email })` de `@react-oauth/google`, qui est déjà utilisé pour la connexion ; puis `POST /me/google-calendar/connect` ;
+  - connecté : adresse, interrupteur « Inviter le patient par défaut », bouton « Ajouter mes rendez-vous à venir », bouton **Déconnecter** ;
+  - révoqué : bandeau « Reconnectez votre Google Agenda » (affiché aussi sur l'Agenda).
+- **Formulaire de rendez-vous** (`components/appointments`) : case « Envoyer l'invitation à {email} ». Elle est désactivée avec « pas d'e-mail » si le patient n'en a pas, et cachée si la praticienne n'est pas connectée. Elle est aussi proposée à l'assistante : c'est l'agenda de la praticienne qui est utilisé.
+- **Agenda / détail du rendez-vous** : petite icône d'état (synchronisé / en attente / échec, avec infobulle). Pas d'action manuelle dans ce lot.
+- Tests : section Paramètres (états), case du formulaire (avec ou sans e-mail).
+
+## 7. Infra
+
+- Google Cloud Console : activer **Google Calendar API**. Écran de consentement : ajouter l'autorisation `calendar.events` et vérifier que l'app est en **« In production »**, pas en « Testing » (décision 2.1). Client OAuth web : vérifier les origines JavaScript autorisées (le flux popup `postmessage` n'a pas besoin d'URI de redirection).
+- `infra/bootstrap` : secrets `google-oauth-client-secret` et `${env}-token-encryption-key`.
+- `infra/terraform` : variables d'environnement Cloud Run (`secret_key_ref`), `google_cloud_scheduler_job` + compte de service avec `roles/run.invoker`, `CALENDAR_SYNC_ENABLED`.
+- `docs/PLAN.md` § 8 : nouvelles variables d'environnement.
+
+## 8. Découpage (une branche depuis `staging`, un commit par étape)
+
+1. `feat(api): chiffrement des jetons et config Google Agenda`. Ajoute `token-crypto.ts` + tests, la config et la vérification au démarrage.
+2. `feat(db): connexion Google Agenda et statut de synchro des rendez-vous`. Migration + seed.
+3. `feat(api): connexion et déconnexion du Google Agenda`. Routes `/me/google-calendar`, audit, tests (client Google simulé).
+4. `feat(api): synchro des rendez-vous vers Google Agenda`. `event-mapper` (tests unitaires sur tous les cas), `CalendarSyncService` (tests de la table de décision § 5.3), branchement dans `AppointmentsService`, `invitePatient`.
+5. `feat(api): réessai des synchros et import des rendez-vous à venir`. Route interne + backfill.
+6. `feat(frontend): section Google Agenda dans les Paramètres`.
+7. `feat(frontend): invitation du patient et état de synchro sur les rendez-vous`.
+8. `feat(infra): secrets, Cloud Scheduler et variables Google Agenda`.
+9. `docs: Google Agenda (PLAN.md, REFONTE.md)`.
+
+Recette sur staging avec un vrai compte : créer, déplacer, changer de cabinet, annuler (le patient de test reçoit invitation, mise à jour, annulation) ; révoquer l'accès depuis myaccount.google.com (le bandeau apparaît, le rendez-vous est quand même enregistré) ; couper le réseau vers Google (`PENDING`, puis rattrapé par le Scheduler).
+
+## 9. Risques et points ouverts
+
+- **App non validée par Google** : l'écran d'avertissement à la connexion de l'agenda peut inquiéter. Il faut prévenir Valérie et mettre une phrase dans la section Paramètres. Si Google change sa tolérance pour l'usage personnel, il faudra demander la validation.
+- Le patient peut **répondre « non »** à l'invitation. Lire sa réponse (`responseStatus`) serait utile, mais demande soit un webhook Google (`events.watch`), soit de relire régulièrement l'agenda. À faire plus tard.
+- Le patient voit l'adresse e-mail Google de la praticienne (c'est elle qui organise). Si elle préfère une adresse « cabinet », il faut un agenda dédié (`calendarId` est déjà prévu).
+- Visio : ajouter `conferenceData.createRequest` (Google Meet) quand `type == VIDEO`. Petit ajout au mapper, à décider avec Valérie.

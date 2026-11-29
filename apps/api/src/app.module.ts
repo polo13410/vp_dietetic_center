@@ -18,6 +18,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { devLoginImport } from './modules/auth/dev-login/dev-login.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { GoogleCalendarModule } from './modules/google-calendar/google-calendar.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { MeModule } from './modules/me/me.module';
 import { PatientFileModule } from './modules/patient-file/patient-file.module';
@@ -70,6 +71,7 @@ import { PrismaModule } from './prisma/prisma.module';
     devLoginImport(),
     UsersModule,
     MeModule,
+    GoogleCalendarModule,
     PatientsModule,
     PatientFileModule,
     InvoicesModule,

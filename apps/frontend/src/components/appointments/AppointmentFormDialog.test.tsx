@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../lib/api';
 import { useAuthStore } from '../../stores/authStore';
 import { patient, renderWithProviders } from '../../test/patient-fixtures';
+import { useToastStore } from '../ui/toaster';
 
 import { AppointmentFormDialog } from './AppointmentFormDialog';
 
@@ -258,5 +259,100 @@ describe('AppointmentFormDialog: type of appointment and practice (lot 15)', () 
     expect(await typeField()).toHaveValue('f-old');
     expect(await screen.findByLabelText('Cabinet')).toHaveValue('pr-old');
     expect(screen.getByLabelText('Durée en minutes')).toHaveValue(90);
+  });
+});
+
+describe('AppointmentFormDialog: Google Calendar invitation (lot 17)', () => {
+  const { patch } = vi.mocked(api);
+  const book = (props: Partial<Parameters<typeof AppointmentFormDialog>[0]> = {}) =>
+    renderWithProviders(
+      <AppointmentFormDialog
+        open
+        onOpenChange={vi.fn()}
+        defaultValues={{ patientId: 'p-1', startAt: '2026-11-24T14:00', formulaId: 'f-suivi' }}
+        {...props}
+      />,
+    );
+  const invite = () => screen.findByRole('checkbox', { name: /Envoyer l’invitation Google Agenda/ });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    options = { formulas, practices: [aix], calendar: { inviteByDefault: true, patientEmail: 'martine@example.fr' } };
+    serve();
+    post.mockResolvedValue({ data: { id: 'a-1', calendarSyncStatus: 'SYNCED' } });
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'v@example.fr', firstName: 'Valérie', lastName: 'Dupont', role: 'PRATICIENNE' as never },
+      isAuthenticated: true,
+    });
+  });
+
+  it('invites the patient by default, as she set it', async () => {
+    book();
+    const box = await invite();
+    await waitFor(() => expect(box).toBeChecked());
+    expect(screen.getByText('martine@example.fr')).toBeInTheDocument();
+    click('Prendre le rendez-vous');
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1]).toMatchObject({ invitePatient: true });
+  });
+
+  it('lets her not invite this time', async () => {
+    book();
+    const box = await invite();
+    await waitFor(() => expect(box).toBeChecked());
+    fireEvent.click(box);
+    click('Prendre le rendez-vous');
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1]).toMatchObject({ invitePatient: false });
+  });
+
+  it('starts unticked when she does not invite by default', async () => {
+    options = { ...options, calendar: { inviteByDefault: false, patientEmail: 'martine@example.fr' } };
+    book();
+    expect(await invite()).not.toBeChecked();
+  });
+
+  it('cannot invite a patient without an e-mail, and says how to', async () => {
+    options = { ...options, calendar: { inviteByDefault: true, patientEmail: null } };
+    book();
+    const box = await invite();
+    expect(box).toBeDisabled();
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/ajoutez-le dans sa fiche/)).toBeInTheDocument();
+    click('Prendre le rendez-vous');
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1]).toMatchObject({ invitePatient: false });
+  });
+
+  it('offers nothing when the calendar is not connected', async () => {
+    options = { formulas, practices: [aix] };
+    book();
+    await screen.findByLabelText(/^Type de rendez-vous/);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    click('Prendre le rendez-vous');
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1]).not.toHaveProperty('invitePatient');
+  });
+
+  it('says when Google Calendar will get it later', async () => {
+    post.mockResolvedValue({ data: { id: 'a-1', calendarSyncStatus: 'PENDING' } });
+    book();
+    await invite();
+    click('Prendre le rendez-vous');
+    await waitFor(() =>
+      expect(useToastStore.getState().toasts.at(-1)).toMatchObject({
+        title: 'Rendez-vous pris',
+        description: 'Il sera ajouté à Google Agenda dans quelques minutes.',
+      }),
+    );
+  });
+
+  it('keeps the choice of the edited appointment', async () => {
+    patch.mockResolvedValue({ data: { id: 'a-1', calendarSyncStatus: 'SYNCED' } });
+    book({ editId: 'a-1', defaultValues: { patientId: 'p-1', startAt: '2026-11-24T14:00', formulaId: 'f-suivi', invitePatient: false } });
+    const box = await invite();
+    // The default of the settings is for new appointments only
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(box).not.toBeChecked();
   });
 });

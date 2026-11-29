@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CalendarSyncStatus } from '@vp/types';
 import { CalendarDays, CalendarX, Check, ClipboardList, Pencil, Play, RotateCcw, UserX, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
+import { CalendarSyncInfo, calendarSyncLabel } from '../../components/appointments/CalendarSyncInfo';
 import { PatientRecap } from '../../components/patient-file/PatientRecap';
 import { useStartSession } from '../../components/patient-file/useStartSession';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
@@ -37,6 +39,9 @@ interface AppointmentDetail {
   patient?: { firstName: string; lastName: string };
   practitioner?: { firstName: string; lastName: string };
   consultation?: { id: string } | null;
+  /** Google Calendar (lot 17) */
+  invitePatient?: boolean;
+  calendarSyncStatus?: CalendarSyncStatus;
 }
 
 const BACK = { to: '/appointments', label: 'Agenda' };
@@ -141,6 +146,11 @@ export default function AppointmentDetailPage() {
             )}
             {appt.reason && <Info label="Note">{appt.reason}</Info>}
             {appt.cancelReason && <Info label="Motif d’annulation">{appt.cancelReason}</Info>}
+            {calendarSyncLabel(appt) && (
+              <Info label="Google Agenda">
+                <CalendarSyncInfo appointment={appt} />
+              </Info>
+            )}
           </dl>
 
           {open && (
@@ -189,6 +199,7 @@ export default function AppointmentDetailPage() {
           formulaId: appt.formulaId ?? '',
           practiceId: appt.practiceId ?? '',
           reason: appt.reason ?? '',
+          invitePatient: appt.invitePatient ?? false,
         }}
         booked={{ formula: appt.formula, practice: appt.practice }}
       />

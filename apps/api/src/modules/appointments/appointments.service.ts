@@ -100,7 +100,8 @@ export class AppointmentsService {
   /**
    * What an appointment can be booked with: the offered formulas (types of appointment, with
    * their duration) and active practices of the patient's practitioner, or of the signed-in
-   * practitioner when no patient is chosen yet.
+   * practitioner when no patient is chosen yet. With a patient, also whether the appointment
+   * goes to the practitioner's Google Calendar and the patient's e-mail, for the invitation.
    */
   async options(user: AccessUser, patientId?: string) {
     let practitionerId: string | null = null;
@@ -108,7 +109,7 @@ export class AppointmentsService {
     else if (user.role === UserRole.PRATICIENNE) practitionerId = user.id;
     if (!practitionerId) return { formulas: [], practices: [] };
 
-    const [formulas, practices, firstVisit] = await Promise.all([
+    const [formulas, practices, firstVisit, calendar, patient] = await Promise.all([
       this.prisma.formula.findMany({
         where: { practitionerId, archivedAt: null },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
@@ -120,11 +121,16 @@ export class AppointmentsService {
         select: { id: true, name: true, address: true, zipCode: true, city: true, isDefault: true },
       }),
       patientId ? isFirstVisit(this.prisma, practitionerId, patientId) : null,
+      patientId ? this.calendar.bookingSettings(practitionerId) : null,
+      patientId ? this.prisma.patient.findUnique({ where: { id: patientId }, select: { email: true } }) : null,
     ]);
     return {
       formulas,
       practices,
-      ...(patientId && { suggestedFormulaId: formulas.find((f) => f.firstAppointment === firstVisit)?.id ?? null }),
+      ...(patientId && {
+        suggestedFormulaId: formulas.find((f) => f.firstAppointment === firstVisit)?.id ?? null,
+        calendar: calendar && { inviteByDefault: calendar.inviteByDefault, patientEmail: patient?.email ?? null },
+      }),
     };
   }
 

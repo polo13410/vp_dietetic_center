@@ -52,6 +52,7 @@ export const mockAccess = {
 /** Google Calendar off: nothing to send (lot 17) */
 export const mockCalendarSync = {
   appliesTo: vi.fn().mockResolvedValue(false),
+  bookingSettings: vi.fn().mockResolvedValue(null),
   syncNow: vi.fn().mockResolvedValue('SYNCED'),
 };
 

@@ -74,6 +74,11 @@ export class CalendarSyncService {
     return !!googleEventId || (await this.connections.isConnected(practitionerId));
   }
 
+  /** What the booking form needs to offer the invitation (see CalendarConnectionService). */
+  bookingSettings(practitionerId: string) {
+    return this.connections.bookingSettings(practitionerId);
+  }
+
   /**
    * In an appointment request: tries once, for a few seconds at most, and never fails. Whatever
    * did not go through stays PENDING for the retry job.

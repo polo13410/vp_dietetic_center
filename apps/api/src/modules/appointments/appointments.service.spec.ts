@@ -376,6 +376,19 @@ describe('AppointmentsService', () => {
       expect(mockCalendarSync.syncNow).toHaveBeenCalledWith('a1');
     });
 
+    it("tells the booking form whether the practitioner's calendar takes it, and the patient's e-mail", async () => {
+      mockAccess.assertPatient.mockResolvedValueOnce({ practitionerId: 'pract-1' });
+      mockPrisma.formula.findMany.mockResolvedValue([]);
+      mockPrisma.practice.findMany.mockResolvedValue([]);
+      mockCalendarSync.bookingSettings.mockResolvedValueOnce({ inviteByDefault: false });
+      const options = await service.options(user as any, 'p1');
+      expect(mockCalendarSync.bookingSettings).toHaveBeenCalledWith('pract-1');
+      expect(options).toMatchObject({ calendar: { inviteByDefault: false, patientEmail: 'martine@example.fr' } });
+
+      mockAccess.assertPatient.mockResolvedValueOnce({ practitionerId: 'pract-1' });
+      expect(await service.options(user as any, 'p1')).toMatchObject({ calendar: null });
+    });
+
     it('sends a cancellation once', async () => {
       await service.remove('a1', user as any);
       expect(mockPrisma.appointment.update.mock.calls[0][0].data).toEqual({

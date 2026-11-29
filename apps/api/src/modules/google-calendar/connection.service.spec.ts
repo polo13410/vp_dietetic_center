@@ -143,6 +143,16 @@ describe('CalendarConnectionService', () => {
     });
   });
 
+  describe('bookingSettings', () => {
+    it('offers the invitation only with a working calendar', async () => {
+      mockPrisma.googleCalendarConnection.findUnique.mockResolvedValueOnce(connection);
+      expect(await service.bookingSettings('user-1')).toEqual({ inviteByDefault: false });
+      mockPrisma.googleCalendarConnection.findUnique.mockResolvedValueOnce({ ...connection, revokedAt: new Date() });
+      expect(await service.bookingSettings('user-1')).toBeNull();
+      expect(await service.bookingSettings('user-1')).toBeNull();
+    });
+  });
+
   describe('disconnect', () => {
     it('withdraws the access at Google, then forgets the token', async () => {
       mockPrisma.googleCalendarConnection.findUnique.mockResolvedValueOnce(connection);

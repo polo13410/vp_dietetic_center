@@ -158,6 +158,19 @@ export class CalendarConnectionService {
     await this.prisma.googleCalendarConnection.update({ where: { userId }, data: { revokedAt: new Date() } });
   }
 
+  /**
+   * For the booking form: whether her appointments go to her calendar (connected, access not
+   * withdrawn) and whether « Inviter le patient » starts ticked. Null when they do not.
+   */
+  async bookingSettings(userId: string): Promise<{ inviteByDefault: boolean } | null> {
+    if (!this.settings.enabled) return null;
+    const connection = await this.prisma.googleCalendarConnection.findUnique({
+      where: { userId },
+      select: { inviteByDefault: true, revokedAt: true },
+    });
+    return connection && !connection.revokedAt ? { inviteByDefault: connection.inviteByDefault } : null;
+  }
+
   /** Whether her appointments go to Google: on, and a calendar connected (even withdrawn). */
   async isConnected(userId: string): Promise<boolean> {
     if (!this.settings.enabled) return false;

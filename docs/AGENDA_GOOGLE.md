@@ -1,6 +1,14 @@
 # Lot 17 — Rendez-vous dans Google Agenda
 
-> Plan d'implémentation, rédigé le 2026-11-29. Rien n'est codé.
+> Plan d'implémentation, rédigé le 2026-11-29. **Codé le 2026-11-29** (branche `feat/google-calendar`), pas encore activé : voir [infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar.
+>
+> Écarts avec le plan ci-dessous, décidés en codant :
+> - pas de dépendance `@googleapis/calendar` : l'API Calendar est appelée avec `google-auth-library` (déjà là), qui rafraîchit le jeton d'accès ;
+> - l'identifiant de l'événement est choisi par l'app (`vp` + uuid du rendez-vous) : un réessai après une réponse perdue ne crée jamais de doublon (Google répond 409, l'app met à jour) ;
+> - le champ s'appelle `googleEventOwnerId` (praticienne dont l'agenda porte l'événement) ;
+> - `GET /appointments/options?patientId=` dit au formulaire si l'agenda de la praticienne est connecté et donne l'e-mail du patient (champ `calendar`), pour proposer l'invitation, y compris à l'assistante ;
+> - la route de réessai est la seule ouverte sans le secret du proxy ; elle exige le jeton signé du compte `vp-<env>-scheduler` (`CALENDAR_SYNC_INVOKER`, `CALENDAR_SYNC_AUDIENCE`) ;
+> - toute la synchro est coupée tant que `CALENDAR_SYNC_ENABLED` n'est pas `true` (variable Terraform `calendar_sync_enabled`).
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
 
 ---

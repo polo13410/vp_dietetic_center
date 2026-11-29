@@ -476,6 +476,10 @@ La refonte fait des choix sur sa pratique (§ 2.1) : c'est elle qui les valide.
 - Lui poser les questions du § 5 qui restent ouvertes, et revoir avec elle le tableau « Écarté » du § 2.1 : ce qu'elle réclame entre dans un lot d'ajustements.
 - Livrable : une liste d'ajustements classés (bloquant / gênant / confort), qui devient le plan suivant.
 
+### Lot 17 — Rendez-vous dans Google Agenda
+
+Hors refonte, demandé le 2026-11-29 : chaque rendez-vous va dans le Google Agenda de la praticienne et le patient peut recevoir l'invitation. Plan, choix et écarts dans [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md). À montrer à la recette (lot 11) : le titre de l'événement vu par le patient et la case « Inviter le patient par défaut ».
+
 ## 5. À valider avec Valérie
 
 Ces points ne bloquent pas le démarrage mais peuvent ajuster les lots concernés. Ceux qui restent ouverts sont posés pendant la recette (lot 11).

@@ -88,7 +88,11 @@ export class CalendarConnectionService {
       throw new BadRequestException("Cochez l'accès à Google Agenda dans la fenêtre de Google, puis réessayez.");
     }
     if (!tokens.refresh_token) {
-      throw new BadRequestException("Google n'a pas donné d'accès durable à l'agenda. Réessayez.");
+      // Google gives it on the first consent only: an access granted before must be withdrawn
+      throw new BadRequestException(
+        "Google n'a pas donné d'accès durable à l'agenda. Retirez l'accès de l'application sur " +
+          'https://myaccount.google.com/permissions, puis réessayez.',
+      );
     }
 
     const data = {

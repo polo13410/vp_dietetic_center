@@ -24,11 +24,11 @@ describe('toCalendarEvent', () => {
     expect(toCalendarEvent(source)).toEqual({
       id: 'vp6f1c2d3e4b5a4c6d8e7f9a0b1c2d3e4f',
       status: 'confirmed',
-      summary: 'Consultation – Valérie Dupont',
+      summary: 'Consultation - Valérie Dupont - Martine Roux',
       description:
         'Rendez-vous au cabinet avec Valérie Dupont.\nTéléphone du cabinet : 04 42 00 00 00\n' +
         'Pour déplacer ou annuler ce rendez-vous, contactez le cabinet.',
-      location: 'Cabinet des Oliviers, 12 rue des Oliviers, 13100 Aix-en-Provence',
+      location: '12 rue des Oliviers, 13100 Aix-en-Provence',
       start: { dateTime: '2026-12-03T09:00:00.000Z', timeZone: 'Europe/Paris' },
       end: { dateTime: '2026-12-03T10:00:00.000Z', timeZone: 'Europe/Paris' },
       attendees: [{ email: 'martine@example.fr', displayName: 'Martine Roux' }],
@@ -39,9 +39,9 @@ describe('toCalendarEvent', () => {
     });
   });
 
-  it('names the patient in the title when only the practitioner sees the event', () => {
+  it('keeps the same title when only the practitioner sees the event', () => {
     const event = toCalendarEvent({ ...source, invitePatient: false });
-    expect(event.summary).toBe('Martine Roux – consultation au cabinet');
+    expect(event.summary).toBe('Consultation - Valérie Dupont - Martine Roux');
     expect(event.attendees).toEqual([]);
     expect(event.description).not.toContain('contactez');
   });
@@ -61,9 +61,11 @@ describe('toCalendarEvent', () => {
     );
   });
 
-  it('leaves out the parts of the address that are missing', () => {
+  it('gives the address without the practice name (her own label), only the parts that are known', () => {
     const event = toCalendarEvent({ ...source, practice: { ...source.practice!, address: null, zipCode: null } });
-    expect(event.location).toBe('Cabinet des Oliviers, Aix-en-Provence');
+    expect(event.location).toBe('Aix-en-Provence');
+    const noAddress = { ...source.practice!, address: null, zipCode: null, city: null };
+    expect(toCalendarEvent({ ...source, practice: noAddress }).location).toBeUndefined();
   });
 
   it('gives a valid Google event id (base32hex, 5 to 1024 characters)', () => {

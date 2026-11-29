@@ -55,10 +55,11 @@ export function invitesPatient(source: Pick<EventSource, 'invitePatient' | 'pati
   return source.invitePatient && !!source.patient.email;
 }
 
+/** The address only: the practice's name is her own label (« cab 1 »), not for the patient. */
 export function practiceAddress(practice: EventSource['practice']): string | undefined {
   if (!practice) return undefined;
   const town = [practice.zipCode, practice.city].filter(Boolean).join(' ');
-  return [practice.name, practice.address, town].filter(Boolean).join(', ');
+  return [practice.address, town].filter(Boolean).join(', ') || undefined;
 }
 
 export function toCalendarEvent(source: EventSource): CalendarEvent {
@@ -67,8 +68,8 @@ export function toCalendarEvent(source: EventSource): CalendarEvent {
   const invited = invitesPatient(source);
   const location = source.type === AppointmentType.IN_PERSON ? practiceAddress(source.practice) : undefined;
 
-  // Shared with the patient once invited: her name, not his. Otherwise only she sees it.
-  const summary = invited ? `Consultation – ${practitioner}` : `${patient} – consultation ${HOW[source.type]}`;
+  // The same for her and the invited patient: what it is, with whom, for whom
+  const summary = `Consultation - ${practitioner} - ${patient}`;
 
   const lines = [`Rendez-vous ${HOW[source.type]} avec ${practitioner}.`];
   if (source.practice?.phone) lines.push(`Téléphone du cabinet : ${source.practice.phone}`);

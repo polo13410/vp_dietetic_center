@@ -1,8 +1,8 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AppointmentStatus } from '@prisma/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createMockUser, mockAccess, mockPrisma } from '../../test/setup';
+import { createMockUser, mockAccess, mockCalendarSync, mockPrisma } from '../../test/setup';
 
 import { AppointmentsService } from './appointments.service';
 
@@ -12,7 +12,7 @@ describe('AppointmentsService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new AppointmentsService(mockPrisma as any, mockAccess as any);
+    service = new AppointmentsService(mockPrisma as any, mockAccess as any, mockCalendarSync as any);
   });
 
   describe('findAll', () => {
@@ -309,6 +309,86 @@ describe('AppointmentsService', () => {
           data: { status: AppointmentStatus.CANCELLED },
         }),
       );
+    });
+  });
+
+  describe('Google Calendar', () => {
+    const booked = {
+      id: 'a1',
+      practitionerId: user.id,
+      patientId: 'p1',
+      startAt: new Date('2026-12-03T09:00:00Z'),
+      endAt: new Date('2026-12-03T10:00:00Z'),
+      duration: 60,
+      type: 'VIDEO',
+      practiceId: null,
+      formulaId: null,
+      status: 'SCHEDULED',
+      invitePatient: true,
+      googleEventId: 'vpa1',
+    };
+    const newAppointment = { patientId: 'p1', startAt: '2026-12-03T09:00:00Z', duration: 60, type: 'VIDEO' as any };
+
+    beforeEach(() => {
+      mockCalendarSync.appliesTo.mockResolvedValue(true);
+      mockCalendarSync.syncNow.mockResolvedValue('SYNCED');
+      mockPrisma.patient.findUnique.mockResolvedValue({ email: 'martine@example.fr' });
+      mockPrisma.appointment.findUnique.mockResolvedValue(booked);
+      mockPrisma.appointment.create.mockResolvedValue({ id: 'a1', calendarSyncStatus: 'PENDING' });
+      mockPrisma.appointment.update.mockResolvedValue({ id: 'a1', calendarSyncStatus: 'PENDING' });
+    });
+
+    afterAll(() => mockCalendarSync.appliesTo.mockResolvedValue(false));
+
+    it('sends a new appointment to her calendar and answers with the result', async () => {
+      const result = await service.create({ ...newAppointment, invitePatient: true }, user as any);
+      expect(mockPrisma.appointment.create.mock.calls[0][0].data).toMatchObject({
+        invitePatient: true,
+        calendarSyncStatus: 'PENDING',
+      });
+      expect(mockCalendarSync.syncNow).toHaveBeenCalledWith('a1');
+      expect(result).toMatchObject({ calendarSyncStatus: 'SYNCED' });
+    });
+
+    it('sends nothing for a practitioner without a connected calendar', async () => {
+      mockCalendarSync.appliesTo.mockResolvedValue(false);
+      await service.create(newAppointment, user as any);
+      expect(mockPrisma.appointment.create.mock.calls[0][0].data.calendarSyncStatus).toBeUndefined();
+      expect(mockCalendarSync.syncNow).not.toHaveBeenCalled();
+    });
+
+    it('cannot invite a patient without an e-mail', async () => {
+      mockPrisma.patient.findUnique.mockResolvedValue({ email: null });
+      await expect(service.create({ ...newAppointment, invitePatient: true }, user as any)).rejects.toThrow(
+        "Ajoutez l'e-mail du patient",
+      );
+      await expect(service.update('a1', { patientId: 'p2' }, user as any)).rejects.toThrow("Ajoutez l'e-mail du patient");
+      expect(mockPrisma.appointment.create).not.toHaveBeenCalled();
+    });
+
+    it('sends a new time, but not a changed note (no e-mail to the patient for that)', async () => {
+      await service.update('a1', { reason: 'Apporter le carnet' }, user as any);
+      expect(mockCalendarSync.syncNow).not.toHaveBeenCalled();
+
+      await service.update('a1', { startAt: '2026-12-04T09:00:00Z' }, user as any);
+      expect(mockPrisma.appointment.update.mock.calls[1][0].data).toMatchObject({ calendarSyncStatus: 'PENDING' });
+      expect(mockCalendarSync.appliesTo).toHaveBeenLastCalledWith(user.id, 'vpa1');
+      expect(mockCalendarSync.syncNow).toHaveBeenCalledWith('a1');
+    });
+
+    it('sends a cancellation once', async () => {
+      await service.remove('a1', user as any);
+      expect(mockPrisma.appointment.update.mock.calls[0][0].data).toEqual({
+        status: AppointmentStatus.CANCELLED,
+        calendarSyncStatus: 'PENDING',
+        calendarSyncAttempts: 0,
+      });
+      expect(mockCalendarSync.syncNow).toHaveBeenCalledWith('a1');
+
+      vi.clearAllMocks();
+      mockPrisma.appointment.findUnique.mockResolvedValue({ ...booked, status: 'CANCELLED' });
+      await service.remove('a1', user as any);
+      expect(mockCalendarSync.syncNow).not.toHaveBeenCalled();
     });
   });
 });

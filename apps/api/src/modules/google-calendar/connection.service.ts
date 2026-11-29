@@ -134,6 +134,32 @@ export class CalendarConnectionService {
     return { id: connection.id, ...(await this.status(userId)) };
   }
 
+  /**
+   * A client acting on her calendar (it refreshes its access token by itself), `revoked` when she
+   * withdrew the access, null when she never connected it or the sync is off.
+   */
+  async authorizedClient(userId: string): Promise<{ client: OAuth2Client; calendarId: string } | 'revoked' | null> {
+    const tokenKey = this.settings.tokenKey;
+    if (!this.settings.enabled || !tokenKey) return null;
+    const connection = await this.prisma.googleCalendarConnection.findUnique({ where: { userId } });
+    if (!connection) return null;
+    if (connection.revokedAt) return 'revoked';
+    const client = this.createClient();
+    client.setCredentials({ refresh_token: decryptToken(connection.refreshTokenEncrypted, tokenKey) });
+    return { client, calendarId: connection.calendarId };
+  }
+
+  /** Google refused her token: the settings and the agenda ask her to connect again. */
+  async markRevoked(userId: string): Promise<void> {
+    await this.prisma.googleCalendarConnection.update({ where: { userId }, data: { revokedAt: new Date() } });
+  }
+
+  /** Whether her appointments go to Google: on, and a calendar connected (even withdrawn). */
+  async isConnected(userId: string): Promise<boolean> {
+    if (!this.settings.enabled) return false;
+    return !!(await this.prisma.googleCalendarConnection.findUnique({ where: { userId }, select: { id: true } }));
+  }
+
   private assertEnabled(): Buffer {
     const { enabled, tokenKey } = this.settings;
     if (!enabled || !tokenKey) {

@@ -49,6 +49,12 @@ export const mockAccess = {
   assertAppointment: vi.fn().mockResolvedValue(undefined),
 };
 
+/** Google Calendar off: nothing to send (lot 17) */
+export const mockCalendarSync = {
+  appliesTo: vi.fn().mockResolvedValue(false),
+  syncNow: vi.fn().mockResolvedValue('SYNCED'),
+};
+
 export function createMockUser(overrides = {}) {
   return {
     id: 'user-1',

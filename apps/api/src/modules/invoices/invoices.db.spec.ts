@@ -31,7 +31,8 @@ describe.skipIf(!url)('invoices on a real database', () => {
     const access = new PatientAccessService(prisma as any);
     invoices = new InvoicesService(prisma as any, access, new PayerInvoicesService(prisma as any, access));
     sessions = new ConsultationsService(prisma as any, access, invoices);
-    appointments = new AppointmentsService(prisma as any, access);
+    // Google Calendar off: never connected in these tests
+    appointments = new AppointmentsService(prisma as any, access, { appliesTo: async () => false } as any);
   });
 
   afterAll(async () => {

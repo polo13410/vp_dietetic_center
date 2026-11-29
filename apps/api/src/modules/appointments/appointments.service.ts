@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Appointment, AppointmentStatus, AppointmentType, Prisma, User, UserRole } from '@prisma/client';
+import { Appointment, AppointmentStatus, AppointmentType, CalendarSyncStatus, Prisma, User, UserRole } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CalendarSyncService } from '../google-calendar/calendar-sync.service';
 import { isFirstVisit } from '../me/default-formulas';
 import { defaultPractice } from '../me/default-practice';
 
@@ -21,11 +22,34 @@ export const APPOINTMENT_INCLUDE = {
 
 type Booking = Pick<Appointment, 'type' | 'formulaId' | 'practiceId' | 'duration'>;
 
+/** What the practitioner's Google Calendar event shows: a change to one of these is sent there. */
+type CalendarFields = Pick<
+  Appointment,
+  'startAt' | 'endAt' | 'type' | 'practiceId' | 'patientId' | 'practitionerId' | 'invitePatient' | 'status'
+>;
+
+const NO_EMAIL = "Ajoutez l'e-mail du patient pour lui envoyer l'invitation.";
+
+function changesCalendar(before: CalendarFields, after: CalendarFields): boolean {
+  const cancelled = (a: CalendarFields) => a.status === AppointmentStatus.CANCELLED;
+  return (
+    before.startAt?.getTime() !== after.startAt?.getTime() ||
+    before.endAt?.getTime() !== after.endAt?.getTime() ||
+    before.type !== after.type ||
+    before.practiceId !== after.practiceId ||
+    before.patientId !== after.patientId ||
+    before.practitionerId !== after.practitionerId ||
+    before.invitePatient !== after.invitePatient ||
+    cancelled(before) !== cancelled(after)
+  );
+}
+
 @Injectable()
 export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: PatientAccessService,
+    private readonly calendar: CalendarSyncService,
   ) {}
 
   async findAll(user: User, query: AppointmentQueryDto) {
@@ -108,8 +132,10 @@ export class AppointmentsService {
     // The appointment belongs to the patient's practitioner, even when an assistant books it
     const { practitionerId } = await this.access.assertPatient(user, dto.patientId, 'record');
     const booking = await this.booking(practitionerId, dto);
+    if (dto.invitePatient) await this.assertPatientEmail(dto.patientId);
+    const toGoogle = await this.calendar.appliesTo(practitionerId);
     const startAt = new Date(dto.startAt);
-    return this.prisma.appointment.create({
+    const appointment = await this.prisma.appointment.create({
       data: {
         patientId: dto.patientId,
         practitionerId,
@@ -117,9 +143,12 @@ export class AppointmentsService {
         endAt: endOf(startAt, booking.duration),
         ...booking,
         reason: dto.reason ?? null,
+        ...(dto.invitePatient && { invitePatient: true }),
+        ...(toGoogle && { calendarSyncStatus: CalendarSyncStatus.PENDING }),
       },
       include: APPOINTMENT_INCLUDE,
     });
+    return toGoogle ? this.sendToCalendar(appointment) : appointment;
   }
 
   async update(id: string, dto: UpdateAppointmentDto, user: User) {
@@ -136,28 +165,66 @@ export class AppointmentsService {
     const booking = await this.booking(practitionerId, dto, current);
     const startAt = dto.startAt ? new Date(dto.startAt) : appt.startAt;
 
+    const next: CalendarFields = {
+      startAt,
+      endAt: endOf(startAt, booking.duration),
+      type: booking.type,
+      practiceId: booking.practiceId,
+      patientId: dto.patientId ?? appt.patientId,
+      practitionerId,
+      invitePatient: dto.invitePatient ?? appt.invitePatient,
+      status: dto.status ?? appt.status,
+    };
+    // Asked for now, or kept while the appointment goes to a patient who may have no e-mail
+    if (next.invitePatient && (dto.invitePatient || next.patientId !== appt.patientId)) {
+      await this.assertPatientEmail(next.patientId);
+    }
+    const toGoogle =
+      changesCalendar(appt, next) && (await this.calendar.appliesTo(practitionerId, appt.googleEventId));
+
     const { formulaId: _f, practiceId: _p, duration: _d, type: _t, startAt: _s, ...rest } = dto;
-    return this.prisma.appointment.update({
+    const updated = await this.prisma.appointment.update({
       where: { id },
       data: {
         ...rest,
         ...booking,
         practitionerId,
         startAt,
-        endAt: endOf(startAt, booking.duration),
+        endAt: next.endAt,
+        ...(toGoogle && { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0 }),
       },
       include: APPOINTMENT_INCLUDE,
     });
+    return toGoogle ? this.sendToCalendar(updated) : updated;
   }
 
   async remove(id: string, user: User) {
     const appt = await this.prisma.appointment.findUnique({ where: { id } });
     if (!appt) throw new NotFoundException('Rendez-vous introuvable');
     this.access.assertCanManageAppointment(user, appt.practitionerId);
-    return this.prisma.appointment.update({
+    // Out of her Google Calendar too: Google tells the patient it is cancelled
+    const toGoogle =
+      appt.status !== AppointmentStatus.CANCELLED &&
+      (await this.calendar.appliesTo(appt.practitionerId, appt.googleEventId));
+    const cancelled = await this.prisma.appointment.update({
       where: { id },
-      data: { status: AppointmentStatus.CANCELLED },
+      data: {
+        status: AppointmentStatus.CANCELLED,
+        ...(toGoogle && { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0 }),
+      },
     });
+    return toGoogle ? this.sendToCalendar(cancelled) : cancelled;
+  }
+
+  /** Tries Google right away; the appointment is saved whatever Google answers. */
+  private async sendToCalendar<T extends { id: string }>(appointment: T) {
+    const calendarSyncStatus = await this.calendar.syncNow(appointment.id);
+    return { ...appointment, calendarSyncStatus };
+  }
+
+  private async assertPatientEmail(patientId: string) {
+    const patient = await this.prisma.patient.findUnique({ where: { id: patientId }, select: { email: true } });
+    if (!patient?.email) throw new BadRequestException(NO_EMAIL);
   }
 
   /**

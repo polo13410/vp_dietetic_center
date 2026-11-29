@@ -151,6 +151,19 @@ export interface GoogleCalendarStatusDto {
   inviteByDefault: boolean;
   /** She withdrew the access in her Google account: to connect again */
   revoked: boolean;
+  /** The calendar her appointments go to (`primary`: her main one) */
+  calendarId: string | null;
+  /** She gave access to the list of her calendars (else she connects again to pick one) */
+  canChooseCalendar: boolean;
+}
+
+/** GET /me/google-calendar/calendars: one she can add events to */
+export interface GoogleCalendarOption {
+  /** `primary` for her main calendar */
+  id: string;
+  name: string;
+  primary: boolean;
+  color: string | null;
 }
 
 /** POST /me/google-calendar/backfill */

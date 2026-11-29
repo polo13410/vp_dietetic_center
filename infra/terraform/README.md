@@ -57,8 +57,10 @@ Appointments can be pushed to each practitioner's Google Calendar, with Google's
 patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
 (`calendar_sync_enabled = false`). To turn it on for an environment:
 
-1. Google Cloud console › APIs & Services › OAuth consent screen: add the
-   `https://www.googleapis.com/auth/calendar.events` scope and check that the app is
+1. Google Cloud console › Google Auth Platform › Data Access: add the
+   `https://www.googleapis.com/auth/calendar.events` and
+   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` scopes (the second lists her
+   calendars, to pick the one her appointments go to), and in Audience check that the app is
    **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
    practitioners see Google's « unverified app » screen once, when they connect their calendar.
 2. Re-run bootstrap (Calendar and Cloud Scheduler APIs, `vp-<env>-scheduler` account,

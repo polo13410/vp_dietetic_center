@@ -9,6 +9,10 @@
 > - `GET /appointments/options?patientId=` dit au formulaire si l'agenda de la praticienne est connecté et donne l'e-mail du patient (champ `calendar`), pour proposer l'invitation, y compris à l'assistante ;
 > - la route de réessai est la seule ouverte sans le secret du proxy ; elle exige le jeton signé du compte `vp-<env>-scheduler` (`CALENDAR_SYNC_INVOKER`, `CALENDAR_SYNC_AUDIENCE`) ;
 > - toute la synchro est coupée tant que `CALENDAR_SYNC_ENABLED` n'est pas `true` (variable Terraform `calendar_sync_enabled`).
+>
+> Ajouts après la recette du 2026-11-29 :
+> - **choix de l'agenda** : Paramètres › Google Agenda liste ses agendas où elle peut écrire (droit `calendar.calendarlist.readonly`, demandé avec `calendar.events`). Changer d'agenda y déplace ses événements à venir (`events.move`, sans e-mail) ; chaque rendez-vous retient l'agenda de son événement (`googleCalendarId`). Connectée avant cet ajout, elle reconnecte une fois pour donner la liste ;
+> - **reconnexion** : ses rendez-vous à venir en échec repassent en attente et sont renvoyés.
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
 
 ---

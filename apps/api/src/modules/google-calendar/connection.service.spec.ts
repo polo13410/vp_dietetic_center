@@ -94,6 +94,13 @@ describe('CalendarConnectionService', () => {
       expect(update).toMatchObject({ revokedAt: null });
     });
 
+    it('sends again her upcoming appointments that failed', async () => {
+      await service.connect('user-1', 'code-1');
+      const { where, data } = mockPrisma.appointment.updateMany.mock.calls[0][0];
+      expect(where).toMatchObject({ practitionerId: 'user-1', calendarSyncStatus: 'FAILED', startAt: { gte: expect.any(Date) } });
+      expect(data).toEqual({ calendarSyncStatus: 'PENDING', calendarSyncAttempts: 0, calendarSyncError: null });
+    });
+
     it('refuses another Google account than hers', async () => {
       google.verifyIdToken.mockResolvedValue(signedInAs('perso@gmail.com'));
       await expect(service.connect('user-1', 'code-1')).rejects.toThrow('Valerie@gmail.com');

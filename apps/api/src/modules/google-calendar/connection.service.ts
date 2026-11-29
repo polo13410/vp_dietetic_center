@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CalendarSyncStatus } from '@prisma/client';
 import { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from '../../prisma/prisma.service';
@@ -106,6 +107,12 @@ export class CalendarConnectionService {
       where: { userId },
       create: { userId, ...data },
       update: data,
+    });
+    // Connecting again: her upcoming appointments that failed (access withdrawn, Google down too
+    // long) are sent again by the retry job, so her calendar catches up
+    await this.prisma.appointment.updateMany({
+      where: { practitionerId: userId, calendarSyncStatus: CalendarSyncStatus.FAILED, startAt: { gte: new Date() } },
+      data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0, calendarSyncError: null },
     });
     return { id: connection.id, ...(await this.status(userId)) };
   }

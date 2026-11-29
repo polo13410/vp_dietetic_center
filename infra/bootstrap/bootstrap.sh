@@ -40,13 +40,16 @@ gcloud services enable --project "$PROJECT" \
   run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   storage.googleapis.com logging.googleapis.com monitoring.googleapis.com \
-  cloudresourcemanager.googleapis.com firebase.googleapis.com firebasehosting.googleapis.com
+  cloudresourcemanager.googleapis.com firebase.googleapis.com firebasehosting.googleapis.com \
+  calendar-json.googleapis.com cloudscheduler.googleapis.com
 
 say "Service accounts"
 create_sa vp-github-deploy "GitHub Actions deploy (images only)"
 for env in $ENVS; do
   create_sa "vp-$env-api" "API runtime ($env)"
   create_sa "vp-$env-frontend" "Frontend runtime ($env)"
+  # Identity of Cloud Scheduler's calls to the Google Calendar retry job (checked by the API)
+  create_sa "vp-$env-scheduler" "Cloud Scheduler, Google Calendar retry ($env)"
 done
 
 say "Workload Identity Federation"
@@ -101,11 +104,15 @@ ensure_secret() { # name, readers...
 has_version() { [ -n "$(gcloud secrets versions list "$1" --project "$PROJECT" --filter='state=ENABLED' --format='value(name)' --limit 1)" ]; }
 # hex: safe inside a connection URL. Strip CR too: openssl on Windows ends lines with CRLF.
 random() { openssl rand -hex 32 | tr -d '\r\n'; }
+# 32 bytes in base64: the AES-256 key of the Google Calendar refresh tokens
+random_key() { openssl rand -base64 32 | tr -d '\r\n'; }
 read_secret() { gcloud secrets versions access latest --secret "$1" --project "$PROJECT" | tr -d '\r\n'; }
 
 API_READERS=()
 for env in $ENVS; do API_READERS+=("vp-$env-api@$PROJECT.iam.gserviceaccount.com"); done
 ensure_secret google-oauth-client-id "${API_READERS[@]}"
+# Google Calendar: exchanges the consent code for a refresh token (same OAuth client as sign-in)
+ensure_secret google-oauth-client-secret "${API_READERS[@]}"
 
 for env in $ENVS; do
   api="vp-$env-api@$PROJECT.iam.gserviceaccount.com"
@@ -116,10 +123,15 @@ for env in $ENVS; do
   ensure_secret "$env-jwt-secret" "$api"
   # Shared by the frontend's nginx and the API: the API refuses requests without it
   ensure_secret "$env-proxy-token" "$api" "$frontend"
+  # Encrypts the practitioners' Google Calendar refresh tokens in the database
+  ensure_secret "$env-token-encryption-key" "$api"
 
   # Values are piped straight into Secret Manager and never printed
   has_version "$env-jwt-secret" || random | gcloud secrets versions add "$env-jwt-secret" --data-file=- --project "$PROJECT" >/dev/null
   has_version "$env-proxy-token" || random | gcloud secrets versions add "$env-proxy-token" --data-file=- --project "$PROJECT" >/dev/null
+  # Never rotated by re-running: the stored tokens could no longer be read
+  has_version "$env-token-encryption-key" ||
+    random_key | gcloud secrets versions add "$env-token-encryption-key" --data-file=- --project "$PROJECT" >/dev/null
   if ! has_version "$env-db-password"; then
     random | gcloud secrets versions add "$env-db-password" --data-file=- --project "$PROJECT" >/dev/null
   fi
@@ -136,6 +148,10 @@ done
 has_version google-oauth-client-id ||
   echo "  ! google-oauth-client-id has no value yet: add the OAuth client ID (public value) with
     printf '%s' '<client-id>' | gcloud secrets versions add google-oauth-client-id --data-file=- --project $PROJECT"
+has_version google-oauth-client-secret ||
+  echo "  ! google-oauth-client-secret has no value yet (Google Calendar): copy the client secret of the
+    same OAuth client from the Google Cloud console, without echoing it:
+    read -rs S && printf '%s' \"\$S\" | gcloud secrets versions add google-oauth-client-secret --data-file=- --project $PROJECT; unset S"
 
 say "Done"
 echo "GCP_WIF_PROVIDER    = projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"

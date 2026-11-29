@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { AppointmentStatus, CalendarSyncStatus, Prisma } from '@prisma/client';
 import type { OAuth2Client } from 'google-auth-library';
 
@@ -12,6 +12,18 @@ const API = 'https://www.googleapis.com/calendar/v3/calendars';
 export const MAX_ATTEMPTS = 8;
 /** How long an appointment request waits for Google before answering anyway. */
 const REQUEST_TIMEOUT_MS = 5000;
+/** Appointments sent per run of the retry job, and the time it may take. */
+const RETRY_BATCH = 20;
+/** Adding her upcoming appointments stops after this; the retry job does the rest. */
+const BACKFILL_BUDGET_MS = 60_000;
+
+/**
+ * Minutes to wait after a try before the next one: 1, 2, 4… up to 6 hours. Even the first try
+ * waits a minute, so the job never races an appointment request still talking to Google.
+ */
+export function retryDelayMinutes(attempts: number): number {
+  return Math.min(2 ** attempts, 360);
+}
 
 const SOURCE_INCLUDE = {
   patient: { select: { firstName: true, lastName: true, email: true } },
@@ -142,6 +154,62 @@ export class CalendarSyncService {
       });
       return status;
     }
+  }
+
+  /** The retry job: the pending appointments whose wait is over, oldest first. */
+  async retryPending(now = new Date()): Promise<{ sent: number; pending: number; failed: number }> {
+    const pending = await this.prisma.appointment.findMany({
+      where: { calendarSyncStatus: CalendarSyncStatus.PENDING },
+      orderBy: { updatedAt: 'asc' },
+      select: { id: true, updatedAt: true, calendarSyncAttempts: true },
+      take: RETRY_BATCH * 5,
+    });
+    const due = pending
+      .filter((a) => a.updatedAt.getTime() + retryDelayMinutes(a.calendarSyncAttempts) * 60_000 <= now.getTime())
+      .slice(0, RETRY_BATCH);
+
+    const result = { sent: 0, pending: 0, failed: 0 };
+    for (const { id } of due) {
+      const status = await this.sync(id).catch(() => CalendarSyncStatus.PENDING);
+      if (status === CalendarSyncStatus.FAILED) result.failed++;
+      else if (status === CalendarSyncStatus.PENDING) result.pending++;
+      else result.sent++;
+    }
+    return result;
+  }
+
+  /**
+   * Once she connects her calendar: her upcoming appointments go there too, without any e-mail
+   * to the patients (they were booked before, and are not invited).
+   */
+  async backfill(practitionerId: string, now = new Date()): Promise<{ added: number; pending: number }> {
+    const where = {
+      practitionerId,
+      startAt: { gte: now },
+      status: { not: AppointmentStatus.CANCELLED },
+      googleEventId: null,
+    } satisfies Prisma.AppointmentWhereInput;
+    const calendar = await this.connections.authorizedClient(practitionerId);
+    if (!calendar || calendar === 'revoked') throw new BadRequestException("Connectez d'abord votre Google Agenda.");
+    const upcoming = await this.prisma.appointment.findMany({ where, select: { id: true }, orderBy: { startAt: 'asc' } });
+    if (!upcoming.length) return { added: 0, pending: 0 };
+
+    // Pending first: whatever is not sent within the budget is the retry job's
+    await this.prisma.appointment.updateMany({
+      where: { id: { in: upcoming.map((a) => a.id) } },
+      data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0 },
+    });
+
+    const deadline = Date.now() + BACKFILL_BUDGET_MS;
+    let added = 0;
+    for (const { id } of upcoming) {
+      if (Date.now() > deadline) break;
+      const status = await this.sync(id, { silent: true }).catch(() => CalendarSyncStatus.PENDING);
+      if (status === CalendarSyncStatus.SYNCED) added++;
+      // Access withdrawn or not connected: no use trying the others now
+      if (status === CalendarSyncStatus.FAILED || status === CalendarSyncStatus.NONE) break;
+    }
+    return { added, pending: upcoming.length - added };
   }
 
   /**

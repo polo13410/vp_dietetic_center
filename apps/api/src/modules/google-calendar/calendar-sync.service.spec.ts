@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockPrisma } from '../../test/setup';
 
-import { CalendarSyncService, MAX_ATTEMPTS } from './calendar-sync.service';
+import { CalendarSyncService, MAX_ATTEMPTS, retryDelayMinutes } from './calendar-sync.service';
 import { eventIdFor } from './event-mapper';
 
 const APPT_ID = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
@@ -178,5 +178,75 @@ describe('CalendarSyncService', () => {
     expect(await service.appliesTo('val', EVENT_ID)).toBe(true);
     connections.isConnected.mockResolvedValue(true);
     expect(await service.appliesTo('val')).toBe(true);
+  });
+
+  describe('retry job', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+    const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+
+    it('waits longer after each try, at most 6 hours', () => {
+      expect([0, 1, 2, 3, 10].map(retryDelayMinutes)).toEqual([1, 2, 4, 8, 360]);
+    });
+
+    it('sends again only the appointments whose wait is over', async () => {
+      mockPrisma.appointment.findMany.mockResolvedValue([
+        { id: 'due', updatedAt: minutesAgo(5), calendarSyncAttempts: 2 },
+        { id: 'too-soon', updatedAt: minutesAgo(3), calendarSyncAttempts: 2 },
+        // Still in an appointment request: not before a minute
+        { id: 'just-saved', updatedAt: minutesAgo(0), calendarSyncAttempts: 0 },
+      ]);
+      const sync = vi.spyOn(service, 'sync').mockResolvedValue('SYNCED');
+      expect(await service.retryPending(now)).toEqual({ sent: 1, pending: 0, failed: 0 });
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(sync).toHaveBeenCalledWith('due');
+      expect(mockPrisma.appointment.findMany.mock.calls[0][0].where).toEqual({ calendarSyncStatus: 'PENDING' });
+    });
+
+    it('counts what is still pending or given up', async () => {
+      mockPrisma.appointment.findMany.mockResolvedValue([
+        { id: 'a', updatedAt: minutesAgo(60), calendarSyncAttempts: 1 },
+        { id: 'b', updatedAt: minutesAgo(60), calendarSyncAttempts: 1 },
+      ]);
+      vi.spyOn(service, 'sync').mockResolvedValueOnce('PENDING').mockResolvedValueOnce('FAILED');
+      expect(await service.retryPending(now)).toEqual({ sent: 0, pending: 1, failed: 1 });
+    });
+  });
+
+  describe('backfill', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+
+    it('adds her upcoming appointments without any e-mail to the patients', async () => {
+      mockPrisma.appointment.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+      const sync = vi.spyOn(service, 'sync').mockResolvedValue('SYNCED');
+
+      expect(await service.backfill('val', now)).toEqual({ added: 2, pending: 0 });
+      expect(mockPrisma.appointment.findMany.mock.calls[0][0].where).toEqual({
+        practitionerId: 'val',
+        startAt: { gte: now },
+        status: { not: 'CANCELLED' },
+        googleEventId: null,
+      });
+      expect(mockPrisma.appointment.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['a', 'b'] } },
+        data: { calendarSyncStatus: 'PENDING', calendarSyncAttempts: 0 },
+      });
+      expect(sync).toHaveBeenCalledWith('a', { silent: true });
+      expect(sync).toHaveBeenCalledWith('b', { silent: true });
+    });
+
+    it('stops at the first refusal and leaves the rest to the retry job', async () => {
+      mockPrisma.appointment.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+      const sync = vi.spyOn(service, 'sync').mockResolvedValueOnce('SYNCED').mockResolvedValueOnce('FAILED');
+      expect(await service.backfill('val', now)).toEqual({ added: 1, pending: 2 });
+      expect(sync).toHaveBeenCalledTimes(2);
+    });
+
+    it('needs a connected calendar', async () => {
+      connections.authorizedClient.mockResolvedValue('revoked');
+      await expect(service.backfill('val', now)).rejects.toThrow('Connectez');
+      connections.authorizedClient.mockResolvedValue(null);
+      await expect(service.backfill('val', now)).rejects.toThrow('Connectez');
+      expect(mockPrisma.appointment.updateMany).not.toHaveBeenCalled();
+    });
   });
 });

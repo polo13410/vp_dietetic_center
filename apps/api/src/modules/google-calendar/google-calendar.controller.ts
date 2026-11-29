@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction, UserRole } from '@prisma/client';
 
@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 
+import { CalendarSyncService } from './calendar-sync.service';
 import { CalendarConnectionService } from './connection.service';
 import { ConnectGoogleCalendarDto, UpdateGoogleCalendarDto } from './dto/google-calendar.dto';
 
@@ -16,7 +17,10 @@ import { ConnectGoogleCalendarDto, UpdateGoogleCalendarDto } from './dto/google-
 @Roles(UserRole.PRATICIENNE)
 @Controller({ path: 'me/google-calendar', version: '1' })
 export class GoogleCalendarController {
-  constructor(private readonly connection: CalendarConnectionService) {}
+  constructor(
+    private readonly connection: CalendarConnectionService,
+    private readonly sync: CalendarSyncService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Mon Google Agenda : connecté ou non, avec quel compte' })
@@ -36,6 +40,14 @@ export class GoogleCalendarController {
   @ApiOperation({ summary: 'Inviter le patient par défaut ou non' })
   update(@CurrentUser() user: AccessUser, @Body() dto: UpdateGoogleCalendarDto) {
     return this.connection.updateSettings(user.id, dto.inviteByDefault);
+  }
+
+  @Post('backfill')
+  @HttpCode(200)
+  @Audited({ action: AuditAction.UPDATE, entity: 'google_calendar' })
+  @ApiOperation({ summary: "Ajouter mes rendez-vous à venir à mon Google Agenda (sans e-mail aux patients)" })
+  backfill(@CurrentUser() user: AccessUser) {
+    return this.sync.backfill(user.id);
   }
 
   @Delete()

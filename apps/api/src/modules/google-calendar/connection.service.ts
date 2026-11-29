@@ -4,7 +4,7 @@ import { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from '../../prisma/prisma.service';
 
-import type { GoogleCalendarConfig } from './google-calendar-config';
+import { googleCalendarConfig, type GoogleCalendarConfig } from './google-calendar-config';
 import { decryptToken, encryptToken } from './token-crypto';
 
 /** Create, change and delete events: no access to the rest of her Google account. */
@@ -33,7 +33,7 @@ export class CalendarConnectionService {
   ) {}
 
   private get settings(): GoogleCalendarConfig {
-    return this.config.get<GoogleCalendarConfig>('googleCalendar') ?? { enabled: false, clientSecret: '', tokenKey: null };
+    return this.config.get<GoogleCalendarConfig>('googleCalendar') ?? googleCalendarConfig({});
   }
 
   /** An OAuth client for the popup flow (`postmessage`: no redirect URI). Replaced in the tests. */

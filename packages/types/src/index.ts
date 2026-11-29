@@ -136,6 +136,30 @@ export interface MeDto {
   recoveryCodesLeft: number;
 }
 
+// ─── Google Calendar (lot 17) ───────────────────────────────────────────────────
+
+/** Where an appointment stands with the practitioner's Google Calendar */
+export type CalendarSyncStatus = 'NONE' | 'PENDING' | 'SYNCED' | 'FAILED';
+
+/** GET /me/google-calendar (and the answer of every change to it) */
+export interface GoogleCalendarStatusDto {
+  /** The sync is on for this deployment: otherwise the section is hidden */
+  enabled: boolean;
+  connected: boolean;
+  googleEmail: string | null;
+  /** « Inviter le patient » ticked by default on a new appointment */
+  inviteByDefault: boolean;
+  /** She withdrew the access in her Google account: to connect again */
+  revoked: boolean;
+}
+
+/** POST /me/google-calendar/backfill */
+export interface GoogleCalendarBackfillResult {
+  added: number;
+  /** Not sent yet: the retry job sends them */
+  pending: number;
+}
+
 /** POST /auth/google: Google is done, the code of her authenticator app is still to type. */
 export interface TwoFactorChallengeDto {
   twoFactor: 'setup' | 'verify';

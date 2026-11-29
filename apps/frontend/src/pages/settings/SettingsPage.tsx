@@ -1,6 +1,7 @@
 import { ActivitySection } from '../../components/settings/ActivitySection';
 import { AppearanceSection } from '../../components/settings/AppearanceSection';
 import { FormulasSection } from '../../components/settings/FormulasSection';
+import { GoogleCalendarSection } from '../../components/settings/GoogleCalendarSection';
 import { PracticesSection } from '../../components/settings/PracticesSection';
 import { ProfileSection } from '../../components/settings/ProfileSection';
 import { SecuritySection } from '../../components/settings/SecuritySection';
@@ -43,6 +44,7 @@ export default function SettingsPage() {
           {isPractitioner && activity.data && <ActivitySection activity={activity.data} />}
           {isPractitioner && practices.data && <PracticesSection practices={practices.data} />}
           {isPractitioner && formulas.data && <FormulasSection formulas={formulas.data} />}
+          {isPractitioner && <GoogleCalendarSection email={me.data.email} />}
           <SecuritySection me={me.data} />
           <AppearanceSection />
         </div>

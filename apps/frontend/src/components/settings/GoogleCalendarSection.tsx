@@ -4,15 +4,19 @@ import { AlertTriangle, CalendarCheck, CalendarPlus, Unplug } from 'lucide-react
 import { useState } from 'react';
 
 import {
+  CALENDAR_LIST_SCOPE,
   CALENDAR_SCOPE,
   useBackfillGoogleCalendar,
   useConnectGoogleCalendar,
   useDisconnectGoogleCalendar,
   useGoogleCalendar,
+  useGoogleCalendars,
   useUpdateGoogleCalendar,
 } from '../../hooks/useGoogleCalendar';
 import { apiErrorMessage } from '../../hooks/useMe';
+import { fieldClass } from '../patient-file/LifeEventForm';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { Field } from '../shared/Field';
 import { Section } from '../shared/Section';
 import { Button } from '../ui/button';
 import { toast } from '../ui/toaster';
@@ -48,7 +52,7 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
   // Google's consent popup; its one-time code is exchanged by the API
   const openConsent = useGoogleLogin({
     flow: 'auth-code',
-    scope: `openid email ${CALENDAR_SCOPE}`,
+    scope: `openid email ${CALENDAR_SCOPE} ${CALENDAR_LIST_SCOPE}`,
     overrideScope: true,
     hint: email,
     onSuccess: ({ code }) => {
@@ -142,6 +146,20 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
 
             {!status.revoked && (
               <>
+                {status.canChooseCalendar ? (
+                  <CalendarPicker status={status} />
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-muted-foreground">
+                      Vos rendez-vous vont dans votre agenda principal. Pour en choisir un autre, autorisez Google à
+                      montrer la liste de vos agendas.
+                    </p>
+                    <Button variant="outline" onClick={() => openConsent()} disabled={connect.isPending}>
+                      <CalendarCheck aria-hidden />
+                      Choisir un autre agenda
+                    </Button>
+                  </div>
+                )}
                 <label className="flex min-h-11 items-center gap-3">
                   <input
                     type="checkbox"
@@ -149,7 +167,7 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
                     checked={status.inviteByDefault}
                     disabled={update.isPending}
                     onChange={(e) =>
-                      update.mutate(e.target.checked, {
+                      update.mutate({ inviteByDefault: e.target.checked }, {
                         onError: () =>
                           toast({ title: "Le réglage n'a pas été enregistré. Réessayez.", variant: 'destructive' }),
                       })
@@ -194,5 +212,52 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
         onConfirm={onDisconnect}
       />
     </Section>
+  );
+}
+
+/** Which of her calendars the appointments go to; her upcoming ones move with the choice. */
+function CalendarPicker({ status }: { status: GoogleCalendarStatusDto }) {
+  const calendars = useGoogleCalendars(true);
+  const update = useUpdateGoogleCalendar();
+  const current = status.calendarId ?? 'primary';
+  const options = calendars.data ?? [];
+
+  return (
+    <Field
+      label="Agenda des rendez-vous"
+      hint="Changer d’agenda y déplace aussi vos rendez-vous à venir, sans e-mail aux patients."
+      error={calendars.isError ? apiErrorMessage(calendars.error, 'La liste de vos agendas ne s’est pas chargée.') : undefined}
+    >
+      <select
+        className={fieldClass}
+        value={current}
+        disabled={calendars.isPending || calendars.isError || update.isPending}
+        onChange={(e) =>
+          update.mutate(
+            { calendarId: e.target.value },
+            {
+              onSuccess: () =>
+                toast({
+                  title: 'Agenda changé',
+                  description: 'Vos rendez-vous à venir y seront déplacés dans quelques minutes.',
+                }),
+              onError: (error) =>
+                toast({ title: apiErrorMessage(error, "L'agenda n'a pas été changé. Réessayez."), variant: 'destructive' }),
+            },
+          )
+        }
+      >
+        {calendars.isPending && <option value={current}>Chargement de vos agendas…</option>}
+        {/* Still shown if it is no longer in her list (deleted, access removed) */}
+        {!calendars.isPending && !options.some((c) => c.id === current) && (
+          <option value={current}>{current === 'primary' ? 'Agenda principal' : current}</option>
+        )}
+        {options.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.primary ? `${c.name} (principal)` : c.name}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }

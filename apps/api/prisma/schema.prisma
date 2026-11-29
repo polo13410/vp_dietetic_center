@@ -288,6 +288,7 @@ model GoogleCalendarConnection {
   userId                String    @unique @map("user_id")
   /// Address of the Google account that gave access (the one she signs in with)
   googleEmail           String    @map("google_email")
+  /// The calendar she picked ("primary": her main one)
   calendarId            String    @default("primary") @map("calendar_id")
   /// Refresh token, encrypted (AES-256-GCM, see token-crypto.ts)
   refreshTokenEncrypted String    @map("refresh_token_encrypted")
@@ -390,6 +391,8 @@ model Appointment {
   googleEventId        String?            @map("google_event_id")
   /// Practitioner whose calendar holds the event: it is deleted there if the appointment moves
   googleEventOwnerId   String?            @map("google_event_owner_id")
+  /// Calendar of that practitioner holding the event: it is moved if she picks another one
+  googleCalendarId     String?            @map("google_calendar_id")
   calendarSyncStatus   CalendarSyncStatus @default(NONE) @map("calendar_sync_status")
   calendarSyncAttempts Int                @default(0) @map("calendar_sync_attempts")
   calendarSyncError    String?            @map("calendar_sync_error")

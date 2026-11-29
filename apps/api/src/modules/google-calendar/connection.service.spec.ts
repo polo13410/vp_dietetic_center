@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockPrisma } from '../../test/setup';
 
-import { CALENDAR_SCOPE, CalendarConnectionService } from './connection.service';
+import { CALENDAR_LIST_SCOPE, CALENDAR_SCOPE, CalendarConnectionService } from './connection.service';
 import { decryptToken, encryptToken } from './token-crypto';
 
 const tokenKey = randomBytes(32);
@@ -19,6 +19,8 @@ const google = {
   getToken: vi.fn(),
   verifyIdToken: vi.fn(),
   revokeToken: vi.fn(),
+  setCredentials: vi.fn(),
+  request: vi.fn(),
 };
 
 const grant = (overrides: object = {}) => ({
@@ -33,6 +35,8 @@ const connection = {
   inviteByDefault: false,
   revokedAt: null as Date | null,
   refreshTokenEncrypted: encryptToken('refresh-1', tokenKey),
+  calendarId: 'primary',
+  scopes: [CALENDAR_SCOPE, CALENDAR_LIST_SCOPE],
 };
 
 describe('CalendarConnectionService', () => {
@@ -58,6 +62,8 @@ describe('CalendarConnectionService', () => {
         googleEmail: null,
         inviteByDefault: true,
         revoked: false,
+        calendarId: null,
+        canChooseCalendar: false,
       });
       expect(mockPrisma.googleCalendarConnection.findUnique).not.toHaveBeenCalled();
     });
@@ -70,6 +76,8 @@ describe('CalendarConnectionService', () => {
         googleEmail: 'valerie@gmail.com',
         inviteByDefault: false,
         revoked: true,
+        calendarId: 'primary',
+        canChooseCalendar: true,
       });
     });
   });
@@ -92,6 +100,13 @@ describe('CalendarConnectionService', () => {
       expect(decryptToken(create.refreshTokenEncrypted, tokenKey)).toBe('refresh-1');
       // Connecting again after a withdrawal clears it
       expect(update).toMatchObject({ revokedAt: null });
+    });
+
+    it('sends again her upcoming appointments that failed', async () => {
+      await service.connect('user-1', 'code-1');
+      const { where, data } = mockPrisma.appointment.updateMany.mock.calls[0][0];
+      expect(where).toMatchObject({ practitionerId: 'user-1', calendarSyncStatus: 'FAILED', startAt: { gte: expect.any(Date) } });
+      expect(data).toEqual({ calendarSyncStatus: 'PENDING', calendarSyncAttempts: 0, calendarSyncError: null });
     });
 
     it('refuses another Google account than hers', async () => {
@@ -131,7 +146,7 @@ describe('CalendarConnectionService', () => {
   describe('updateSettings', () => {
     it('changes whether the patient is invited by default', async () => {
       mockPrisma.googleCalendarConnection.findUnique.mockResolvedValue(connection);
-      await service.updateSettings('user-1', true);
+      await service.updateSettings('user-1', { inviteByDefault: true });
       expect(mockPrisma.googleCalendarConnection.update).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
         data: { inviteByDefault: true },
@@ -139,7 +154,55 @@ describe('CalendarConnectionService', () => {
     });
 
     it('needs a connected calendar', async () => {
-      await expect(service.updateSettings('user-1', true)).rejects.toThrow(NotFoundException);
+      await expect(service.updateSettings('user-1', { inviteByDefault: true })).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('calendars', () => {
+    const calendars = {
+      items: [
+        { id: 'cabinet@group.calendar.google.com', summary: 'Cabinet', backgroundColor: '#16a765' },
+        { id: 'valerie@gmail.com', summary: 'valerie@gmail.com', summaryOverride: 'Perso', primary: true },
+      ],
+    };
+
+    beforeEach(() => {
+      mockPrisma.googleCalendarConnection.findUnique.mockResolvedValue(connection);
+      google.request.mockResolvedValue({ data: calendars });
+    });
+
+    it('lists those she can write to, her main one first as « primary »', async () => {
+      expect(await service.listCalendars('user-1')).toEqual([
+        { id: 'primary', name: 'Perso', primary: true, color: null },
+        { id: 'cabinet@group.calendar.google.com', name: 'Cabinet', primary: false, color: '#16a765' },
+      ]);
+      expect(google.request.mock.calls[0][0]).toMatchObject({ params: { minAccessRole: 'writer' } });
+    });
+
+    it('asks to connect again when the list access was not given', async () => {
+      mockPrisma.googleCalendarConnection.findUnique.mockResolvedValue({ ...connection, scopes: [CALENDAR_SCOPE] });
+      await expect(service.listCalendars('user-1')).rejects.toThrow('Reconnectez Google Agenda');
+      expect(google.request).not.toHaveBeenCalled();
+    });
+
+    it('moves her upcoming events to the calendar she picks', async () => {
+      await service.updateSettings('user-1', { calendarId: 'cabinet@group.calendar.google.com' });
+      expect(mockPrisma.googleCalendarConnection.update).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        data: { calendarId: 'cabinet@group.calendar.google.com' },
+      });
+      const { where, data } = mockPrisma.appointment.updateMany.mock.calls[0][0];
+      expect(where).toMatchObject({ practitionerId: 'user-1', googleEventId: { not: null }, startAt: { gte: expect.any(Date) } });
+      expect(data).toMatchObject({ calendarSyncStatus: 'PENDING', calendarSyncAttempts: 0 });
+    });
+
+    it('refuses a calendar she cannot write to, and moves nothing for the same one', async () => {
+      await expect(service.updateSettings('user-1', { calendarId: 'someone-else@gmail.com' })).rejects.toThrow(
+        "Cet agenda n'existe pas",
+      );
+      await service.updateSettings('user-1', { calendarId: 'primary' });
+      expect(google.request).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.appointment.updateMany).not.toHaveBeenCalled();
     });
   });
 

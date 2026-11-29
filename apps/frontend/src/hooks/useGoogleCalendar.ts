@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GoogleCalendarBackfillResult, GoogleCalendarStatusDto } from '@vp/types';
+import type { GoogleCalendarBackfillResult, GoogleCalendarOption, GoogleCalendarStatusDto } from '@vp/types';
 
 import api from '../lib/api';
 
@@ -8,12 +8,24 @@ export const GOOGLE_CALENDAR = ['me', 'google-calendar'] as const;
 
 /** Create, change and delete events: no access to the rest of her Google account. */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** The names of her calendars, to pick the one her appointments go to. */
+export const CALENDAR_LIST_SCOPE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 
 export function useGoogleCalendar(enabled = true) {
   return useQuery<GoogleCalendarStatusDto>({
     queryKey: GOOGLE_CALENDAR,
     queryFn: async () => (await api.get<GoogleCalendarStatusDto>('/me/google-calendar')).data,
     enabled,
+  });
+}
+
+/** Her calendars where appointments can go, her main one first. */
+export function useGoogleCalendars(enabled: boolean) {
+  return useQuery<GoogleCalendarOption[]>({
+    queryKey: [...GOOGLE_CALENDAR, 'calendars'],
+    queryFn: async () => (await api.get<GoogleCalendarOption[]>('/me/google-calendar/calendars')).data,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 }
 
@@ -35,8 +47,8 @@ export function useConnectGoogleCalendar() {
 
 export function useUpdateGoogleCalendar() {
   return useCalendarMutation(
-    async (inviteByDefault: boolean) =>
-      (await api.patch<GoogleCalendarStatusDto>('/me/google-calendar', { inviteByDefault })).data,
+    async (changes: { inviteByDefault?: boolean; calendarId?: string }) =>
+      (await api.patch<GoogleCalendarStatusDto>('/me/google-calendar', changes)).data,
   );
 }
 

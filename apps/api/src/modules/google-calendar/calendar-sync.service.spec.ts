@@ -119,6 +119,32 @@ describe('CalendarSyncService', () => {
     expect(saved()).toMatchObject({ googleEventOwnerId: 'val' });
   });
 
+  it('moves the event to the calendar she picked since, without e-mails', async () => {
+    connections.authorizedClient.mockResolvedValue({ client, calendarId: 'cabinet' });
+    mockPrisma.appointment.findUnique.mockResolvedValue(
+      appointment({ googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: 'primary' }),
+    );
+    expect(await service.sync(APPT_ID)).toBe('SYNCED');
+    const [move, patch] = client.request.mock.calls.map(([req]) => req);
+    expect(move).toMatchObject({
+      url: `${EVENTS}/${EVENT_ID}/move`,
+      method: 'POST',
+      params: { destination: 'cabinet', sendUpdates: 'none' },
+    });
+    expect(patch.url).toContain('/calendars/cabinet/events/');
+    expect(saved()).toMatchObject({ googleCalendarId: 'cabinet' });
+  });
+
+  it('deletes a cancelled event in the calendar it is in', async () => {
+    connections.authorizedClient.mockResolvedValue({ client, calendarId: 'cabinet' });
+    mockPrisma.appointment.findUnique.mockResolvedValue(
+      appointment({ status: 'CANCELLED', googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: 'primary' }),
+    );
+    await service.sync(APPT_ID);
+    expect(calls()).toEqual([`DELETE /${EVENT_ID}`]);
+    expect(saved()).toMatchObject({ googleEventId: null, googleCalendarId: null });
+  });
+
   it('moves on when the previous practitioner withdrew her access', async () => {
     mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ googleEventId: EVENT_ID, googleEventOwnerId: 'jeanne' }));
     otherClient.request.mockRejectedValueOnce(googleError(400, 'invalid_grant'));

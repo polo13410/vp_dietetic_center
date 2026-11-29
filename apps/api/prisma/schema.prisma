@@ -41,6 +41,17 @@ enum AppointmentType {
   PHONE
 }
 
+/// Where an appointment stands with the practitioner's Google Calendar (lot 17)
+enum CalendarSyncStatus {
+  /// Nothing to send: calendar not connected, or nothing changed for Google
+  NONE
+  /// To send, or to try again
+  PENDING
+  SYNCED
+  /// Given up after several tries, or access to the calendar withdrawn
+  FAILED
+}
+
 /// How a session was paid. NONE = not paid ("Non réglé").
 enum PaymentMethod {
   CASH
@@ -175,20 +186,21 @@ model User {
   twoFactorRecoveryCodes String[]  @default([]) @map("two_factor_recovery_codes")
 
   // Relations
-  preferences   UserPreferences?
-  practice      PractitionerProfile?
-  refreshTokens RefreshToken[]
-  patients      Patient[]            @relation("PractitionerPatients")
-  appointments  Appointment[]        @relation("PractitionerAppointments")
-  consultations Consultation[]       @relation("PractitionerConsultations")
-  documents     Document[]           @relation("UploaderDocuments")
-  tasks         Task[]               @relation("AssignedTasks")
-  auditLogs     AuditLog[]
-  formulas      Formula[]
-  practices     Practice[]
-  gpReports     GpReport[]           @relation("AuthorGpReports")
-  invoices      Invoice[]            @relation("PractitionerInvoices")
-  payers        Payer[]
+  preferences    UserPreferences?
+  practice       PractitionerProfile?
+  refreshTokens  RefreshToken[]
+  googleCalendar GoogleCalendarConnection?
+  patients       Patient[]                 @relation("PractitionerPatients")
+  appointments   Appointment[]             @relation("PractitionerAppointments")
+  consultations  Consultation[]            @relation("PractitionerConsultations")
+  documents      Document[]                @relation("UploaderDocuments")
+  tasks          Task[]                    @relation("AssignedTasks")
+  auditLogs      AuditLog[]
+  formulas       Formula[]
+  practices      Practice[]
+  gpReports      GpReport[]                @relation("AuthorGpReports")
+  invoices       Invoice[]                 @relation("PractitionerInvoices")
+  payers         Payer[]
 
   @@map("user")
 }
@@ -268,6 +280,28 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("refresh_token")
+}
+
+/// A practitioner's Google Calendar, where her appointments are added (lot 17)
+model GoogleCalendarConnection {
+  id                    String    @id @default(uuid())
+  userId                String    @unique @map("user_id")
+  /// Address of the Google account that gave access (the one she signs in with)
+  googleEmail           String    @map("google_email")
+  calendarId            String    @default("primary") @map("calendar_id")
+  /// Refresh token, encrypted (AES-256-GCM, see token-crypto.ts)
+  refreshTokenEncrypted String    @map("refresh_token_encrypted")
+  scopes                String[]  @default([])
+  /// "Invite the patient" ticked by default on a new appointment
+  inviteByDefault       Boolean   @default(true) @map("invite_by_default")
+  connectedAt           DateTime  @default(now()) @map("connected_at")
+  /// Set when Google refuses the token (access withdrawn): she has to connect again
+  revokedAt             DateTime? @map("revoked_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_calendar_connection")
 }
 
 // ─── Patient ──────────────────────────────────────────────────────────────────
@@ -350,8 +384,19 @@ model Appointment {
   reason         String?           @db.Text
   cancelReason   String?           @map("cancel_reason")
   reminderSentAt DateTime?         @map("reminder_sent_at")
-  createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  /// Google Calendar (lot 17): the patient gets the invitation (needs her e-mail)
+  invitePatient        Boolean            @default(false) @map("invite_patient")
+  googleEventId        String?            @map("google_event_id")
+  /// Practitioner whose calendar holds the event: it is deleted there if the appointment moves
+  googleEventOwnerId   String?            @map("google_event_owner_id")
+  calendarSyncStatus   CalendarSyncStatus @default(NONE) @map("calendar_sync_status")
+  calendarSyncAttempts Int                @default(0) @map("calendar_sync_attempts")
+  calendarSyncError    String?            @map("calendar_sync_error")
+  calendarSyncedAt     DateTime?          @map("calendar_synced_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   patient      Patient       @relation(fields: [patientId], references: [id])
   practitioner User          @relation("PractitionerAppointments", fields: [practitionerId], references: [id])
@@ -363,6 +408,7 @@ model Appointment {
   @@index([patientId])
   @@index([practitionerId])
   @@index([startAt])
+  @@index([calendarSyncStatus])
   @@map("appointment")
 }
 
@@ -372,17 +418,17 @@ model Appointment {
 /// appointment (lot 15). Managed in the settings (lot 3); sessions keep a copy of its label and
 /// price.
 model Formula {
-  id              String    @id @default(uuid())
-  practitionerId  String    @map("practitioner_id")
-  label           String
-  priceCents      Int?      @map("price_cents")
+  id               String    @id @default(uuid())
+  practitionerId   String    @map("practitioner_id")
+  label            String
+  priceCents       Int?      @map("price_cents")
   /// Duration of an appointment of this type
-  durationMinutes Int       @default(45) @map("duration_minutes")
-  firstAppointment Boolean  @default(false) @map("first_appointment")
-  position        Int       @default(0)
-  archivedAt      DateTime? @map("archived_at")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  durationMinutes  Int       @default(45) @map("duration_minutes")
+  firstAppointment Boolean   @default(false) @map("first_appointment")
+  position         Int       @default(0)
+  archivedAt       DateTime? @map("archived_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   practitioner  User           @relation(fields: [practitionerId], references: [id], onDelete: Cascade)
   consultations Consultation[]
@@ -416,14 +462,14 @@ model Consultation {
   // The split of the price (lot 16), computed when the session's price, discount or date change
   // and then kept: a later change of the patient's coverage leaves it alone. Null without a
   // price. net = price - discount = payer part + patient part.
-  discountCents Int?    @map("discount_cents")
-  netCents      Int?    @map("net_cents")
-  payerOverrideCents Int? @map("payer_override_cents")
-  payerCents    Int?    @map("payer_cents")
-  patientCents  Int?    @map("patient_cents")
+  discountCents      Int?    @map("discount_cents")
+  netCents           Int?    @map("net_cents")
+  payerOverrideCents Int?    @map("payer_override_cents")
+  payerCents         Int?    @map("payer_cents")
+  patientCents       Int?    @map("patient_cents")
   /// The payer of the payer part, and the coverage it came from
-  payerId       String? @map("payer_id")
-  coverageId    String? @map("coverage_id")
+  payerId            String? @map("payer_id")
+  coverageId         String? @map("coverage_id")
 
   habits      String?  @db.Text // Habitudes et évolution
   sessionWork String?  @map("session_work") @db.Text // Travail en consultation

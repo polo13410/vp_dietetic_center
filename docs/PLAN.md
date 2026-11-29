@@ -240,15 +240,15 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 - Nettoyage, tests de bout en bout en CI, seuils de couverture remontés, documentation à jour (lot 9).
 - Documents dans Cloud Storage avec aperçu, journal d'accès, API accessible uniquement par le frontend.
 - Staging en ligne sur son domaine, région Paris, coupure budgétaire.
+- Secret du client OAuth Google renouvelé le 2026-11-21 (Google Agenda est la première fonction qui s'en sert).
 - Import de ses patients existants depuis ses fichiers Numbers (un par patient), relus avant l'enregistrement.
 - Rendez-vous dans le Google Agenda de la praticienne, avec l'invitation au patient (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : codé, à activer par environnement.
 
 ### À faire
 
 1. **Recette avec Valérie** ([REFONTE.md](REFONTE.md), lot 11) : compte de démonstration sur staging, parcours sans aide sur son iPad, questions encore ouvertes (§ 5), liste d'ajustements classés qui devient le plan suivant.
-2. **Rotation du secret du client OAuth** Google (côté propriétaire), **avant** de l'enregistrer dans `google-oauth-client-secret` : Google Agenda est la première fonction qui s'en sert.
-3. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
-4. **Mise en production** :
+2. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
+3. **Mise en production** :
    - `ENVS=prod` pour le bootstrap ;
    - `terraform apply` avec `env=prod` ;
    - CNAME `app.dietetiquecenter.fr` → `vp-dietetic-prod.web.app` chez LWS ;
@@ -258,7 +258,7 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
    - ses patients existants importés un par un depuis ses fichiers Numbers (après les tarifs : ses formules Bilan et Suivi sont reconnues à l'import) ;
    - mention TVA, numérotation et avoirs validés avec son comptable ;
    - merge `staging` → `prod`.
-5. **Plus tard** :
+4. **Plus tard** :
    - rédaction du compte rendu assistée par IA (à cadrer avant : données pseudonymisées, hébergement dans l'UE, information du patient, question de l'HDS) ;
    - envoi des factures par e-mail si elle le demande (la connexion Google seule a retiré l'envoi d'e-mails) ;
    - refaire le site vitrine en site statique sur un bucket, quitter LWS pour le domaine.

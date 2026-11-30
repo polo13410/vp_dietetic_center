@@ -1,14 +1,16 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { Observable, tap } from 'rxjs';
+import { Observable, concatMap } from 'rxjs';
 
 import { AuditService } from './audit.service';
 import { AUDITED_KEY, type AuditedOptions } from './audited.decorator';
 
 /**
- * Writes an audit entry after each successful call to a route marked @Audited. Writing never
- * delays nor fails the response: a failed write is only logged.
+ * Writes an audit entry after each successful call to a route marked @Audited, before the response
+ * leaves: on Cloud Run the CPU is only there while a request is in progress (billed per request), so
+ * a write left running after the answer could stall or be lost. It never fails the response: a
+ * failed write is only logged.
  */
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -25,11 +27,11 @@ export class AuditInterceptor implements NestInterceptor {
     const req = context.switchToHttp().getRequest<Request & { user?: { id: string } }>();
 
     return next.handle().pipe(
-      tap((result) => {
+      concatMap(async (result) => {
         const pick = (source?: string) => resolve(source, req, result);
         const userId = req.user?.id ?? pick(options.userId);
-        if (!userId) return; // nobody to attribute it to (e.g. failed sign-in)
-        this.audit
+        if (!userId) return result; // nobody to attribute it to (e.g. failed sign-in)
+        await this.audit
           .log({
             userId,
             action: options.action,
@@ -41,6 +43,7 @@ export class AuditInterceptor implements NestInterceptor {
             userAgent: req.headers['user-agent'],
           })
           .catch(() => this.logger.error('Audit entry not written'));
+        return result;
       }),
     );
   }

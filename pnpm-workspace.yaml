@@ -8,3 +8,7 @@ allowBuilds:
   '@scarf/scarf': true
   esbuild: true
   prisma: true
+overrides:
+  effect: 3.22.4
+  deepmerge-ts: ^8.0.2
+  '@nestjs/cli>glob': ^14.0.6

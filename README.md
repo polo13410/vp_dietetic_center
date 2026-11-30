@@ -20,7 +20,7 @@ Voir [docs/PLAN.md](docs/PLAN.md) pour le produit, l'architecture et ce qui rest
 ### Prérequis
 
 - Node.js 24
-- pnpm 10 (`corepack enable`, la version vient de `packageManager` dans `package.json`)
+- pnpm 12 (`corepack enable`, la version vient de `packageManager` dans `package.json`)
 - Docker + Docker Compose
 
 ### Installation

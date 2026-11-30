@@ -31,6 +31,7 @@ const off: GoogleCalendarStatusDto = {
   revoked: false,
   calendarId: null,
   canChooseCalendar: false,
+  pendingCount: 0,
 };
 const on: GoogleCalendarStatusDto = { ...off, connected: true, googleEmail: 'valerie@gmail.com', calendarId: 'primary' };
 const calendars = [
@@ -130,16 +131,21 @@ describe('GoogleCalendarSection', () => {
     expect(select).toHaveValue('primary');
     expect(screen.getByRole('option', { name: 'Valérie (principal)' })).toBeInTheDocument();
 
-    api.patch.mockResolvedValue({ data: { ...on, canChooseCalendar: true, calendarId: 'cabinet@group.calendar.google.com' } });
+    const changed = { ...on, canChooseCalendar: true, calendarId: 'cabinet@group.calendar.google.com' };
+    api.patch.mockResolvedValue({ data: changed });
+    api.post.mockResolvedValue({ data: { sent: 4, pending: 0 } });
+    // The status read again after the sync is the saved one
+    api.get.mockImplementation(async (url: string) => ({ data: url === '/me/google-calendar/calendars' ? calendars : changed }));
     fireEvent.change(select, { target: { value: 'cabinet@group.calendar.google.com' } });
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/me/google-calendar', { calendarId: 'cabinet@group.calendar.google.com' }),
     );
+    // Her upcoming events move there right away (no background job)
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/me/google-calendar/sync', undefined, { params: { only: 'pending' } }),
+    );
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Agenda changé' }));
     await waitFor(() => expect(select).toHaveValue('cabinet@group.calendar.google.com'));
-    expect(toast).toHaveBeenCalledWith({
-      title: 'Agenda changé',
-      description: 'Vos rendez-vous à venir y seront déplacés dans quelques minutes.',
-    });
   });
 
   it('asks for the list of her calendars when it was not given yet', async () => {
@@ -150,17 +156,19 @@ describe('GoogleCalendarSection', () => {
     expect(api.get).not.toHaveBeenCalledWith('/me/google-calendar/calendars');
   });
 
-  it('adds her upcoming appointments and says how many', async () => {
-    renderSection(on);
-    api.post.mockResolvedValue({ data: { added: 3, pending: 1 } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Ajouter mes rendez-vous à venir' }));
+  it('sends what is not in her calendar yet and says how many', async () => {
+    renderSection({ ...on, pendingCount: 2 });
+    expect(await screen.findByText(/2 rendez-vous pas encore dans votre agenda/)).toBeInTheDocument();
+    api.post.mockResolvedValue({ data: { sent: 3, pending: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Synchroniser mes rendez-vous' }));
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith({
-        title: '3 rendez-vous ajoutés à Google Agenda',
-        description: '1 rendez-vous le sera dans quelques minutes.',
+        title: '3 rendez-vous envoyés à Google Agenda',
+        description:
+          '1 rendez-vous pas encore envoyé : Google n’a pas répondu. Cliquez sur « Synchroniser mes rendez-vous » dans un moment.',
       }),
     );
-    expect(api.post).toHaveBeenCalledWith('/me/google-calendar/backfill');
+    expect(api.post).toHaveBeenCalledWith('/me/google-calendar/sync', undefined, {});
   });
 
   it('disconnects after confirmation', async () => {

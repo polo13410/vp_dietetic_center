@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GoogleCalendarBackfillResult, GoogleCalendarOption, GoogleCalendarStatusDto } from '@vp/types';
+import type {
+  CalendarResendResult,
+  GoogleCalendarOption,
+  GoogleCalendarStatusDto,
+  GoogleCalendarSyncResult,
+} from '@vp/types';
 
 import api from '../lib/api';
 
@@ -56,13 +61,37 @@ export function useDisconnectGoogleCalendar() {
   return useCalendarMutation(async () => (await api.delete<GoogleCalendarStatusDto>('/me/google-calendar')).data);
 }
 
-/** Her upcoming appointments into the calendar, without any e-mail to the patients. */
-export function useBackfillGoogleCalendar() {
+/** Their sync status changed: the lists, the open appointment and the pending count */
+function invalidateSync(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ['appointments'] });
+  queryClient.invalidateQueries({ queryKey: ['appointment'] });
+  queryClient.invalidateQueries({ queryKey: GOOGLE_CALENDAR });
+}
+
+/**
+ * What is not in her calendar yet goes there now: her pending appointments, and (unless
+ * `pendingOnly`) her upcoming ones booked before she connected, without e-mail for those. No job
+ * does it in the background: she asks for it.
+ */
+export function useResyncGoogleCalendar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ pendingOnly = false }: { pendingOnly?: boolean } = {}) =>
+      (
+        await api.post<GoogleCalendarSyncResult>('/me/google-calendar/sync', undefined, {
+          ...(pendingOnly && { params: { only: 'pending' } }),
+        })
+      ).data,
+    onSuccess: () => invalidateSync(queryClient),
+  });
+}
+
+/** One appointment Google did not take, sent again. */
+export function useResendToGoogleCalendar(appointmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () =>
-      (await api.post<GoogleCalendarBackfillResult>('/me/google-calendar/backfill')).data,
-    // Their sync status changed
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['appointments'] }),
+      (await api.post<CalendarResendResult>(`/appointments/${appointmentId}/calendar-sync`)).data,
+    onSuccess: () => invalidateSync(queryClient),
   });
 }

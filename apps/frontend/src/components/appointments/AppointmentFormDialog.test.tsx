@@ -334,7 +334,7 @@ describe('AppointmentFormDialog: Google Calendar invitation (lot 17)', () => {
     expect(post.mock.calls[0][1]).not.toHaveProperty('invitePatient');
   });
 
-  it('says when Google Calendar will get it later', async () => {
+  it('says when Google Calendar did not take it, and where to send it again', async () => {
     post.mockResolvedValue({ data: { id: 'a-1', calendarSyncStatus: 'PENDING' } });
     book();
     await invite();
@@ -342,7 +342,7 @@ describe('AppointmentFormDialog: Google Calendar invitation (lot 17)', () => {
     await waitFor(() =>
       expect(useToastStore.getState().toasts.at(-1)).toMatchObject({
         title: 'Rendez-vous pris',
-        description: 'Il sera ajouté à Google Agenda dans quelques minutes.',
+        description: 'Google Agenda n’a pas répondu : renvoyez-le depuis la fiche du rendez-vous.',
       }),
     );
   });

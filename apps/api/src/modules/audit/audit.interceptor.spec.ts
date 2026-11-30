@@ -77,6 +77,16 @@ describe('AuditInterceptor', () => {
     expect(audit.log).not.toHaveBeenCalled();
   });
 
+  it('answers only once the entry is written (no work left after the response on Cloud Run)', async () => {
+    let written = false;
+    audit.log.mockImplementationOnce(() => new Promise((r) => setTimeout(() => r((written = true)), 10)));
+    const fn = handler({ action: AuditAction.READ, entity: 'patient' });
+    await expect(
+      lastValueFrom(interceptor.intercept(context(fn, request()), { handle: () => of({ ok: true }) })),
+    ).resolves.toEqual({ ok: true });
+    expect(written).toBe(true);
+  });
+
   it('never fails the response when the trail cannot be written', async () => {
     audit.log.mockRejectedValueOnce(new Error('db down'));
     const fn = handler({ action: AuditAction.READ, entity: 'patient' });

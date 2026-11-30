@@ -171,6 +171,7 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 - Dans `AppointmentsService.create / update / remove` : après l'écriture en base, passer en `PENDING` (même transaction), puis `await sync(id)` avec un timeout de 5 s, dans un `try/catch`. **Une erreur Google ne fait jamais échouer la requête.** Le rendez-vous est renvoyé avec son `calendarSyncStatus`.
 - On attend la réponse plutôt que de lancer en tâche de fond : sur Cloud Run, le CPU est coupé après la réponse.
 - Cloud Scheduler (Terraform) appelle `/internal/calendar-sync/retry` toutes les 10 min : il traite les `PENDING` par lots de 20, avec un délai exponentiel calculé depuis `calendarSyncAttempts` et `updatedAt`.
+- L'API est facturée à la requête (`cpu_idle = true`) : avec le CPU toujours alloué, ces appels toutes les 10 min (moins que les ~15 min après lesquelles Cloud Run éteint une instance inactive) gardaient une instance allumée, et facturée, en permanence.
 
 ### 5.4 Ce qui change ailleurs
 

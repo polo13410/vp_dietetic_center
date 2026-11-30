@@ -203,6 +203,11 @@ resource "google_cloud_run_v2_service" "api" {
           cpu    = "1"
           memory = "512Mi"
         }
+        # Billed per request: an idle instance costs nothing. With the CPU always allocated, the
+        # Google Calendar retry job (every 10 min, below Cloud Run's ~15 min idle shutdown) kept
+        # one instance up, and billed, around the clock. Nothing runs after answering: the audit
+        # entry is written before the response.
+        cpu_idle = true
       }
 
       volume_mounts {
@@ -426,8 +431,7 @@ resource "google_cloud_run_v2_service" "frontend" {
           cpu    = "1"
           memory = "512Mi"
         }
-        # Billed per request: nginx has nothing to do between requests (the API keeps its CPU,
-        # it finishes work such as audit entries after answering)
+        # Billed per request: nginx has nothing to do between requests
         cpu_idle = true
       }
 

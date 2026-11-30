@@ -7,12 +7,16 @@
 > - l'identifiant de l'événement est choisi par l'app (`vp` + uuid du rendez-vous) : un réessai après une réponse perdue ne crée jamais de doublon (Google répond 409, l'app met à jour) ;
 > - le champ s'appelle `googleEventOwnerId` (praticienne dont l'agenda porte l'événement) ;
 > - `GET /appointments/options?patientId=` dit au formulaire si l'agenda de la praticienne est connecté et donne l'e-mail du patient (champ `calendar`), pour proposer l'invitation, y compris à l'assistante ;
-> - la route de réessai est la seule ouverte sans le secret du proxy ; elle exige le jeton signé du compte `vp-<env>-scheduler` (`CALENDAR_SYNC_INVOKER`, `CALENDAR_SYNC_AUDIENCE`) ;
 > - toute la synchro est coupée tant que `CALENDAR_SYNC_ENABLED` n'est pas `true` (variable Terraform `calendar_sync_enabled`).
 >
 > Ajouts après la recette du 2026-11-29 (titre et lieu de l'événement : voir § 3) :
 > - **choix de l'agenda** : Paramètres › Google Agenda liste ses agendas où elle peut écrire (droit `calendar.calendarlist.readonly`, demandé avec `calendar.events`). Changer d'agenda y déplace ses événements à venir (`events.move`, sans e-mail) ; chaque rendez-vous retient l'agenda de son événement (`googleCalendarId`). Connectée avant cet ajout, elle reconnecte une fois pour donner la liste ;
-> - **reconnexion** : ses rendez-vous à venir en échec repassent en attente et sont renvoyés.
+> - **reconnexion** : ses rendez-vous à venir en échec repassent en attente, à renvoyer depuis les Paramètres.
+>
+> Changement du 2026-12-01 : **plus de Cloud Scheduler**. Appelé toutes les 10 min, moins que les ~15 min après lesquelles Cloud Run éteint une instance inactive, il gardait l'API allumée en permanence, pour un usage de quelques rendez-vous par jour. Ce que Google n'a pas pris reste `PENDING` (sans limite d'essais : `FAILED` ne veut plus dire qu'un accès retiré) et se renvoie à la main :
+> - sur la fiche du rendez-vous, bouton **Renvoyer vers Google Agenda** (`POST /appointments/:id/calendar-sync`, praticienne ou assistante) ;
+> - dans Paramètres › Google Agenda, bouton **Synchroniser mes rendez-vous** (`POST /me/google-calendar/sync`), qui remplace « Ajouter mes rendez-vous à venir » : ses rendez-vous en attente (avec les e-mails au patient, comme à l'enregistrement), puis ses rendez-vous à venir jamais envoyés (sans e-mail), dans la limite d'une minute. La section dit combien sont en attente (`pendingCount`) ;
+> - changer d'agenda appelle aussitôt `POST /me/google-calendar/sync?only=pending` pour y déplacer ses événements à venir.
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
 
 ---
@@ -125,7 +129,6 @@ apps/api/src/modules/google-calendar/
   calendar-sync.service.ts        # appointment → événement
   event-mapper.ts                 # fonction pure Appointment → Schema$Event (testée seule)
   token-crypto.ts                 # AES-256-GCM
-  calendar-sync.controller.ts     # /internal/calendar-sync/retry (Cloud Scheduler)
 ```
 
 **Routes**
@@ -136,8 +139,8 @@ apps/api/src/modules/google-calendar/
 | `POST`   | `/me/google-calendar/connect`           | praticienne         | `{ code }` → échange, vérifie l'adresse, chiffre, enregistre          |
 | `PATCH`  | `/me/google-calendar`                   | praticienne         | `{ inviteByDefault }`                                                |
 | `DELETE` | `/me/google-calendar`                   | praticienne         | révoque le jeton chez Google, supprime la connexion                  |
-| `POST`   | `/me/google-calendar/backfill`          | praticienne         | met les rendez-vous futurs en `PENDING` (sans invitation)            |
-| `POST`   | `/internal/calendar-sync/retry`         | Cloud Scheduler     | traite les `PENDING` ; authentifié par jeton OIDC du compte Scheduler |
+| `POST`   | `/me/google-calendar/sync`              | praticienne         | renvoie ses `PENDING`, puis ajoute ses rendez-vous futurs jamais envoyés (sans invitation) |
+| `POST`   | `/appointments/:id/calendar-sync`       | praticienne, assistante | renvoie un rendez-vous `PENDING`                                 |
 
 **Connexion (`connect`)**
 
@@ -159,7 +162,7 @@ googleEventId vide             → events.insert
 sinon                          → events.patch
 404/410 sur patch              → insert (l'événement a été supprimé à la main dans Google)
 invalid_grant                  → connexion.revokedAt = now, FAILED
-5xx / 429 / réseau             → PENDING, attempts++ (FAILED après 8 essais)
+5xx / 429 / réseau             → PENDING, attempts++ (renvoyé à la main)
 ```
 
 - `sendUpdates` : `all` si `invitePatient && patient.email`, sinon `none`. Au backfill, toujours `none`.
@@ -170,8 +173,8 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 
 - Dans `AppointmentsService.create / update / remove` : après l'écriture en base, passer en `PENDING` (même transaction), puis `await sync(id)` avec un timeout de 5 s, dans un `try/catch`. **Une erreur Google ne fait jamais échouer la requête.** Le rendez-vous est renvoyé avec son `calendarSyncStatus`.
 - On attend la réponse plutôt que de lancer en tâche de fond : sur Cloud Run, le CPU est coupé après la réponse.
-- Cloud Scheduler (Terraform) appelle `/internal/calendar-sync/retry` toutes les 10 min : il traite les `PENDING` par lots de 20, avec un délai exponentiel calculé depuis `calendarSyncAttempts` et `updatedAt`.
-- L'API est facturée à la requête (`cpu_idle = true`) : avec le CPU toujours alloué, ces appels toutes les 10 min (moins que les ~15 min après lesquelles Cloud Run éteint une instance inactive) gardaient une instance allumée, et facturée, en permanence.
+- Aucune tâche de fond : ce qui reste `PENDING` est renvoyé depuis l'app (fiche du rendez-vous, ou Paramètres). Rien ne réveille l'API en dehors de son utilisation.
+- L'API est facturée à la requête (`cpu_idle = true`) : rien ne tourne après la réponse (l'entrée d'audit est écrite avant).
 
 ### 5.4 Ce qui change ailleurs
 
@@ -189,14 +192,14 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
   - connecté : adresse, interrupteur « Inviter le patient par défaut », bouton « Ajouter mes rendez-vous à venir », bouton **Déconnecter** ;
   - révoqué : bandeau « Reconnectez votre Google Agenda » (affiché aussi sur l'Agenda).
 - **Formulaire de rendez-vous** (`components/appointments`) : case « Envoyer l'invitation à {email} ». Elle est désactivée avec « pas d'e-mail » si le patient n'en a pas, et cachée si la praticienne n'est pas connectée. Elle est aussi proposée à l'assistante : c'est l'agenda de la praticienne qui est utilisé.
-- **Agenda / détail du rendez-vous** : petite icône d'état (synchronisé / en attente / échec, avec infobulle). Pas d'action manuelle dans ce lot.
+- **Agenda / détail du rendez-vous** : petite icône d'état (synchronisé / en attente / échec, avec infobulle). En attente, bouton « Renvoyer vers Google Agenda ».
 - Tests : section Paramètres (états), case du formulaire (avec ou sans e-mail).
 
 ## 7. Infra
 
 - Google Cloud Console : activer **Google Calendar API**. Écran de consentement : ajouter l'autorisation `calendar.events` et vérifier que l'app est en **« In production »**, pas en « Testing » (décision 2.1). Client OAuth web : vérifier les origines JavaScript autorisées (le flux popup `postmessage` n'a pas besoin d'URI de redirection).
 - `infra/bootstrap` : secrets `google-oauth-client-secret` et `${env}-token-encryption-key`.
-- `infra/terraform` : variables d'environnement Cloud Run (`secret_key_ref`), `google_cloud_scheduler_job` + compte de service avec `roles/run.invoker`, `CALENDAR_SYNC_ENABLED`.
+- `infra/terraform` : variables d'environnement Cloud Run (`secret_key_ref`), `CALENDAR_SYNC_ENABLED`. (Le job Cloud Scheduler prévu ici a été retiré le 2026-12-01.)
 - `docs/PLAN.md` § 8 : nouvelles variables d'environnement.
 
 ## 8. Découpage (une branche depuis `staging`, un commit par étape)
@@ -211,7 +214,7 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 8. `feat(infra): secrets, Cloud Scheduler et variables Google Agenda`.
 9. `docs: Google Agenda (PLAN.md, REFONTE.md)`.
 
-Recette sur staging avec un vrai compte : créer, déplacer, changer de cabinet, annuler (le patient de test reçoit invitation, mise à jour, annulation) ; révoquer l'accès depuis myaccount.google.com (le bandeau apparaît, le rendez-vous est quand même enregistré) ; couper le réseau vers Google (`PENDING`, puis rattrapé par le Scheduler).
+Recette sur staging avec un vrai compte : créer, déplacer, changer de cabinet, annuler (le patient de test reçoit invitation, mise à jour, annulation) ; révoquer l'accès depuis myaccount.google.com (le bandeau apparaît, le rendez-vous est quand même enregistré) ; couper le réseau vers Google (`PENDING`, puis renvoyé avec le bouton de la fiche ou des Paramètres).
 
 ## 9. Risques et points ouverts
 

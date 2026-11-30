@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction, UserRole } from '@prisma/client';
 
@@ -48,12 +48,15 @@ export class GoogleCalendarController {
     return this.connection.updateSettings(user.id, dto);
   }
 
-  @Post('backfill')
+  @Post('sync')
   @HttpCode(200)
   @Audited({ action: AuditAction.UPDATE, entity: 'google_calendar' })
-  @ApiOperation({ summary: "Ajouter mes rendez-vous à venir à mon Google Agenda (sans e-mail aux patients)" })
-  backfill(@CurrentUser() user: AccessUser) {
-    return this.sync.backfill(user.id);
+  @ApiOperation({
+    summary: 'Envoyer à mon Google Agenda ce qui n’y est pas encore : rendez-vous en attente, et ceux à venir pris avant la connexion',
+  })
+  resync(@CurrentUser() user: AccessUser, @Query('only') only?: string) {
+    // ?only=pending: after she picked another calendar, just what has to move there
+    return this.sync.resyncMine(user.id, { pendingOnly: only === 'pending' });
   }
 
   @Delete()

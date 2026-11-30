@@ -35,6 +35,8 @@ export interface CalendarConnectionStatus {
   calendarId: string | null;
   /** She gave access to the list of her calendars: she can pick one (else connect again) */
   canChooseCalendar: boolean;
+  /** Her appointments not in her calendar yet (Google did not answer): she sends them again */
+  pendingCount: number;
 }
 
 /**
@@ -67,6 +69,11 @@ export class CalendarConnectionService {
     const connection = enabled
       ? await this.prisma.googleCalendarConnection.findUnique({ where: { userId } })
       : null;
+    const pendingCount = connection
+      ? await this.prisma.appointment.count({
+          where: { practitionerId: userId, calendarSyncStatus: CalendarSyncStatus.PENDING },
+        })
+      : 0;
     return {
       enabled,
       connected: !!connection,
@@ -75,6 +82,7 @@ export class CalendarConnectionService {
       revoked: !!connection?.revokedAt,
       calendarId: connection?.calendarId ?? null,
       canChooseCalendar: !!connection?.scopes.includes(CALENDAR_LIST_SCOPE),
+      pendingCount,
     };
   }
 
@@ -126,8 +134,8 @@ export class CalendarConnectionService {
       create: { userId, ...data },
       update: data,
     });
-    // Connecting again: her upcoming appointments that failed (access withdrawn, Google down too
-    // long) are sent again by the retry job, so her calendar catches up
+    // Connecting again: her upcoming appointments that failed (access withdrawn) are pending
+    // again, for her to send from the settings, so her calendar catches up
     await this.prisma.appointment.updateMany({
       where: { practitionerId: userId, calendarSyncStatus: CalendarSyncStatus.FAILED, startAt: { gte: new Date() } },
       data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0, calendarSyncError: null },
@@ -152,7 +160,7 @@ export class CalendarConnectionService {
       data: { ...(inviteByDefault !== undefined && { inviteByDefault }), ...(changesCalendar && { calendarId }) },
     });
     if (changesCalendar) {
-      // Her upcoming events move to the new calendar, sent by the retry job within minutes
+      // Her upcoming events move to the new calendar: the settings send them right after
       await this.prisma.appointment.updateMany({
         where: { practitionerId: userId, googleEventId: { not: null }, startAt: { gte: new Date() } },
         data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0, calendarSyncError: null },

@@ -403,5 +403,26 @@ describe('AppointmentsService', () => {
       await service.remove('a1', user as any);
       expect(mockCalendarSync.syncNow).not.toHaveBeenCalled();
     });
+
+    it('sends again by hand an appointment Google did not take', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue({ ...booked, calendarSyncStatus: 'PENDING' });
+      expect(await service.resendToCalendar('a1', user as any)).toEqual({
+        id: 'a1',
+        patientId: 'p1',
+        calendarSyncStatus: 'SYNCED',
+      });
+      expect(mockAccess.assertCanManageAppointment).toHaveBeenCalledWith(user, user.id);
+      expect(mockCalendarSync.syncNow).toHaveBeenCalledWith('a1');
+    });
+
+    it('has nothing to send again for an appointment already there, or not going there', async () => {
+      for (const calendarSyncStatus of ['SYNCED', 'NONE']) {
+        mockPrisma.appointment.findUnique.mockResolvedValue({ ...booked, calendarSyncStatus });
+        await expect(service.resendToCalendar('a1', user as any)).rejects.toThrow(BadRequestException);
+      }
+      mockPrisma.appointment.findUnique.mockResolvedValue(null);
+      await expect(service.resendToCalendar('a1', user as any)).rejects.toThrow(NotFoundException);
+      expect(mockCalendarSync.syncNow).not.toHaveBeenCalled();
+    });
   });
 });

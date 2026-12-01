@@ -52,7 +52,8 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                 {c}
               </th>
             ))}
-            <th scope="col" className="w-24 pr-3">
+            {/* Kept in view when the table scrolls sideways on a narrow screen */}
+            <th scope="col" className="sticky right-0 w-24 bg-muted pr-3">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -64,7 +65,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
             const links = linksText(invoice);
             return (
               <tr key={invoice.id} className={cn('h-14 border-t align-top', !counted && 'text-muted-foreground')}>
-                <td className="min-w-[14rem] py-3 pl-5 pr-3">
+                <td className="min-w-[9rem] py-3 pl-5 pr-3">
                   <span className={cn('whitespace-nowrap font-medium', struck)}>{invoice.number}</span>
                   {links.map((line) => (
                     <span key={line} className="block text-sm">
@@ -102,20 +103,23 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-3">
+                <td className="whitespace-nowrap px-3 py-3">
                   <InvoiceStatusBadge invoice={invoice} />
                 </td>
-                <td className="whitespace-nowrap py-1.5 pr-3">
-                  <InvoicePreviewButton invoice={invoice} />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Télécharger ${invoiceFilename(invoice)}`}
-                    onClick={() => download(invoice)}
-                    disabled={pending === invoice.id}
-                  >
-                    <Download aria-hidden />
-                  </Button>
+                <td className="sticky right-0 bg-card py-1.5 pr-3">
+                  <div className="flex justify-end">
+                    <InvoicePreviewButton invoice={invoice} />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Télécharger ${invoiceFilename(invoice)}`}
+                      title="Télécharger le PDF"
+                      onClick={() => download(invoice)}
+                      disabled={pending === invoice.id}
+                    >
+                      <Download aria-hidden />
+                    </Button>
+                  </div>
                 </td>
               </tr>
             );

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../lib/api';
-import { apiGet, PATIENT_ID, renderWithProviders, ROUTES } from '../../test/patient-fixtures';
+import { apiGet, PATIENT_ID, renderWithProviders, ROUTES, sections } from '../../test/patient-fixtures';
 
 import { FilePanel } from './FilePanel';
 
@@ -79,6 +79,22 @@ describe('FilePanel', () => {
         data: undefined,
       }),
     );
+  });
+
+  it('flags empty allergies as a warning, and filled ones as any other section', async () => {
+    const { unmount } = renderWithProviders(<FilePanel patientId={PATIENT_ID} />);
+    await screen.findByDisplayValue('Arachide.');
+    const filled = screen.getByRole('heading', { name: 'Allergies' }).closest('section')!;
+    expect(filled).not.toHaveClass('bg-warning-soft');
+    unmount();
+
+    mocked.get.mockImplementation(
+      apiGet({ ...ROUTES, [`/patients/${PATIENT_ID}/file`]: sections.filter((s) => s.field !== 'ALLERGIES') }) as never,
+    );
+    renderWithProviders(<FilePanel patientId={PATIENT_ID} />);
+    const empty = (await screen.findByRole('heading', { name: 'Allergies' })).closest('section')!;
+    expect(empty).toHaveClass('bg-warning-soft');
+    expect(within(empty).getByText(/Non renseignées/)).toBeInTheDocument();
   });
 
   it('records a declared age when the birth date is unknown', async () => {

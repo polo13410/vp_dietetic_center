@@ -64,7 +64,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                   {c}
                 </th>
               ))}
-              <th scope="col" className="w-28 pr-3">
+              <th scope="col" className="sticky right-0 w-28 bg-muted pr-3">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -107,7 +107,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                   <td className="whitespace-nowrap px-3 py-3">
                     <InvoiceStatusBadge invoice={invoice} />
                   </td>
-                  <td className="py-1.5 pr-3">
+                  <td className="sticky right-0 bg-card py-1.5 pr-3">
                     <div className="flex justify-end">
                       <InvoicePreviewButton invoice={invoice} />
                       <Button

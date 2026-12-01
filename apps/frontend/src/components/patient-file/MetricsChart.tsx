@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 
-import { type LifeEvent, type Measurement, METRICS, type MetricType } from '../../lib/patient-file';
+import { EVENT_CATEGORIES, type LifeEvent, type Measurement, METRICS, type MetricType } from '../../lib/patient-file';
 import { cn, formatDate, formatLongDate, formatNumber } from '../../lib/utils';
 
 const DAY = 86_400_000;
@@ -37,6 +37,7 @@ export function MetricsChart({
     return types.filter((t) => present.has(t));
   }, [measurements, types]);
   const [selected, setSelected] = useState<MetricType | null>(null);
+  const [hovered, setHovered] = useState<HoveredEvent | null>(null);
   const series = selected && available.includes(selected) ? selected : available[0];
 
   const data = useMemo(
@@ -84,7 +85,7 @@ export function MetricsChart({
         </div>
       )}
 
-      <div className={cn('h-64 w-full', className)} role="img" aria-label={`Courbe : ${label}`}>
+      <div className={cn('relative h-64 w-full', className)} role="img" aria-label={`Courbe : ${label}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 12, right: 12, bottom: 0, left: -8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
@@ -115,7 +116,15 @@ export function MetricsChart({
                 x={new Date(e.date).getTime()}
                 stroke="hsl(var(--info))"
                 strokeDasharray="4 3"
-                label={{ value: '◆', position: 'top', fill: 'hsl(var(--info))', fontSize: 12 }}
+                label={(props: { viewBox?: { x?: number; y?: number } }) => (
+                  <EventMarker
+                    x={props.viewBox?.x ?? 0}
+                    y={props.viewBox?.y ?? 0}
+                    event={e}
+                    onShow={setHovered}
+                    onHide={() => setHovered((h) => (h?.event.id === e.id ? null : h))}
+                  />
+                )}
               />
             ))}
             <Line
@@ -129,6 +138,7 @@ export function MetricsChart({
             />
           </LineChart>
         </ResponsiveContainer>
+        {hovered && <EventTooltip {...hovered} />}
       </div>
 
       {/* Values and events in words too: nothing is only readable on hover */}
@@ -147,6 +157,62 @@ export function MetricsChart({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+interface HoveredEvent {
+  event: LifeEvent;
+  x: number;
+  y: number;
+}
+
+/** The ◆ above a life event's line: hovering or focusing it shows what happened. */
+function EventMarker({
+  x,
+  y,
+  event,
+  onShow,
+  onHide,
+}: {
+  x: number;
+  y: number;
+  event: LifeEvent;
+  onShow: (hovered: HoveredEvent) => void;
+  onHide: () => void;
+}) {
+  const show = () => onShow({ event, x, y });
+  return (
+    <g
+      tabIndex={0}
+      className="cursor-help outline-none"
+      onMouseEnter={show}
+      onMouseLeave={onHide}
+      onFocus={show}
+      onBlur={onHide}
+    >
+      {/* A larger invisible target than the glyph, easier to hover */}
+      <rect x={x - 10} y={y - 18} width={20} height={20} fill="transparent" />
+      <text x={x} y={y - 4} textAnchor="middle" fill="hsl(var(--info))" fontSize={12}>
+        ◆
+      </text>
+    </g>
+  );
+}
+
+function EventTooltip({ event, x, y }: HoveredEvent) {
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none absolute z-10 w-max max-w-[16rem] -translate-x-1/2 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md"
+      // Centred on the marker, but kept inside the chart near its edges
+      style={{ left: `clamp(8rem, ${x}px, calc(100% - 8rem))`, top: y + 6 }}
+    >
+      <p className="font-medium text-info">
+        {formatLongDate(event.date, true)}
+        {event.category && ` · ${EVENT_CATEGORIES[event.category]}`}
+      </p>
+      <p className="whitespace-pre-line">{event.title}</p>
     </div>
   );
 }

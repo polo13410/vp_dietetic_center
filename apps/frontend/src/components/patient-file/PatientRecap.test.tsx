@@ -52,6 +52,36 @@ describe('PatientRecap', () => {
     expect(screen.getByText('56 ans · Femme')).toBeInTheDocument();
   });
 
+  it('shows no allergy banner while the allergies are empty', async () => {
+    get.mockImplementation(
+      apiGet({
+        ...ROUTES,
+        [`/patients/${PATIENT_ID}/brief`]: { ...brief, file: brief.file.filter((s) => s.field !== 'ALLERGIES') },
+      }) as never,
+    );
+    renderWithProviders(<PatientRecap patientId={PATIENT_ID} links />);
+    await screen.findByText('76,5 kg');
+    expect(screen.queryByRole('note', { name: 'Allergies' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Allergies/)).not.toBeInTheDocument();
+  });
+
+  it('shows the height among the key figures', async () => {
+    const height = { value: 159, measuredAt: '2026-09-23T00:00:00.000Z' };
+    get.mockImplementation(
+      apiGet({
+        ...ROUTES,
+        [`/patients/${PATIENT_ID}/brief`]: {
+          ...brief,
+          metrics: [...brief.metrics, { type: 'HEIGHT', count: 1, first: height, previous: null, latest: height }],
+        },
+      }) as never,
+    );
+    renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
+    const figures = (await screen.findByRole('heading', { name: 'Chiffres clés' })).closest('section')!;
+    expect(within(figures).getByText('Taille')).toBeInTheDocument();
+    expect(within(figures).getByText(/159\s?cm/)).toBeInTheDocument();
+  });
+
   it('shows the last advice, aversions, tastes and what is left to do', async () => {
     get.mockImplementation(
       apiGet({

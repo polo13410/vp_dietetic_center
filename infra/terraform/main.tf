@@ -30,7 +30,7 @@ locals {
     CALENDAR_SYNC_ENABLED = "true"
   } : {}
   calendar_secrets = var.calendar_sync_enabled ? {
-    GOOGLE_CLIENT_SECRET = "google-oauth-client-secret"
+    GOOGLE_CLIENT_SECRET = "${var.env}-google-oauth-client-secret"
     TOKEN_ENCRYPTION_KEY = "${var.env}-token-encryption-key"
   } : {}
 
@@ -270,7 +270,7 @@ resource "google_cloud_run_v2_service" "api" {
         name = "GOOGLE_CLIENT_ID"
         value_source {
           secret_key_ref {
-            secret  = "google-oauth-client-id"
+            secret  = "${var.env}-google-oauth-client-id"
             version = "latest"
           }
         }

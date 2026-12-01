@@ -201,8 +201,10 @@ AuditLog ─── qui, quoi, quand, sur quel patient
 ### Branches et PR
 
 - Une branche par sujet depuis `staging`, PR vers `staging`.
-- La CI doit passer avant le merge.
-- Fusionner `staging` dans `prod` déploie en production (l'environnement GitHub `production` demande une approbation).
+- Les rulesets GitHub imposent sur `staging` et `prod` : PR obligatoire (pas de push direct ni de force push), merge commit, et les trois checks de la CI verts (publiés par GitHub Actions uniquement), sur une branche à jour. Les admins ne peuvent passer outre qu'à travers une PR.
+- Sur `staging`, l'auto-merge fusionne la PR dès que la CI est verte. `prod` garde « Restrict updates » : la PR `staging` → `prod` est mergée à la main, puis l'environnement GitHub `production` demande une approbation avant le déploiement.
+- Dependabot propose chaque semaine les mises à jour des GitHub Actions (`.github/dependabot.yml`), après 7 jours d'attente sur chaque nouvelle version.
+- Captures d'écran des PR : dans la branche `screenshots` (sans lien avec le code), un dossier par lot.
 - Plusieurs PR fusionnées à la suite : ajouter `[skip ci]` au message de merge de toutes sauf la dernière, pour ne lancer qu'un déploiement (la suivante rattrape les changements, voir plus bas).
 - Commits : [Conventional Commits](https://www.conventionalcommits.org/) en minuscules (`feat(patients): …`), vérifiés par commitlint.
 

@@ -13,6 +13,9 @@ on:
           - staging
           - prod
 
+# Nothing by default: each job lists what it needs (e.g. id-token for Google Cloud)
+permissions: {}
+
 env:
   REGION: europe-west9
   PROJECT_ID: vp-dietetic-center

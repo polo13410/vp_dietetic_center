@@ -64,12 +64,14 @@ describe('CalendarConnectionService', () => {
         revoked: false,
         calendarId: null,
         canChooseCalendar: false,
+        pendingCount: 0,
       });
       expect(mockPrisma.googleCalendarConnection.findUnique).not.toHaveBeenCalled();
     });
 
-    it('gives her account and whether the access was withdrawn', async () => {
+    it('gives her account, whether the access was withdrawn and what is not sent yet', async () => {
       mockPrisma.googleCalendarConnection.findUnique.mockResolvedValue({ ...connection, revokedAt: new Date() });
+      mockPrisma.appointment.count.mockResolvedValue(2);
       expect(await service.status('user-1')).toEqual({
         enabled: true,
         connected: true,
@@ -78,6 +80,10 @@ describe('CalendarConnectionService', () => {
         revoked: true,
         calendarId: 'primary',
         canChooseCalendar: true,
+        pendingCount: 2,
+      });
+      expect(mockPrisma.appointment.count).toHaveBeenCalledWith({
+        where: { practitionerId: 'user-1', calendarSyncStatus: 'PENDING' },
       });
     });
   });

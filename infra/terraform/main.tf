@@ -14,9 +14,8 @@ locals {
   db_connection_name = "${var.project_id}:${var.region}:${local.db_instance_name}"
   registry           = "${var.region}-docker.pkg.dev/${var.project_id}/vp-dietetic"
 
-  api_sa       = "vp-${var.env}-api@${var.project_id}.iam.gserviceaccount.com"
-  frontend_sa  = "vp-${var.env}-frontend@${var.project_id}.iam.gserviceaccount.com"
-  scheduler_sa = "vp-${var.env}-scheduler@${var.project_id}.iam.gserviceaccount.com"
+  api_sa      = "vp-${var.env}-api@${var.project_id}.iam.gserviceaccount.com"
+  frontend_sa = "vp-${var.env}-frontend@${var.project_id}.iam.gserviceaccount.com"
 
   # The app's public address: its own domain (through Firebase Hosting)
   app_url = "https://${local.cfg.domain}"
@@ -25,12 +24,10 @@ locals {
   # using it (instead of the service's uri) avoids a frontend <-> API dependency loop.
   api_url = "https://${var.env}-api-${data.google_project.this.number}.${var.region}.run.app"
 
-  # Google Calendar (lot 17): the API's settings when the sync is on. The retry job is called by
-  # Cloud Scheduler with a Google-signed token of its account, for this audience.
+  # Google Calendar (lot 17): the API's settings when the sync is on. No background job: what
+  # Google did not take is sent again from the app (docs/AGENDA_GOOGLE.md), so nothing wakes the API.
   calendar_env = var.calendar_sync_enabled ? {
-    CALENDAR_SYNC_ENABLED  = "true"
-    CALENDAR_SYNC_INVOKER  = local.scheduler_sa
-    CALENDAR_SYNC_AUDIENCE = local.api_url
+    CALENDAR_SYNC_ENABLED = "true"
   } : {}
   calendar_secrets = var.calendar_sync_enabled ? {
     GOOGLE_CLIENT_SECRET = "google-oauth-client-secret"
@@ -203,10 +200,8 @@ resource "google_cloud_run_v2_service" "api" {
           cpu    = "1"
           memory = "512Mi"
         }
-        # Billed per request: an idle instance costs nothing. With the CPU always allocated, the
-        # Google Calendar retry job (every 10 min, below Cloud Run's ~15 min idle shutdown) kept
-        # one instance up, and billed, around the clock. Nothing runs after answering: the audit
-        # entry is written before the response.
+        # Billed per request: an idle instance costs nothing. Nothing runs after answering: the
+        # audit entry is written before the response.
         cpu_idle = true
       }
 
@@ -315,37 +310,6 @@ resource "google_cloud_run_v2_service_iam_member" "api_public" {
   name     = google_cloud_run_v2_service.api.name
   role     = "roles/run.invoker"
   member   = "allUsers"
-}
-
-# ─── Cloud Scheduler — Google Calendar retry ─────────────────────────────────
-
-# Every 10 minutes, sends again the appointments Google did not take (unreachable, too slow).
-# Straight to the API's run.app address: the API lets this one path through without the proxy
-# token and checks the scheduler's signed token instead (SchedulerGuard).
-resource "google_cloud_scheduler_job" "calendar_sync_retry" {
-  count            = var.calendar_sync_enabled ? 1 : 0
-  project          = var.project_id
-  region           = var.region
-  name             = "${var.env}-calendar-sync-retry"
-  description      = "Google Calendar: retry the appointments not sent yet"
-  schedule         = "*/10 * * * *"
-  time_zone        = "Europe/Paris"
-  attempt_deadline = "120s"
-
-  retry_config {
-    # The next run, 10 minutes later, is the retry
-    retry_count = 0
-  }
-
-  http_target {
-    http_method = "POST"
-    uri         = "${local.api_url}/api/v1/internal/calendar-sync/retry"
-
-    oidc_token {
-      service_account_email = local.scheduler_sa
-      audience              = local.api_url
-    }
-  }
 }
 
 # ─── Cloud Run — Migration Job ───────────────────────────────────────────────

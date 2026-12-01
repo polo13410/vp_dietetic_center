@@ -41,15 +41,13 @@ gcloud services enable --project "$PROJECT" \
   secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   storage.googleapis.com logging.googleapis.com monitoring.googleapis.com \
   cloudresourcemanager.googleapis.com firebase.googleapis.com firebasehosting.googleapis.com \
-  calendar-json.googleapis.com cloudscheduler.googleapis.com
+  calendar-json.googleapis.com
 
 say "Service accounts"
 create_sa vp-github-deploy "GitHub Actions deploy (images only)"
 for env in $ENVS; do
   create_sa "vp-$env-api" "API runtime ($env)"
   create_sa "vp-$env-frontend" "Frontend runtime ($env)"
-  # Identity of Cloud Scheduler's calls to the Google Calendar retry job (checked by the API)
-  create_sa "vp-$env-scheduler" "Cloud Scheduler, Google Calendar retry ($env)"
 done
 
 say "Workload Identity Federation"

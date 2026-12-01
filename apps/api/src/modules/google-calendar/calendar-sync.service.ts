@@ -8,22 +8,10 @@ import { CalendarConnectionService } from './connection.service';
 import { toCalendarEvent } from './event-mapper';
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars';
-/** Tries before giving up (the retry job spaces them out, see `retryDelayMinutes`). */
-export const MAX_ATTEMPTS = 8;
 /** How long an appointment request waits for Google before answering anyway. */
 const REQUEST_TIMEOUT_MS = 5000;
-/** Appointments sent per run of the retry job, and the time it may take. */
-const RETRY_BATCH = 20;
-/** Adding her upcoming appointments stops after this; the retry job does the rest. */
-const BACKFILL_BUDGET_MS = 60_000;
-
-/**
- * Minutes to wait after a try before the next one: 1, 2, 4… up to 6 hours. Even the first try
- * waits a minute, so the job never races an appointment request still talking to Google.
- */
-export function retryDelayMinutes(attempts: number): number {
-  return Math.min(2 ** attempts, 360);
-}
+/** Sending her appointments again stops after this: she clicks again for the rest. */
+const RESYNC_BUDGET_MS = 60_000;
 
 const SOURCE_INCLUDE = {
   patient: { select: { firstName: true, lastName: true, email: true } },
@@ -81,7 +69,8 @@ export class CalendarSyncService {
 
   /**
    * In an appointment request: tries once, for a few seconds at most, and never fails. Whatever
-   * did not go through stays PENDING for the retry job.
+   * did not go through stays PENDING, to send again by hand (`resend` on the appointment, or
+   * `resyncMine` in the settings): no job runs in the background, so nothing wakes the API.
    */
   async syncNow(appointmentId: string): Promise<CalendarSyncStatus> {
     let timer: NodeJS.Timeout | undefined;
@@ -158,7 +147,8 @@ export class CalendarSyncService {
         return this.save(appointmentId, CalendarSyncStatus.FAILED, { error: 'Accès à Google Agenda retiré' });
       }
       const attempts = appt.calendarSyncAttempts + 1;
-      const status = attempts >= MAX_ATTEMPTS ? CalendarSyncStatus.FAILED : CalendarSyncStatus.PENDING;
+      // Pending until she sends it again: FAILED is kept for an access she has to give back
+      const status = CalendarSyncStatus.PENDING;
       this.logger.warn(
         `Google Calendar sync of appointment ${appointmentId}: try ${attempts} failed (${statusOf(error) ?? 'unreachable'})`,
       );
@@ -174,60 +164,58 @@ export class CalendarSyncService {
     }
   }
 
-  /** The retry job: the pending appointments whose wait is over, oldest first. */
-  async retryPending(now = new Date()): Promise<{ sent: number; pending: number; failed: number }> {
-    const pending = await this.prisma.appointment.findMany({
-      where: { calendarSyncStatus: CalendarSyncStatus.PENDING },
-      orderBy: { updatedAt: 'asc' },
-      select: { id: true, updatedAt: true, calendarSyncAttempts: true },
-      take: RETRY_BATCH * 5,
-    });
-    const due = pending
-      .filter((a) => a.updatedAt.getTime() + retryDelayMinutes(a.calendarSyncAttempts) * 60_000 <= now.getTime())
-      .slice(0, RETRY_BATCH);
-
-    const result = { sent: 0, pending: 0, failed: 0 };
-    for (const { id } of due) {
-      const status = await this.sync(id).catch(() => CalendarSyncStatus.PENDING);
-      if (status === CalendarSyncStatus.FAILED) result.failed++;
-      else if (status === CalendarSyncStatus.PENDING) result.pending++;
-      else result.sent++;
-    }
-    return result;
-  }
-
   /**
-   * Once she connects her calendar: her upcoming appointments go there too, without any e-mail
-   * to the patients (they were booked before, and are not invited).
+   * Settings › « Synchroniser mes rendez-vous » : what has not reached her calendar yet, within a
+   * minute, oldest first:
+   * - her pending ones (Google did not answer, or her access came back), with Google's e-mails to
+   *   the patients she invited, as when they were saved;
+   * - then her upcoming ones that never went there (booked before she connected), without any
+   *   e-mail: the patients were never told about an invitation.
+   * The rest is for her next click. `pendingOnly`: just the first ones (after she picked another
+   * calendar, her events move there).
    */
-  async backfill(practitionerId: string, now = new Date()): Promise<{ added: number; pending: number }> {
-    const where = {
-      practitionerId,
-      startAt: { gte: now },
-      status: { not: AppointmentStatus.CANCELLED },
-      googleEventId: null,
-    } satisfies Prisma.AppointmentWhereInput;
+  async resyncMine(
+    practitionerId: string,
+    { pendingOnly = false, now = new Date() }: { pendingOnly?: boolean; now?: Date } = {},
+  ): Promise<{ sent: number; pending: number }> {
     const calendar = await this.connections.authorizedClient(practitionerId);
     if (!calendar || calendar === 'revoked') throw new BadRequestException("Connectez d'abord votre Google Agenda.");
-    const upcoming = await this.prisma.appointment.findMany({ where, select: { id: true }, orderBy: { startAt: 'asc' } });
-    if (!upcoming.length) return { added: 0, pending: 0 };
 
-    // Pending first: whatever is not sent within the budget is the retry job's
-    await this.prisma.appointment.updateMany({
-      where: { id: { in: upcoming.map((a) => a.id) } },
-      data: { calendarSyncStatus: CalendarSyncStatus.PENDING, calendarSyncAttempts: 0 },
-    });
+    const [pending, upcoming] = await Promise.all([
+      this.prisma.appointment.findMany({
+        where: { practitionerId, calendarSyncStatus: CalendarSyncStatus.PENDING },
+        select: { id: true },
+        orderBy: { updatedAt: 'asc' },
+      }),
+      pendingOnly
+        ? []
+        : this.prisma.appointment.findMany({
+        where: {
+          practitionerId,
+          startAt: { gte: now },
+          status: { not: AppointmentStatus.CANCELLED },
+          googleEventId: null,
+          calendarSyncStatus: { not: CalendarSyncStatus.PENDING },
+        },
+        select: { id: true },
+        orderBy: { startAt: 'asc' },
+      }),
+    ]);
+    const queue = [
+      ...pending.map(({ id }) => ({ id, silent: false })),
+      ...upcoming.map(({ id }) => ({ id, silent: true })),
+    ];
 
-    const deadline = Date.now() + BACKFILL_BUDGET_MS;
-    let added = 0;
-    for (const { id } of upcoming) {
+    const deadline = Date.now() + RESYNC_BUDGET_MS;
+    let sent = 0;
+    for (const { id, silent } of queue) {
       if (Date.now() > deadline) break;
-      const status = await this.sync(id, { silent: true }).catch(() => CalendarSyncStatus.PENDING);
-      if (status === CalendarSyncStatus.SYNCED) added++;
+      const status = await this.sync(id, { silent }).catch(() => CalendarSyncStatus.PENDING);
+      if (status === CalendarSyncStatus.SYNCED) sent++;
       // Access withdrawn or not connected: no use trying the others now
       if (status === CalendarSyncStatus.FAILED || status === CalendarSyncStatus.NONE) break;
     }
-    return { added, pending: upcoming.length - added };
+    return { sent, pending: queue.length - sent };
   }
 
   /**

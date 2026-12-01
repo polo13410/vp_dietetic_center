@@ -52,7 +52,7 @@ type FormData = z.infer<typeof schema>;
 
 /** Said after saving when the appointment did not reach Google Calendar at once */
 const CALENDAR_NOTES = {
-  PENDING: 'Il sera ajouté à Google Agenda dans quelques minutes.',
+  PENDING: 'Google Agenda n’a pas répondu : renvoyez-le depuis la fiche du rendez-vous.',
   FAILED: 'Il n’a pas pu être ajouté à Google Agenda : vérifiez la connexion dans les Paramètres.',
 } as const;
 

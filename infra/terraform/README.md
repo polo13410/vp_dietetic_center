@@ -41,8 +41,7 @@ Also add the domain to the OAuth client's authorized JavaScript origins (Google 
 
 The API's own `run.app` address is public, but it only answers requests carrying the
 `<env>-proxy-token` secret, which the frontend's nginx adds to everything it forwards under
-`/api`. Direct calls get a 403 (only `/api/v1/health` is open, for the startup probe and CD, and
-the Google Calendar retry job, which checks Cloud Scheduler's signed token instead).
+`/api`. Direct calls get a 403 (only `/api/v1/health` is open, for the startup probe and CD).
 
 ## Sign-in
 
@@ -63,14 +62,11 @@ patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
    calendars, to pick the one her appointments go to), and in Audience check that the app is
    **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
    practitioners see Google's « unverified app » screen once, when they connect their calendar.
-2. Re-run bootstrap (Calendar and Cloud Scheduler APIs, `vp-<env>-scheduler` account,
-   `<env>-token-encryption-key`), then give `google-oauth-client-secret` the client secret of the
+2. Re-run bootstrap (Calendar API, `<env>-token-encryption-key`), then give `google-oauth-client-secret` the client secret of the
    same OAuth client as sign-in (bootstrap prints the command).
-3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret,
-   the encryption key and the scheduler settings, and a Cloud Scheduler job calls
-   `POST /api/v1/internal/calendar-sync/retry` every 10 minutes with a Google-signed token of
-   `vp-<env>-scheduler`. That path is the only one open without the proxy token; the API checks
-   the token's account and audience instead.
+3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret
+   and the encryption key. There is no background job (it kept the API awake around the clock):
+   what Google did not take is sent again from the app, by the practitioner.
 
 Never rotate `<env>-token-encryption-key`: the stored refresh tokens could no longer be read and
 every practitioner would have to connect her calendar again.

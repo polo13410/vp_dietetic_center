@@ -222,6 +222,25 @@ export class AppointmentsService {
     return toGoogle ? this.sendToCalendar(cancelled) : cancelled;
   }
 
+  /**
+   * « Renvoyer vers Google Agenda » on an appointment Google did not take: tried again now, with
+   * the e-mails to the patient as when it was saved. Nothing runs in the background to do it.
+   */
+  async resendToCalendar(id: string, user: User) {
+    const appt = await this.prisma.appointment.findUnique({
+      where: { id },
+      select: { id: true, patientId: true, practitionerId: true, calendarSyncStatus: true },
+    });
+    if (!appt) throw new NotFoundException('Rendez-vous introuvable');
+    this.access.assertCanManageAppointment(user, appt.practitionerId);
+    const resendable: CalendarSyncStatus[] = [CalendarSyncStatus.PENDING, CalendarSyncStatus.FAILED];
+    if (!resendable.includes(appt.calendarSyncStatus)) {
+      throw new BadRequestException('Ce rendez-vous n’a rien à renvoyer vers Google Agenda.');
+    }
+    const calendarSyncStatus = await this.calendar.syncNow(id);
+    return { id, patientId: appt.patientId, calendarSyncStatus };
+  }
+
   /** Tries Google right away; the appointment is saved whatever Google answers. */
   private async sendToCalendar<T extends { id: string }>(appointment: T) {
     const calendarSyncStatus = await this.calendar.syncNow(appointment.id);

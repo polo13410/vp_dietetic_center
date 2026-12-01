@@ -155,6 +155,8 @@ export interface GoogleCalendarStatusDto {
   calendarId: string | null;
   /** She gave access to the list of her calendars (else she connects again to pick one) */
   canChooseCalendar: boolean;
+  /** Her appointments not in her calendar yet (Google did not answer): she sends them again */
+  pendingCount: number;
 }
 
 /** GET /me/google-calendar/calendars: one she can add events to */
@@ -166,11 +168,17 @@ export interface GoogleCalendarOption {
   color: string | null;
 }
 
-/** POST /me/google-calendar/backfill */
-export interface GoogleCalendarBackfillResult {
-  added: number;
-  /** Not sent yet: the retry job sends them */
+/** POST /me/google-calendar/sync */
+export interface GoogleCalendarSyncResult {
+  sent: number;
+  /** Not sent yet (Google did not answer, or no time left): for her next click */
   pending: number;
+}
+
+/** POST /appointments/:id/calendar-sync */
+export interface CalendarResendResult {
+  id: string;
+  calendarSyncStatus: CalendarSyncStatus;
 }
 
 /** POST /auth/google: Google is done, the code of her authenticator app is still to type. */

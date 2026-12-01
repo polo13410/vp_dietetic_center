@@ -1,16 +1,16 @@
 import { useGoogleLogin } from '@react-oauth/google';
 import type { GoogleCalendarStatusDto } from '@vp/types';
-import { AlertTriangle, CalendarCheck, CalendarPlus, Unplug } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Clock, RefreshCw, Unplug } from 'lucide-react';
 import { useState } from 'react';
 
 import {
   CALENDAR_LIST_SCOPE,
   CALENDAR_SCOPE,
-  useBackfillGoogleCalendar,
   useConnectGoogleCalendar,
   useDisconnectGoogleCalendar,
   useGoogleCalendar,
   useGoogleCalendars,
+  useResyncGoogleCalendar,
   useUpdateGoogleCalendar,
 } from '../../hooks/useGoogleCalendar';
 import { apiErrorMessage } from '../../hooks/useMe';
@@ -45,7 +45,7 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
   const connect = useConnectGoogleCalendar();
   const update = useUpdateGoogleCalendar();
   const disconnect = useDisconnectGoogleCalendar();
-  const backfill = useBackfillGoogleCalendar();
+  const resync = useResyncGoogleCalendar();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [popupError, setPopupError] = useState(false);
 
@@ -68,21 +68,26 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
   const connectError =
     connect.error && apiErrorMessage(connect.error, 'La connexion à Google Agenda a échoué. Réessayez.');
 
-  const onBackfill = () =>
-    backfill.mutate(undefined, {
-      onSuccess: ({ added, pending }) =>
-        toast({
-          title:
-            added + pending === 0
-              ? 'Aucun rendez-vous à venir à ajouter'
-              : `${appointments(added)} ajouté${added > 1 ? 's' : ''} à Google Agenda`,
-          ...(pending > 0 && {
-            description: `${appointments(pending)} le ${pending > 1 ? 'seront' : 'sera'} dans quelques minutes.`,
+  /** `moved`: she just picked another calendar, her upcoming events go there. */
+  const onResync = ({ moved = false } = {}) =>
+    resync.mutate(
+      { pendingOnly: moved },
+      {
+        onSuccess: ({ sent, pending }) =>
+          toast({
+            title: moved
+              ? 'Agenda changé'
+              : sent + pending === 0
+                ? 'Tout est déjà dans Google Agenda'
+                : `${appointments(sent)} envoyé${sent > 1 ? 's' : ''} à Google Agenda`,
+            ...(pending > 0 && {
+              description: `${appointments(pending)} pas encore envoyé${pending > 1 ? 's' : ''} : Google n’a pas répondu. Cliquez sur « Synchroniser mes rendez-vous » dans un moment.`,
+            }),
           }),
-        }),
-      onError: (error) =>
-        toast({ title: apiErrorMessage(error, "Les rendez-vous n'ont pas été ajoutés. Réessayez."), variant: 'destructive' }),
-    });
+        onError: (error) =>
+          toast({ title: apiErrorMessage(error, "Les rendez-vous n'ont pas été envoyés. Réessayez."), variant: 'destructive' }),
+      },
+    );
 
   const onDisconnect = () =>
     disconnect.mutate(undefined, {
@@ -147,7 +152,7 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
             {!status.revoked && (
               <>
                 {status.canChooseCalendar ? (
-                  <CalendarPicker status={status} />
+                  <CalendarPicker status={status} onChanged={() => onResync({ moved: true })} />
                 ) : (
                   <div className="space-y-2">
                     <p className="text-muted-foreground">
@@ -176,12 +181,19 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
                   Inviter le patient par défaut sur un nouveau rendez-vous
                 </label>
                 <div className="space-y-2">
-                  <Button variant="outline" onClick={onBackfill} disabled={backfill.isPending}>
-                    <CalendarPlus aria-hidden />
-                    {backfill.isPending ? 'Ajout en cours…' : 'Ajouter mes rendez-vous à venir'}
+                  {status.pendingCount > 0 && (
+                    <p className="flex items-start gap-2">
+                      <Clock className="mt-1 size-4 shrink-0" aria-hidden />
+                      {appointments(status.pendingCount)} pas encore dans votre agenda : Google n’a pas répondu.
+                    </p>
+                  )}
+                  <Button variant="outline" onClick={() => onResync()} disabled={resync.isPending}>
+                    <RefreshCw aria-hidden />
+                    {resync.isPending ? 'Synchronisation…' : 'Synchroniser mes rendez-vous'}
                   </Button>
                   <p className="text-sm text-muted-foreground">
-                    Ceux pris avant la connexion. Aucun e-mail n’est envoyé aux patients.
+                    Envoie ce qui n’est pas encore dans votre agenda, dont vos rendez-vous à venir pris avant la
+                    connexion (sans e-mail aux patients pour ceux-là).
                   </p>
                 </div>
               </>
@@ -216,7 +228,7 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
 }
 
 /** Which of her calendars the appointments go to; her upcoming ones move with the choice. */
-function CalendarPicker({ status }: { status: GoogleCalendarStatusDto }) {
+function CalendarPicker({ status, onChanged }: { status: GoogleCalendarStatusDto; onChanged: () => void }) {
   const calendars = useGoogleCalendars(true);
   const update = useUpdateGoogleCalendar();
   const current = status.calendarId ?? 'primary';
@@ -236,11 +248,8 @@ function CalendarPicker({ status }: { status: GoogleCalendarStatusDto }) {
           update.mutate(
             { calendarId: e.target.value },
             {
-              onSuccess: () =>
-                toast({
-                  title: 'Agenda changé',
-                  description: 'Vos rendez-vous à venir y seront déplacés dans quelques minutes.',
-                }),
+              // Her upcoming events move there now, and the result is said then
+              onSuccess: onChanged,
               onError: (error) =>
                 toast({ title: apiErrorMessage(error, "L'agenda n'a pas été changé. Réessayez."), variant: 'destructive' }),
             },

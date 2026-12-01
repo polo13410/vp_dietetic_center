@@ -18,26 +18,12 @@ describe('googleCalendarConfig', () => {
       enabled: false,
       clientSecret: '',
       tokenKey: null,
-      schedulerInvoker: '',
-      schedulerAudience: '',
     });
     expect(googleCalendarConfig({ ...complete, CALENDAR_SYNC_ENABLED: 'false' }).enabled).toBe(false);
   });
 
   it('gives the secret and the key once on', () => {
-    expect(
-      googleCalendarConfig({
-        ...complete,
-        CALENDAR_SYNC_INVOKER: 'scheduler@vp.iam.gserviceaccount.com',
-        CALENDAR_SYNC_AUDIENCE: 'https://api.example.run.app',
-      }),
-    ).toEqual({
-      enabled: true,
-      clientSecret: 'secret',
-      tokenKey: key,
-      schedulerInvoker: 'scheduler@vp.iam.gserviceaccount.com',
-      schedulerAudience: 'https://api.example.run.app',
-    });
+    expect(googleCalendarConfig(complete)).toEqual({ enabled: true, clientSecret: 'secret', tokenKey: key });
   });
 
   it('refuses to start without what it needs', () => {

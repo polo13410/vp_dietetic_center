@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction } from '@prisma/client';
 import { UserRole } from '@prisma/client';
@@ -53,6 +53,14 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'Modifier un rendez-vous' })
   update(@Param('id') id: string, @Body() dto: UpdateAppointmentDto, @CurrentUser() user: any) {
     return this.service.update(id, dto, user);
+  }
+
+  @Post(':id/calendar-sync')
+  @HttpCode(200)
+  @Audited({ action: AuditAction.UPDATE, entity: 'appointment', patientId: 'result:patientId' })
+  @ApiOperation({ summary: "Renvoyer vers Google Agenda un rendez-vous qui n'y est pas encore" })
+  resendToCalendar(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.service.resendToCalendar(id, user);
   }
 
   @Delete(':id')

@@ -15,7 +15,7 @@ describe('calendarSyncLabel', () => {
     expect(calendarSyncLabel({ status: 'CANCELLED', calendarSyncStatus: 'SYNCED', invitePatient: true })).toBe(
       'Retiré de l’agenda, patient prévenu',
     );
-    expect(calendarSyncLabel({ status: 'SCHEDULED', calendarSyncStatus: 'PENDING' })).toMatch(/quelques minutes/);
+    expect(calendarSyncLabel({ status: 'SCHEDULED', calendarSyncStatus: 'PENDING' })).toMatch(/pas répondu/);
     expect(calendarSyncLabel({ status: 'SCHEDULED', calendarSyncStatus: 'FAILED' })).toMatch(/Paramètres/);
   });
 });

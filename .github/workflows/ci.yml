@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [staging, prod]
 
+# Read-only by default (public repository, PRs from forks): a job asks for more only if it needs it
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

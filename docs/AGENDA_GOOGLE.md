@@ -113,7 +113,7 @@ Sur `Appointment` :
 
 ### 5.1 Configuration et secrets
 
-- `GOOGLE_CLIENT_SECRET` : nouveau secret `google-oauth-client-secret` dans Secret Manager (bootstrap + Terraform, comme `google-oauth-client-id`).
+- `GOOGLE_CLIENT_SECRET` : secret `<env>-google-oauth-client-secret` dans Secret Manager (bootstrap + Terraform, comme `<env>-google-oauth-client-id`). Un client OAuth par environnement depuis le 2026-12-01 : celui de prod est dans un projet Google Cloud à part, publié et vérifié (voir [infra/terraform/README.md](../infra/terraform/README.md) § OAuth clients).
 - `TOKEN_ENCRYPTION_KEY` : 32 octets en base64, secret `${env}-token-encryption-key`. L'API refuse de démarrer en production s'il manque (même règle que `JWT_SECRET`).
 - `CALENDAR_SYNC_ENABLED` : désactive tout (dev, tests, panne).
 - `configuration.ts` : `google.clientSecret`, `google.calendarSyncEnabled`, `crypto.tokenKey`.
@@ -198,7 +198,7 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 ## 7. Infra
 
 - Google Cloud Console : activer **Google Calendar API**. Écran de consentement : ajouter l'autorisation `calendar.events` et vérifier que l'app est en **« In production »**, pas en « Testing » (décision 2.1). Client OAuth web : vérifier les origines JavaScript autorisées (le flux popup `postmessage` n'a pas besoin d'URI de redirection).
-- `infra/bootstrap` : secrets `google-oauth-client-secret` et `${env}-token-encryption-key`.
+- `infra/bootstrap` : secrets `${env}-google-oauth-client-id`, `${env}-google-oauth-client-secret` et `${env}-token-encryption-key`.
 - `infra/terraform` : variables d'environnement Cloud Run (`secret_key_ref`), `CALENDAR_SYNC_ENABLED`. (Le job Cloud Scheduler prévu ici a été retiré le 2026-12-01.)
 - `docs/PLAN.md` § 8 : nouvelles variables d'environnement.
 

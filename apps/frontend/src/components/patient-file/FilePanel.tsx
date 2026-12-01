@@ -73,9 +73,17 @@ export function FileSectionCard({
   const current = section?.current;
   const versions = section?.versionCount ?? 0;
   const labelId = `file-${field}`;
+  // Allergies left empty is a warning: unknown is not the same as none
+  const allergiesMissing = field === 'ALLERGIES' && !current?.content?.trim();
 
   return (
-    <Section size="compact" title={<span id={labelId}>{FILE_FIELDS[field]}</span>} id={consultationId ? undefined : fileFieldAnchor(field)}>
+    <Section
+      size="compact"
+      title={<span id={labelId}>{FILE_FIELDS[field]}</span>}
+      description={allergiesMissing ? 'Non renseignées : à demander au patient.' : undefined}
+      id={consultationId ? undefined : fileFieldAnchor(field)}
+      className={allergiesMissing ? 'border-warning/40 bg-warning-soft' : undefined}
+    >
       <div className="space-y-2">
         <FileSectionEditor
           patientId={patientId}

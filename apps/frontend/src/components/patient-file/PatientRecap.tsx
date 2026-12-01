@@ -84,16 +84,28 @@ export function PatientRecap({ patientId, size = 'page', links, children, before
   return (
     <div className="space-y-4" data-size={size}>
       <Allergies brief={brief} edit={edit} />
-      <div className={cn('grid gap-4', page && 'md:grid-cols-2 lg:grid-cols-3')}>
-        <IdentityCard brief={brief} edit={edit} />
-        <KeyFigures brief={brief} edit={edit} />
-        <div className={cn('space-y-4', page && 'md:col-span-2 lg:col-span-1')}>
+      {page ? (
+        // The key figures take two columns, so the weight curve is wide enough to read
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <IdentityCard brief={brief} edit={edit} />
+          <div className="md:col-span-1 lg:col-span-2">
+            <KeyFigures brief={brief} edit={edit} size={size} />
+          </div>
           <LastSession brief={brief} size={size} />
           <AversionsAndTastes brief={brief} edit={edit} />
-          {page && <ToDo brief={brief} edit={edit} />}
-          {page && edit && <Coverage patientId={patientId} edit={edit} />}
+          <div className="space-y-4 md:col-span-2 lg:col-span-1">
+            <ToDo brief={brief} edit={edit} />
+            {edit && <Coverage patientId={patientId} edit={edit} />}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="grid gap-4">
+          <IdentityCard brief={brief} edit={edit} />
+          <KeyFigures brief={brief} edit={edit} size={size} />
+          <LastSession brief={brief} size={size} />
+          <AversionsAndTastes brief={brief} edit={edit} />
+        </div>
+      )}
       {page && children}
     </div>
   );
@@ -141,17 +153,9 @@ function EditLinkButton({ to, label }: { to: string; label: string }) {
 
 function Allergies({ brief, edit }: { brief: Brief; edit?: EditLink }) {
   const allergies = fileText(brief, 'ALLERGIES');
+  // Nothing to warn about: an empty field is flagged in the medical file instead
+  if (!allergies) return null;
   const link = edit?.('dossier', fileFieldAnchor('ALLERGIES'), 'Modifier les allergies');
-  if (!allergies) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-input bg-card px-4 py-2">
-        <p className="flex min-h-11 items-center gap-2 text-base text-muted-foreground">
-          <AlertTriangle className="size-5" aria-hidden /> Allergies non renseignées
-        </p>
-        {link}
-      </div>
-    );
-  }
   return (
     <div
       role="note"
@@ -267,10 +271,12 @@ function GpReportStatus({ brief }: { brief: Brief }) {
 
 // ─── Key figures and weight curve ─────────────────────────────────────────────
 
-function KeyFigures({ brief, edit }: { brief: Brief; edit?: EditLink }) {
+function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size: RecapSize }) {
   const { data: measurements = [] } = useMeasurements(brief.patient.id);
   const { data: events = [] } = useLifeEvents(brief.patient.id);
+  const page = size === 'page';
   const weight = brief.metrics.find((m) => m.type === 'WEIGHT');
+  const height = brief.metrics.find((m) => m.type === 'HEIGHT');
   const start = brief.weightAtStart;
   const change = weight && start && start.measuredAt !== weight.latest.measuredAt ? weight.latest.value - start.value : null;
   const messages = [missingMessage(brief.missing, 'bmi'), missingMessage(brief.missing, 'bmr')].filter(
@@ -291,8 +297,9 @@ function KeyFigures({ brief, edit }: { brief: Brief; edit?: EditLink }) {
       className="h-full"
     >
       <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
+        <div className={cn('grid grid-cols-2 gap-2', page && 'sm:grid-cols-3 lg:grid-cols-5')}>
           <Tile label="Poids" value={weight ? formatMetric('WEIGHT', weight.latest.value) : null} />
+          <Tile label="Taille" value={height ? formatMetric('HEIGHT', height.latest.value) : null} />
           <Tile label="IMC" value={brief.bmi.current ? formatNumber(brief.bmi.current.value) : null}>
             <BmiBadge bmi={brief.bmi.current} short />
           </Tile>
@@ -318,7 +325,7 @@ function KeyFigures({ brief, edit }: { brief: Brief; edit?: EditLink }) {
           </div>
         )}
         {weight ? (
-          <MetricsChart measurements={measurements} events={events} types={['WEIGHT']} className="h-32" />
+          <MetricsChart measurements={measurements} events={events} types={['WEIGHT']} className={page ? 'h-64' : 'h-32'} />
         ) : (
           <p className="text-sm text-muted-foreground">Aucune pesée pour l’instant : la courbe apparaîtra à la première séance.</p>
         )}

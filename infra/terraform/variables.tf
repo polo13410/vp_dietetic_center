@@ -32,7 +32,7 @@ variable "db_password" {
 variable "calendar_sync_enabled" {
   description = <<-EOT
     Appointments pushed to the practitioners' Google Calendar (docs/AGENDA_GOOGLE.md). Turn on
-    once bootstrap has created the encryption key and google-oauth-client-secret has a value:
+    once bootstrap has created the encryption key and <env>-google-oauth-client-secret has a value:
     the API refuses to start without them.
   EOT
   type        = bool

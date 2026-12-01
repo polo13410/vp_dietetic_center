@@ -106,12 +106,6 @@ random() { openssl rand -hex 32 | tr -d '\r\n'; }
 random_key() { openssl rand -base64 32 | tr -d '\r\n'; }
 read_secret() { gcloud secrets versions access latest --secret "$1" --project "$PROJECT" | tr -d '\r\n'; }
 
-API_READERS=()
-for env in $ENVS; do API_READERS+=("vp-$env-api@$PROJECT.iam.gserviceaccount.com"); done
-ensure_secret google-oauth-client-id "${API_READERS[@]}"
-# Google Calendar: exchanges the consent code for a refresh token (same OAuth client as sign-in)
-ensure_secret google-oauth-client-secret "${API_READERS[@]}"
-
 for env in $ENVS; do
   api="vp-$env-api@$PROJECT.iam.gserviceaccount.com"
   frontend="vp-$env-frontend@$PROJECT.iam.gserviceaccount.com"
@@ -123,6 +117,10 @@ for env in $ENVS; do
   ensure_secret "$env-proxy-token" "$api" "$frontend"
   # Encrypts the practitioners' Google Calendar refresh tokens in the database
   ensure_secret "$env-token-encryption-key" "$api"
+  # One OAuth client per environment (sign-in and Google Calendar): staging's stays in « Testing »
+  # in this project, prod's lives in its own project, published and verified by Google
+  ensure_secret "$env-google-oauth-client-id" "$api"
+  ensure_secret "$env-google-oauth-client-secret" "$api"
 
   # Values are piped straight into Secret Manager and never printed
   has_version "$env-jwt-secret" || random | gcloud secrets versions add "$env-jwt-secret" --data-file=- --project "$PROJECT" >/dev/null
@@ -140,16 +138,28 @@ for env in $ENVS; do
       "$env" "$PROJECT" "$REGION" |
       gcloud secrets versions add "$env-db-url" --data-file=- --project "$PROJECT" >/dev/null
   fi
+  # Once: staging keeps the client it had when both environments shared one (google-oauth-*).
+  # Prod never takes it: its client is the one of the prod OAuth project.
+  if [ "$env" = staging ]; then
+    for part in id secret; do
+      if ! has_version "staging-google-oauth-client-$part" && has_version "google-oauth-client-$part" 2>/dev/null; then
+        read_secret "google-oauth-client-$part" |
+          gcloud secrets versions add "staging-google-oauth-client-$part" --data-file=- --project "$PROJECT" >/dev/null
+      fi
+    done
+  fi
   echo "  $env secrets ready"
 done
 
-has_version google-oauth-client-id ||
-  echo "  ! google-oauth-client-id has no value yet: add the OAuth client ID (public value) with
-    printf '%s' '<client-id>' | gcloud secrets versions add google-oauth-client-id --data-file=- --project $PROJECT"
-has_version google-oauth-client-secret ||
-  echo "  ! google-oauth-client-secret has no value yet (Google Calendar): copy the client secret of the
-    same OAuth client from the Google Cloud console, without echoing it:
-    read -rs S && printf '%s' \"\$S\" | gcloud secrets versions add google-oauth-client-secret --data-file=- --project $PROJECT; unset S"
+for env in $ENVS; do
+  has_version "$env-google-oauth-client-id" ||
+    echo "  ! $env-google-oauth-client-id has no value yet: add the ID of $env's OAuth client (public value) with
+    printf '%s' '<client-id>' | gcloud secrets versions add $env-google-oauth-client-id --data-file=- --project $PROJECT"
+  has_version "$env-google-oauth-client-secret" ||
+    echo "  ! $env-google-oauth-client-secret has no value yet: copy the secret of the same OAuth client from
+    the Google Cloud console, without echoing it:
+    read -rs S && printf '%s' \"\$S\" | gcloud secrets versions add $env-google-oauth-client-secret --data-file=- --project $PROJECT; unset S"
+done
 
 say "Done"
 echo "GCP_WIF_PROVIDER    = projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"

@@ -46,9 +46,29 @@ The API's own `run.app` address is public, but it only answers requests carrying
 ## Sign-in
 
 Google is the only way to sign in (no passwords, and the app sends no e-mail): the API checks the
-ID token against the `google-oauth-client-id` secret. The sign-in without Google used for local
+ID token against the `<env>-google-oauth-client-id` secret (see « OAuth clients » below). The sign-in without Google used for local
 development (`DEV_LOGIN=true`) is never set here, and the API refuses to start with it on Cloud
 Run. Accounts are created with `apps/api/prisma/create-user.cjs` (see `apps/api/README.md`).
+
+## OAuth clients
+
+Each environment has its own Google OAuth client (sign-in and Google Calendar), in the secrets
+`<env>-google-oauth-client-id` and `<env>-google-oauth-client-secret`, and the frontend gets the ID
+from the `VITE_GOOGLE_CLIENT_ID` secret of its GitHub environment. The consent screen (branding,
+authorised domains, publishing status) belongs to the Google Cloud project holding the client:
+
+| Env | Project of the OAuth client | Consent screen |
+|---|---|---|
+| staging | `vp-dietetic-center` (this one) | **Testing**: only the test users listed there; Google Calendar access lasts 7 days |
+| prod | a project of its own, holding only the consent screen and the client (no resources, free) | **In production**, verified by Google: home page `https://app.dietetiquecenter.fr`, privacy policy and terms on `dietetiquecenter.fr` |
+
+Scopes can then be tried on staging without sending prod back to Google's verification. The prod
+client's authorised JavaScript origin is `https://app.dietetiquecenter.fr` (the popup flow needs no
+redirect URI); staging's is `https://staging.app.dietetiquecenter.fr`.
+
+Bootstrap creates the secrets; it gives staging the client both environments used to share
+(`google-oauth-client-*`, to delete once staging runs on the new ones) and prints the commands to
+fill prod's.
 
 ## Google Calendar
 
@@ -62,7 +82,7 @@ patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
    calendars, to pick the one her appointments go to), and in Audience check that the app is
    **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
    practitioners see Google's « unverified app » screen once, when they connect their calendar.
-2. Re-run bootstrap (Calendar API, `<env>-token-encryption-key`), then give `google-oauth-client-secret` the client secret of the
+2. Re-run bootstrap (Calendar API, `<env>-token-encryption-key`), then give `<env>-google-oauth-client-secret` the client secret of the
    same OAuth client as sign-in (bootstrap prints the command).
 3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret
    and the encryption key. There is no background job (it kept the API awake around the clock):

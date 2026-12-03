@@ -135,7 +135,7 @@ export default function UsersPage() {
       <PageHeader
         area="users"
         title="Utilisateurs"
-        subtitle="Les personnes qui peuvent se connecter à l’application."
+        subtitle="Les personnes qui peuvent se connecter à l’application"
         actions={
           <Button onClick={handleCreate}>
             <Plus /> Nouveau compte
@@ -145,7 +145,6 @@ export default function UsersPage() {
 
       <Section
         icon={Users}
-        area="users"
         title="Comptes"
         description={users ? countLabel(users.length) : undefined}
         flush
@@ -176,9 +175,8 @@ export default function UsersPage() {
           query ? (
             <EmptyState
               icon={UserX}
-              area="users"
-              title="Aucun compte ne correspond à cette recherche."
-              description="Vérifiez l’orthographe du nom ou de l’adresse e-mail."
+              title="Aucun compte ne correspond à cette recherche"
+              description="Vérifiez l’orthographe du nom ou de l’adresse e-mail"
               action={
                 <Button variant="outline" onClick={() => setSearch('')}>
                   Effacer la recherche
@@ -188,7 +186,7 @@ export default function UsersPage() {
           ) : (
             <EmptyState
               illustration="pear"
-              title="Aucun compte pour l’instant."
+              title="Aucun compte pour l’instant"
               action={
                 <Button onClick={handleCreate}>
                   <Plus /> Nouveau compte
@@ -228,7 +226,7 @@ export default function UsersPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {table.rows.length === 0 && (
-                    <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} area="users" />
+                    <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} />
                   )}
                   {table.rows.map((user) => (
                     <tr key={user.id} className="h-16">

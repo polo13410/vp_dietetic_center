@@ -13,7 +13,7 @@ import { StatusBadge } from '../../components/shared/StatusBadge';
 import { Button } from '../../components/ui/button';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { toast } from '../../components/ui/toaster';
-import { useCurrentUser, useIsRole } from '../../hooks/useAuth';
+import { useIsRole } from '../../hooks/useAuth';
 import { apiErrorMessage, useShowPractices } from '../../hooks/useMe';
 import api from '../../lib/api';
 import { appointmentSummary } from '../../lib/appointments';
@@ -38,7 +38,6 @@ const INVOICES_SHOWN = 5;
  * follow up, sessions to invoice and tasks.
  */
 export default function DashboardPage() {
-  const user = useCurrentUser();
   // Assistants schedule appointments; sessions, follow-ups and invoices are the practitioner's
   const isPractitioner = useIsRole('PRATICIENNE');
   const { data, isLoading } = useQuery({
@@ -54,16 +53,13 @@ export default function DashboardPage() {
     <>
       <PageHeader
         area="home"
-        title={`Bonjour${user?.firstName ? `, ${user.firstName}` : ''}`}
-        subtitle={
+        title={
           <span className="first-letter:uppercase">
             {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-            {' · '}
-            {booked.length === 0
-              ? 'aucun rendez-vous aujourd’hui'
-              : `${booked.length} rendez-vous aujourd’hui`}
           </span>
         }
+        // No count when the day is empty: the « Aujourd’hui » card already says so
+        subtitle={booked.length > 0 && `${booked.length} rendez-vous aujourd’hui`}
       />
 
       <div className="space-y-6">
@@ -100,7 +96,6 @@ export function Today({
   return (
     <Section
       icon={CalendarDays}
-      area="agenda"
       title="Aujourd’hui"
       action={
         <Button variant="ghost" asChild>
@@ -112,8 +107,8 @@ export function Today({
         <EmptyState
           illustration="pear"
           className="py-8"
-          title="Aucun rendez-vous aujourd’hui."
-          description="Profitez-en pour avancer sur les factures ou relancer un patient."
+          title="Aucun rendez-vous aujourd’hui"
+          description="Profitez-en pour avancer sur les factures ou relancer un patient"
         />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -241,17 +236,15 @@ export function FollowUps({ followUps }: { followUps: DashboardSummary['followUp
   return (
     <Section
       icon={Phone}
-      area="patients"
       title="À relancer"
-      description="Sans séance depuis 6 semaines et sans rendez-vous prévu."
+      description="Sans séance depuis 6 semaines et sans rendez-vous prévu"
     >
       {followUps.length === 0 ? (
         <EmptyState
           icon={Check}
-          area="patients"
           className="py-6"
-          title="Tous vos patients sont suivis."
-          description="Chacun a eu une séance récente ou a un rendez-vous prévu."
+          title="Tous vos patients sont suivis"
+          description="Chacun a eu une séance récente ou a un rendez-vous prévu"
         />
       ) : (
         <ul className="-my-3 divide-y divide-border">
@@ -300,11 +293,10 @@ export function InvoicesToIssue() {
   return (
     <Section
       icon={Receipt}
-      area="invoices"
       title="Factures à faire"
       description={
         sessions?.length
-          ? `${sessions.length} séance${sessions.length > 1 ? 's' : ''} sans facture.`
+          ? `${sessions.length} séance${sessions.length > 1 ? 's' : ''} sans facture`
           : undefined
       }
     >
@@ -313,10 +305,9 @@ export function InvoicesToIssue() {
       ) : !sessions?.length ? (
         <EmptyState
           icon={Check}
-          area="invoices"
           className="py-6"
-          title="Toutes les séances ont leur facture."
-          description="Une séance terminée sans facture apparaîtra ici."
+          title="Toutes les séances ont leur facture"
+          description="Une séance terminée sans facture apparaîtra ici"
         />
       ) : (
         <>
@@ -380,7 +371,7 @@ export function PayerReminders() {
   const { data } = usePayerReminders();
   if (!data || (data.periodsToBill.length === 0 && data.overdueInvoices.length === 0)) return null;
   return (
-    <Section icon={Building2} area="invoices" title="Organismes" description="Factures à préparer et règlements à relancer.">
+    <Section icon={Building2} title="Organismes" description="Factures à préparer et règlements à relancer">
       <ul className="-my-3 divide-y divide-border">
         {data.periodsToBill.map((p) => (
           <li key={p.payer.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
@@ -432,14 +423,13 @@ export function Tasks({ tasks }: { tasks: DashboardSummary['tasks'] }) {
   const today = todayISO();
 
   return (
-    <Section icon={ListChecks} area="home" title="Tâches">
+    <Section icon={ListChecks} title="Tâches">
       {tasks.length === 0 ? (
         <EmptyState
           icon={Check}
-          area="home"
           className="py-6"
-          title="Aucune tâche en cours."
-          description="Les tâches s’ajoutent depuis le dossier d’un patient."
+          title="Aucune tâche en cours"
+          description="Les tâches s’ajoutent depuis le dossier d’un patient"
         />
       ) : (
         <ul className="-my-3 divide-y divide-border">

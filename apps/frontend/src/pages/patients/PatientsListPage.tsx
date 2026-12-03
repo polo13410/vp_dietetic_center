@@ -245,9 +245,8 @@ export default function PatientsListPage() {
             search ? (
               <EmptyState
                 icon={UserX}
-                area="patients"
-                title="Aucun patient ne correspond à cette recherche."
-                description="Vérifiez l’orthographe, ou cherchez par téléphone."
+                title="Aucun patient ne correspond à cette recherche"
+                description="Vérifiez l’orthographe, ou cherchez par téléphone"
                 action={
                   <Button variant="outline" onClick={() => setTyped('')}>
                     Effacer la recherche
@@ -257,12 +256,11 @@ export default function PatientsListPage() {
             ) : archived ? (
               <EmptyState
                 icon={Archive}
-                area="patients"
-                title="Aucun patient archivé."
-                description="Un patient s’archive depuis son dossier, quand son suivi est terminé."
+                title="Aucun patient archivé"
+                description="Un patient s’archive depuis son dossier, quand son suivi est terminé"
               />
             ) : (
-              <EmptyState illustration="pear" title="Aucun patient pour l’instant." action={newPatient || undefined} />
+              <EmptyState illustration="pear" title="Aucun patient pour l’instant" action={newPatient || undefined} />
             )
           ) : (
             <div className="overflow-x-auto">
@@ -278,7 +276,7 @@ export default function PatientsListPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {data.data.length === 0 && (
-                    <FilteredEmptyRow colSpan={isAssistant ? 4 : 5} onReset={resetFilters} area="patients" />
+                    <FilteredEmptyRow colSpan={isAssistant ? 4 : 5} onReset={resetFilters} />
                   )}
                   {data.data.map((patient) => (
                     <tr

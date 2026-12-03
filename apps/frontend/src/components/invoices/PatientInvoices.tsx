@@ -24,7 +24,6 @@ export function PatientInvoices({ patientId }: { patientId: string }) {
       <PatientCoverages patientId={patientId} />
       <Section
         icon={Receipt}
-        area="invoices"
         title="Factures"
         description={
           totals && totals.count > 0
@@ -42,7 +41,7 @@ export function PatientInvoices({ patientId }: { patientId: string }) {
           <EmptyState
             illustration="pear-calm"
             title="Aucune facture pour l’instant"
-            description="Les factures se font depuis la séance, avec « Faire la facture »."
+            description="Les factures se font depuis la séance, avec « Faire la facture »"
           />
         ) : (
           <InvoicesTable invoices={invoices} />

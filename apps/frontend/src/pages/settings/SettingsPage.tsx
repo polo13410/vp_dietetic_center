@@ -30,7 +30,7 @@ export default function SettingsPage() {
       <PageHeader
         area="settings"
         title="Paramètres"
-        subtitle="Vos changements sont enregistrés automatiquement."
+        subtitle="Vos changements sont enregistrés automatiquement"
       />
       {failed ? (
         <p role="alert" className="text-base text-destructive">

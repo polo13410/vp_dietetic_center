@@ -131,7 +131,7 @@ export default function AuditPage() {
           {isLoading || !ready || !data ? (
             <LoadingSpinner />
           ) : entries.length === 0 && activeCount === 0 ? (
-            <EmptyState icon={SearchX} area="audit" title="Aucune entrée pour l’instant." />
+            <EmptyState icon={SearchX} title="Aucune entrée pour l’instant" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-base">
@@ -146,7 +146,7 @@ export default function AuditPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {entries.length === 0 && <FilteredEmptyRow colSpan={6} onReset={resetFilters} area="audit" />}
+                  {entries.length === 0 && <FilteredEmptyRow colSpan={6} onReset={resetFilters} />}
                   {entries.map((e) => (
                     <tr key={e.id} className="h-14">
                       <td className="whitespace-nowrap py-2 pl-5 pr-3 tabular-nums">

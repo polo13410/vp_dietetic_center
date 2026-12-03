@@ -122,7 +122,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
           </thead>
           <tbody>
             {table.rows.length === 0 && (
-              <FilteredEmptyRow colSpan={columns.length + 1} onReset={table.reset} area="invoices" />
+              <FilteredEmptyRow colSpan={columns.length + 1} onReset={table.reset} />
             )}
             {table.rows.map((invoice) => {
               const counted = countsInTotals(invoice);

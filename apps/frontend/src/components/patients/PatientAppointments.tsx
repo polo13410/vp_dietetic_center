@@ -12,7 +12,7 @@ export function PatientAppointments({ appointments }: { appointments: PatientApp
   const sorted = [...appointments].sort((a, b) => b.startAt.localeCompare(a.startAt));
   const showPractice = useShowPractices();
   return (
-    <Section size="compact" icon={CalendarDays} area="agenda" title="Rendez-vous" flush>
+    <Section size="compact" icon={CalendarDays} title="Rendez-vous" flush>
       {sorted.length === 0 ? (
         <p className="px-4 pb-4 text-base text-muted-foreground">Aucun rendez-vous.</p>
       ) : (

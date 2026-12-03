@@ -83,7 +83,7 @@ export default function InvoicesPage() {
       <PageHeader
         area="invoices"
         title="Factures"
-        subtitle="Ce que vous avez facturé et encaissé, et l’export pour votre comptable."
+        subtitle="Ce que vous avez facturé et encaissé, et l’export pour votre comptable"
       />
       <Tabs value={view} onValueChange={setView}>
         <TabsList>
@@ -140,7 +140,6 @@ function PatientInvoicesView() {
           {period.kind !== 'month' && data.totals.byMonth.length > 1 && <ByMonth totals={data.totals} />}
           <Section
             icon={Receipt}
-            area="invoices"
             title="Factures et avoirs des patients"
             description={`${patientInvoices.length} document${patientInvoices.length > 1 ? 's' : ''} · ${periodLabel(period)}`}
             flush
@@ -149,7 +148,7 @@ function PatientInvoicesView() {
               <EmptyState
                 illustration="pear-calm"
                 title={`Aucune facture patient en ${periodLabel(period)}`}
-                description="Les factures se font depuis la séance, avec « Faire la facture »."
+                description="Les factures se font depuis la séance, avec « Faire la facture »"
               />
             ) : (
               <InvoicesTable invoices={patientInvoices} showPatient />
@@ -249,7 +248,7 @@ function Tile({ label, cents }: { label: string; cents: number }) {
 
 function ByMonth({ totals }: { totals: InvoiceListDto['totals'] }) {
   return (
-    <Section icon={ListOrdered} area="invoices" title="Par mois" flush>
+    <Section icon={ListOrdered} title="Par mois" flush>
       <div className="overflow-x-auto border-t">
         <table className="w-full min-w-[32rem] text-base">
           <thead className="bg-muted text-left text-sm text-muted-foreground">

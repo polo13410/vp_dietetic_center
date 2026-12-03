@@ -50,7 +50,6 @@ export function PatientTasks({ patientId }: { patientId: string }) {
     <Section
       size="compact"
       icon={CheckSquare}
-      area="patients"
       title="À faire pour ce patient"
       id={FILE_ANCHORS.tasks}
       description={visible.length > 0 ? `${todo} à faire` : undefined}

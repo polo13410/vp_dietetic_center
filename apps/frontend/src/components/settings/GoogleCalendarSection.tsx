@@ -102,9 +102,8 @@ function GoogleCalendarCard({ status, email }: { status: GoogleCalendarStatusDto
   return (
     <Section
       icon={CalendarCheck}
-      area="settings"
       title="Google Agenda"
-      description="Vos rendez-vous dans votre agenda Google, et l'invitation envoyée au patient."
+      description="Vos rendez-vous dans votre agenda Google, et l'invitation envoyée au patient"
     >
       <div className="space-y-4 text-base">
         {!status.connected ? (

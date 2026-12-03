@@ -139,7 +139,7 @@ describe('DashboardPage', () => {
   it('shows the four sections and nothing left from « Séances à finaliser »', async () => {
     serve(summary);
     renderWithProviders(<DashboardPage />, '/dashboard');
-    expect(await screen.findByRole('heading', { name: 'Bonjour, Valérie' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'vendredi 20 novembre' })).toBeInTheDocument();
     for (const title of ['Aujourd’hui', 'À relancer', 'Factures à faire', 'Tâches']) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }
@@ -227,7 +227,7 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />, '/dashboard');
       await screen.findByText('Martine Test');
       const invoices = section('Factures à faire');
-      expect(invoices.getByText('1 séance sans facture.')).toBeInTheDocument();
+      expect(invoices.getByText('1 séance sans facture')).toBeInTheDocument();
       expect(invoices.getByText(/15 novembre · Suivi 50 €/)).toBeInTheDocument();
       fireEvent.click(invoices.getByRole('button', { name: 'Faire la facture' }));
       await waitFor(() => expect(api.post).toHaveBeenCalledWith('/consultations/c-8/invoice'));
@@ -264,11 +264,11 @@ describe('DashboardPage', () => {
   it('guides with friendly empty states', async () => {
     serve(EMPTY, []);
     renderWithProviders(<DashboardPage />, '/dashboard');
-    expect(await screen.findByText('Aucun rendez-vous aujourd’hui.')).toBeInTheDocument();
-    expect(screen.getByText(/aucun rendez-vous aujourd’hui$/)).toBeInTheDocument();
-    expect(screen.getByText('Tous vos patients sont suivis.')).toBeInTheDocument();
-    expect(await screen.findByText('Toutes les séances ont leur facture.')).toBeInTheDocument();
-    expect(screen.getByText('Aucune tâche en cours.')).toBeInTheDocument();
+    expect(await screen.findByText('Aucun rendez-vous aujourd’hui')).toBeInTheDocument();
+    expect(screen.getAllByText(/aucun rendez-vous aujourd’hui/i)).toHaveLength(1);
+    expect(screen.getByText('Tous vos patients sont suivis')).toBeInTheDocument();
+    expect(await screen.findByText('Toutes les séances ont leur facture')).toBeInTheDocument();
+    expect(screen.getByText('Aucune tâche en cours')).toBeInTheDocument();
   });
 
   it('shows assistants the day and their tasks, without sessions, follow-ups or invoices', async () => {

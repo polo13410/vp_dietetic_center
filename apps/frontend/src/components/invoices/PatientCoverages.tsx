@@ -59,9 +59,8 @@ export function PatientCoverages({ patientId }: { patientId: string }) {
     <Section
       id={FILE_ANCHORS.coverage}
       icon={HandCoins}
-      area="invoices"
       title="Prise en charge"
-      description="Un organisme qui paie tout ou partie de ses séances."
+      description="Un organisme qui paie tout ou partie de ses séances"
       action={
         editing === null && (
           <Button variant="outline" onClick={() => setEditing('new')}>

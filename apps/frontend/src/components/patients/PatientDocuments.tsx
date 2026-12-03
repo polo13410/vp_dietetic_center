@@ -41,7 +41,6 @@ export function PatientDocuments({ patientId }: { patientId: string }) {
   return (
     <Section
       icon={FileText}
-      area="patients"
       title="Documents"
       description={documents.length > 0 && `${documents.length} document${documents.length > 1 ? 's' : ''}`}
       action={documents.length > 0 && addButton}
@@ -50,9 +49,8 @@ export function PatientDocuments({ patientId }: { patientId: string }) {
       {documents.length === 0 ? (
         <EmptyState
           icon={FileText}
-          area="patients"
           title="Aucun document pour l’instant"
-          description="Analyses, ordonnances, comptes rendus : ajoutez-les ici pour les retrouver."
+          description="Analyses, ordonnances, comptes rendus : ajoutez-les ici pour les retrouver"
           action={addButton}
         />
       ) : (

@@ -17,15 +17,9 @@ describe('Section', () => {
     expect(screen.getByText('Contenu')).toBeInTheDocument();
   });
 
-  it('colours the icon chip with the area colour', () => {
-    const { container } = render(<Section title="Patients" icon={Users} area="patients" />);
-    const chip = container.querySelector('svg')?.parentElement;
-    expect(chip).toHaveClass('bg-area-patients-soft', 'text-area-patients');
-  });
-
-  it('uses the primary colours without an area', () => {
+  it('shows the icon in a neutral chip', () => {
     const { container } = render(<Section title="Notes" icon={Users} />);
-    expect(container.querySelector('svg')?.parentElement).toHaveClass('text-primary');
+    expect(container.querySelector('svg')?.parentElement).toHaveClass('bg-muted', 'text-muted-foreground');
   });
 
   it('has a compact size with a smaller title and padding', () => {

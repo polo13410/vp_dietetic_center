@@ -37,7 +37,6 @@ export function PracticesSection({ practices }: { practices: PracticeDto[] }) {
   return (
     <Section
       icon={Building2}
-      area="settings"
       title="Mes cabinets"
       description="Les lieux où vous consultez. L’adresse du cabinet de la séance figure sur sa facture."
       action={<SaveIndicator state={state} />}

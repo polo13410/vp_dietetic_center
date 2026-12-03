@@ -12,7 +12,7 @@ export function PatientContactCard({ patient }: { patient: Patient }) {
     { icon: MapPin, label: 'Adresse', value: address || null, href: null },
   ];
   return (
-    <Section size="compact" icon={UserRound} area="patients" title="Coordonnées">
+    <Section size="compact" icon={UserRound} title="Coordonnées">
       <dl className="space-y-1.5">
         {rows.map(({ icon: Icon, label, value, href }) => (
           <div key={label} className="flex items-start gap-3">

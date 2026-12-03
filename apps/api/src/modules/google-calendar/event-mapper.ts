@@ -8,6 +8,9 @@ import { AppointmentType } from '@prisma/client';
 
 export const TIME_ZONE = 'Europe/Paris';
 
+/** Google Calendar event colours (Lavande … Tomate in her calendar): `colorId` of an event. */
+export const EVENT_COLOR_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'] as const;
+
 export interface EventSource {
   id: string;
   startAt: Date;
@@ -32,6 +35,8 @@ export interface CalendarEvent {
   guestsCanModify: false;
   guestsCanInviteOthers: false;
   guestsCanSeeOtherGuests: false;
+  /** Her chosen colour; absent: the colour of her calendar */
+  colorId?: string;
   extendedProperties: { private: { appointmentId: string } };
 }
 
@@ -62,7 +67,8 @@ export function practiceAddress(practice: EventSource['practice']): string | und
   return [practice.address, town].filter(Boolean).join(', ') || undefined;
 }
 
-export function toCalendarEvent(source: EventSource): CalendarEvent {
+/** `colorId`: the colour she picked for her appointments (null: her calendar's). */
+export function toCalendarEvent(source: EventSource, { colorId }: { colorId?: string | null } = {}): CalendarEvent {
   const practitioner = `${source.practitioner.firstName} ${source.practitioner.lastName}`;
   const patient = `${source.patient.firstName} ${source.patient.lastName}`;
   const invited = invitesPatient(source);
@@ -87,6 +93,7 @@ export function toCalendarEvent(source: EventSource): CalendarEvent {
     guestsCanModify: false,
     guestsCanInviteOthers: false,
     guestsCanSeeOtherGuests: false,
+    ...(colorId && { colorId }),
     extendedProperties: { private: { appointmentId: source.id } },
   };
 }

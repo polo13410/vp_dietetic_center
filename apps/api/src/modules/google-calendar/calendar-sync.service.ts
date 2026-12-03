@@ -4,7 +4,7 @@ import type { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from '../../prisma/prisma.service';
 
-import { CalendarConnectionService } from './connection.service';
+import { CalendarConnectionService, PRIMARY_CALENDAR } from './connection.service';
 import { toCalendarEvent } from './event-mapper';
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars';
@@ -24,7 +24,7 @@ export interface SyncOptions {
   silent?: boolean;
 }
 
-type Calendar = { client: OAuth2Client; calendarId: string };
+type Calendar = { client: OAuth2Client; calendarId: string; colorId?: string | null };
 
 /** Status code of a failed Google call (gaxios error), if it has one. */
 function statusOf(error: unknown): number | undefined {
@@ -120,7 +120,8 @@ export class CalendarSyncService {
           error: 'Accès à Google Agenda retiré',
         });
       }
-      // The calendar her event is in: another one than she now uses if she changed it since
+      // The calendar her event is in: another one than her main calendar if she had picked one
+      // before the app kept to the main calendar
       const holding = eventId && appt.googleCalendarId ? appt.googleCalendarId : calendar.calendarId;
 
       if (appt.status === AppointmentStatus.CANCELLED) {
@@ -128,13 +129,14 @@ export class CalendarSyncService {
         return this.save(appointmentId, CalendarSyncStatus.SYNCED, { eventId: null, eventOwner: null });
       }
 
-      // She picked another calendar: the event moves there, keeping its guests, without e-mails
+      // Still in another calendar: the event moves to her main one, keeping its guests, without
+      // e-mails (the invitation then comes from her own address)
       if (eventId && holding !== calendar.calendarId) {
         const moved = await this.moveEvent(calendar.client, eventId, holding, calendar.calendarId);
         if (!moved) eventId = null;
       }
 
-      const event = toCalendarEvent(appt);
+      const event = toCalendarEvent(appt, { colorId: calendar.colorId });
       const id = await this.upsertEvent(calendar, event, sendUpdates, !!eventId);
       return this.save(appointmentId, CalendarSyncStatus.SYNCED, {
         eventId: id,
@@ -171,12 +173,13 @@ export class CalendarSyncService {
    *   the patients she invited, as when they were saved;
    * - then her upcoming ones that never went there (booked before she connected), without any
    *   e-mail: the patients were never told about an invitation.
-   * The rest is for her next click. `pendingOnly`: just the first ones (after she picked another
-   * calendar, her events move there).
+   * Her pending ones whose event is still in another calendar of hers (picked before the app kept
+   * to her main one) only move there: no e-mail either, the patient already has the invitation.
+   * The rest is for her next click.
    */
   async resyncMine(
     practitionerId: string,
-    { pendingOnly = false, now = new Date() }: { pendingOnly?: boolean; now?: Date } = {},
+    { now = new Date() }: { now?: Date } = {},
   ): Promise<{ sent: number; pending: number }> {
     const calendar = await this.connections.authorizedClient(practitionerId);
     if (!calendar || calendar === 'revoked') throw new BadRequestException("Connectez d'abord votre Google Agenda.");
@@ -184,12 +187,10 @@ export class CalendarSyncService {
     const [pending, upcoming] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { practitionerId, calendarSyncStatus: CalendarSyncStatus.PENDING },
-        select: { id: true },
+        select: { id: true, googleCalendarId: true, googleEventOwnerId: true },
         orderBy: { updatedAt: 'asc' },
       }),
-      pendingOnly
-        ? []
-        : this.prisma.appointment.findMany({
+      this.prisma.appointment.findMany({
         where: {
           practitionerId,
           startAt: { gte: now },
@@ -201,8 +202,13 @@ export class CalendarSyncService {
         orderBy: { startAt: 'asc' },
       }),
     ]);
+    /** Her event, in another of her calendars: it moves to her main one, nothing else. */
+    const movesToPrimary = (appt: (typeof pending)[number]) =>
+      !!appt.googleCalendarId &&
+      appt.googleCalendarId !== PRIMARY_CALENDAR &&
+      appt.googleEventOwnerId === practitionerId;
     const queue = [
-      ...pending.map(({ id }) => ({ id, silent: false })),
+      ...pending.map((appt) => ({ id: appt.id, silent: movesToPrimary(appt) })),
       ...upcoming.map(({ id }) => ({ id, silent: true })),
     ];
 

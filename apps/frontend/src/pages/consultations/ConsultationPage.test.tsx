@@ -306,6 +306,80 @@ describe('ConsultationPage', () => {
       expect(post).not.toHaveBeenCalled();
     });
 
+    it('asks the height at every séance, next to the weight', async () => {
+      mockApi(weighed);
+      open(weighed);
+      expect(await screen.findByLabelText('Poids (kg)')).toHaveValue('79');
+      // The height is known (§ 3.1): still asked, without the « IMC » hint
+      expect(screen.getByLabelText('Taille (cm)')).toHaveValue('');
+      expect(screen.queryByText('Pour calculer l’IMC et le MB.')).not.toBeInTheDocument();
+    });
+
+    describe('last known weight and height', () => {
+      const hinted: Consultation = {
+        ...today,
+        lastKnown: {
+          WEIGHT: { value: 76.5, measuredAt: '2026-11-08T00:00:00.000Z' },
+          HEIGHT: { value: 159, measuredAt: '2026-09-23T00:00:00.000Z' },
+        },
+      };
+
+      it('shows them greyed with their date, and saves nothing without her', async () => {
+        mockApi(hinted);
+        open(hinted);
+        const weight = await screen.findByLabelText('Poids (kg)');
+        expect(weight).toHaveValue('');
+        expect(weight).toHaveAttribute('placeholder', '76,5');
+        expect(weight).toHaveAccessibleDescription('Dernière valeur : 76,5 kg, le 8 novembre 2026');
+        expect(screen.getByText('Dernière valeur : 159 cm, le 23 septembre 2026')).toBeInTheDocument();
+        expect(post).not.toHaveBeenCalled();
+      });
+
+      it('« Reprendre » saves it as this séance’s measurement', async () => {
+        post.mockResolvedValue({ data: { id: 'm-5' } });
+        mockApi(hinted);
+        open(hinted);
+        fireEvent.click(await screen.findByRole('button', { name: 'Reprendre poids : 76,5 kg du 8 novembre 2026' }));
+
+        await waitFor(() =>
+          expect(post).toHaveBeenCalledWith(`/patients/${PATIENT_ID}/measurements`, {
+            type: 'WEIGHT',
+            value: 76.5,
+            consultationId: 'c-4',
+          }),
+        );
+        expect(screen.getByLabelText('Poids (kg)')).toHaveValue('76,5');
+        expect(screen.queryByRole('button', { name: /Reprendre poids/ })).not.toBeInTheDocument();
+        // The height is still only offered
+        expect(screen.getByRole('button', { name: /Reprendre taille/ })).toBeInTheDocument();
+        expect(post).toHaveBeenCalledTimes(1);
+      });
+
+      it('offers nothing once the séance has its own value', async () => {
+        const own = { ...weighed, lastKnown: hinted.lastKnown };
+        mockApi(own);
+        open(own);
+        await screen.findByLabelText('Poids (kg)');
+        expect(screen.queryByRole('button', { name: /Reprendre poids/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reprendre taille/ })).toBeInTheDocument();
+      });
+    });
+
+    it('says an issued invoice keeps its date when the séance is moved', async () => {
+      patch.mockResolvedValue({ data: { invoiceKeepsDate: true } });
+      open(today);
+      fireEvent.change(await screen.findByLabelText('Date'), { target: { value: '2026-11-16' } });
+      expect(await screen.findByText('La facture déjà émise garde la date d’origine.')).toBeInTheDocument();
+    });
+
+    it('says nothing when no invoice was issued', async () => {
+      patch.mockResolvedValue({ data: { invoiceKeepsDate: false } });
+      open(today);
+      fireEvent.change(await screen.findByLabelText('Date'), { target: { value: '2026-11-16' } });
+      await waitFor(() => expect(patch).toHaveBeenCalled());
+      expect(screen.queryByText('La facture déjà émise garde la date d’origine.')).not.toBeInTheDocument();
+    });
+
     it('shows the previous advice above « Habitudes et évolution », and saves her texts', async () => {
       patch.mockResolvedValue({ data: {} });
       open(today);

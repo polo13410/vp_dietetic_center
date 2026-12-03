@@ -60,9 +60,12 @@ export function SessionHeaderFields({ session }: { session: Consultation }) {
   const { data: practices = [] } = usePractices(showPractice);
   const activePractices = practices.filter((p) => !p.archivedAt);
   const [error, setError] = useState<string>();
+  // Moved to another day: the measurements follow, an issued invoice keeps its date
+  const [invoiceKeepsDate, setInvoiceKeepsDate] = useState(false);
   const autosave = useAutosave(async (body: HeaderChange) => {
     try {
-      await api.patch(`/consultations/${session.id}`, body);
+      const response = await api.patch<Consultation>(`/consultations/${session.id}`, body);
+      if (body.date) setInvoiceKeepsDate(!!response?.data?.invoiceKeepsDate);
       setError(undefined);
     } catch (e) {
       setError(apiErrorMessage(e, 'Le changement n’a pas été enregistré. Réessayez.'));
@@ -151,6 +154,11 @@ export function SessionHeaderFields({ session }: { session: Consultation }) {
       ) : (
         <SaveIndicator state={autosave.state} />
       )}
+      {invoiceKeepsDate && (
+        <p role="status" className="text-sm text-muted-foreground">
+          La facture déjà émise garde la date d’origine.
+        </p>
+      )}
       {session.priceCents !== null && (
         <div className="space-y-3 border-t pt-3">
           <SessionDiscount session={session} />
@@ -165,7 +173,8 @@ export function SessionHeaderFields({ session }: { session: Consultation }) {
 
 /**
  * Her weight column, then what her sheet computed from it: BMI, BMR in MJ and in kcal (by the
- * API, § 3.1), in big tiles, with the change since the last séance and since the bilan.
+ * API, § 3.1), in big tiles, with the change since the last séance and since the bilan. The
+ * height is asked at every séance (a child grows, an adult may be measured again).
  */
 export function WeightSection({ session }: { session: Consultation }) {
   const { bmi, bmr, missing } = session.figures;
@@ -184,9 +193,7 @@ export function WeightSection({ session }: { session: Consultation }) {
               {sinceFirst !== null && session.sequence > 0 && <Delta value={sinceFirst} label="depuis le bilan" />}
             </ul>
           )}
-          {needsHeight && (
-            <MeasureField session={session} type="HEIGHT" hint="Pour calculer l’IMC et le MB." />
-          )}
+          <MeasureField session={session} type="HEIGHT" hint={needsHeight ? 'Pour calculer l’IMC et le MB.' : undefined} />
         </div>
         <div className="space-y-3">
           <dl className="grid grid-cols-3 gap-2 @lg:gap-3" aria-live="polite">

@@ -6,10 +6,12 @@ import {
   FileUp,
   HeartPulse,
   Loader2,
+  RotateCcw,
   TriangleAlert,
   UserRound,
+  X,
 } from 'lucide-react';
-import { type DragEvent, useRef, useState } from 'react';
+import { type DragEvent, Fragment, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { DatePicker } from '../../components/shared/DatePicker';
@@ -28,6 +30,7 @@ import {
   importPayload,
   importSummary,
   isImportFile,
+  keptDraft,
   outOfOrder,
   type PatientImportDraftDto,
   type PatientImportPreviewDto,
@@ -193,17 +196,25 @@ function Review({
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<PatientImportDraftDto>(preview.draft);
+  // Rows she leaves out (a row without a date she cannot find): kept on screen to bring back
+  const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
 
-  const errors = importErrors(draft);
+  const errors = importErrors(draft, removed);
   const blocked = preview.duplicates.length > 0 && !allowDuplicate;
   const set = <K extends keyof PatientImportDraftDto>(key: K, value: PatientImportDraftDto[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
   const setSession = (index: number, change: Partial<PatientImportSessionDto>) =>
     setDraft((d) => ({ ...d, sessions: d.sessions.map((s, i) => (i === index ? { ...s, ...change } : s)) }));
+  const toggleRemoved = (index: number) =>
+    setRemoved((r) => {
+      const next = new Set(r);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
 
   const submit = async () => {
     if (Object.keys(errors).length) return setShowErrors(true);
@@ -213,7 +224,7 @@ function Review({
     try {
       const { data } = await api.post<{ id: string; sessions: number }>(
         '/patients/import',
-        importPayload(draft, allowDuplicate),
+        importPayload(draft, allowDuplicate, removed),
       );
       await queryClient.invalidateQueries({ queryKey: ['patients'] });
       onDone(data.id, data.sessions);
@@ -233,19 +244,22 @@ function Review({
     ['Taille', draft.heightCm ? `${formatNumber(draft.heightCm, 1)} cm` : null],
   ];
   const sections = FILE_FIELD_TYPES.filter((f) => draft.file[f]?.trim());
-  const flagged = outOfOrder(draft.sessions);
+  const flagged = outOfOrder(draft.sessions, removed);
+  // A row's warnings show by the row too; those of a row left out are no longer to check
+  const warnings = preview.warnings.filter((w) => w.sessionIndex === undefined || !removed.has(w.sessionIndex));
+  const rowWarnings = (index: number) => warnings.filter((w) => w.sessionIndex === index);
 
   return (
     <div className="space-y-6">
-      {(preview.warnings.length > 0 || preview.duplicates.length > 0) && (
+      {(warnings.length > 0 || preview.duplicates.length > 0) && (
         <div role="status" className="space-y-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-warning">
           <p className="flex items-center gap-2 font-semibold">
             <TriangleAlert className="size-5" aria-hidden /> À vérifier avant l’import
           </p>
-          {preview.warnings.length > 0 && (
+          {warnings.length > 0 && (
             <ul className="list-disc space-y-1 pl-6 text-sm">
-              {preview.warnings.map((w) => (
-                <li key={w}>{w}</li>
+              {warnings.map((w, i) => (
+                <li key={i}>{w.message}</li>
               ))}
             </ul>
           )}
@@ -347,7 +361,7 @@ function Review({
         icon={CalendarDays}
         area="patients"
         flush
-        description="Une ligne par séance du suivi. Les dates se corrigent ici."
+        description="Une ligne par séance du suivi. Les dates se corrigent ici ; une séance sans date peut être retirée de l’import."
       >
         {draft.sessions.length === 0 ? (
           <p className="px-5 pb-5 text-muted-foreground sm:px-6">Aucune séance dans le fichier.</p>
@@ -362,6 +376,9 @@ function Review({
                   <th className="px-4 py-2 font-medium">Paiement</th>
                   <th className="px-4 py-2 font-medium">Poids</th>
                   <th className="px-4 py-2 font-medium">Notes</th>
+                  <th className="px-4 py-2 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -373,23 +390,67 @@ function Review({
                     s.aversions && 'aversions',
                     s.tastes && 'goûts',
                   ].filter(Boolean);
+                  const left = removed.has(i);
+                  const undated = !left && !s.date;
+                  const own = left ? [] : rowWarnings(i);
+                  const noteId = `session-${i}-note`;
                   return (
-                    <tr key={i} className="border-b last:border-0">
-                      <td className="px-4 py-2 font-medium">{s.label}</td>
-                      <td className="px-4 py-2">
-                        <DatePicker
-                          aria-label={`Date de ${s.label}`}
-                          aria-invalid={flagged.has(i) || (showErrors && !!errors[`session-${i}`])}
-                          className={cn('w-40', flagged.has(i) && '[&_input]:border-warning')}
-                          value={s.date}
-                          onChange={(day) => setSession(i, { date: day })}
-                        />
-                      </td>
-                      <td className="px-4 py-2">{s.priceCents === null ? '—' : formatPrice(s.priceCents)}</td>
-                      <td className="px-4 py-2">{PAYMENT_METHODS[s.paymentMethod]}</td>
-                      <td className="px-4 py-2">{s.weightKg === null ? '—' : `${formatNumber(s.weightKg)} kg`}</td>
-                      <td className="px-4 py-2 text-muted-foreground">{notes.join(', ') || '—'}</td>
-                    </tr>
+                    <Fragment key={i}>
+                      <tr
+                        className={cn(
+                          own.length === 0 && 'border-b last:border-0',
+                          undated && 'bg-destructive/10',
+                          left && 'text-muted-foreground',
+                        )}
+                      >
+                        <td className={cn('px-4 py-2 font-medium', left && 'line-through')}>{s.label}</td>
+                        <td className="px-4 py-2">
+                          <DatePicker
+                            aria-label={`Date de ${s.label}`}
+                            aria-invalid={!left && (undated || flagged.has(i))}
+                            aria-describedby={
+                              [undated && `${noteId}-raw`, own.length > 0 && noteId].filter(Boolean).join(' ') || undefined
+                            }
+                            className={cn('w-40', flagged.has(i) && '[&_input]:border-warning')}
+                            value={s.date ?? ''}
+                            disabled={left}
+                            onChange={(day) => setSession(i, { date: day || null })}
+                          />
+                          {undated && (
+                            <p id={`${noteId}-raw`} className="mt-1 text-sm font-medium text-destructive">
+                              {s.rawDate ? `Dans le fichier : « ${s.rawDate} »` : 'Pas de date dans le fichier'}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-2">{s.priceCents === null ? '—' : formatPrice(s.priceCents)}</td>
+                        <td className="px-4 py-2">{PAYMENT_METHODS[s.paymentMethod]}</td>
+                        <td className="px-4 py-2">{s.weightKg === null ? '—' : `${formatNumber(s.weightKg)} kg`}</td>
+                        <td className="px-4 py-2">{left ? 'Retirée de l’import' : notes.join(', ') || '—'}</td>
+                        <td className="px-2 py-2 text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`${left ? 'Remettre' : 'Retirer'} la séance ${s.label}`}
+                            onClick={() => toggleRemoved(i)}
+                          >
+                            {left ? <RotateCcw aria-hidden /> : <X aria-hidden />} {left ? 'Remettre' : 'Retirer'}
+                          </Button>
+                        </td>
+                      </tr>
+                      {own.length > 0 && (
+                        <tr className={cn('border-b last:border-0', undated && 'bg-destructive/10')}>
+                          <td colSpan={7} className="px-4 pb-3 pt-0">
+                            <ul id={noteId} className="space-y-1 text-sm text-warning">
+                              {own.map((w, k) => (
+                                <li key={k} className="flex items-start gap-2">
+                                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {w.message}
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -409,12 +470,14 @@ function Review({
         <Button variant="outline" onClick={onCancel} disabled={busy}>
           Choisir un autre fichier
         </Button>
-        <span className="text-sm text-muted-foreground">{importSummary(draft)}</span>
+        <span className="text-sm text-muted-foreground">{importSummary(keptDraft(draft, removed))}</span>
       </div>
       {showErrors && Object.keys(errors).length > 0 && (
         <p role="alert" className="text-sm font-medium text-destructive">
           Corrigez les champs signalés en rouge
-          {Object.keys(errors).some((k) => k.startsWith('session-')) && ' (une séance sans date)'}.
+          {Object.keys(errors).some((k) => k.startsWith('session-')) &&
+            ' (une séance sans date : indiquez-la ou retirez la séance)'}
+          .
         </p>
       )}
       {failure && (

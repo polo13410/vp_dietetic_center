@@ -1,6 +1,8 @@
 import { FileField, PaymentMethod, Sex } from '@prisma/client';
 import * as XLSX from 'xlsx';
 
+import { WEEKDAYS, cellDay, readDay } from './read-day';
+
 /**
  * Reading one of Valérie's patient files (Apple Numbers, one file per patient) into what the
  * app stores. Her template has, in the sheet « Tableau récapitulatif » :
@@ -22,7 +24,10 @@ export interface SourceTable {
 
 export interface ImportSession {
   label: string;
-  date: string;
+  /** YYYY-MM-DD; null when the file has none that can be read: she gives it in the preview */
+  date: string | null;
+  /** What the date cell holds when it cannot be read as a date, to show her */
+  rawDate: string | null;
   priceCents: number | null;
   paymentMethod: PaymentMethod;
   weightKg: number | null;
@@ -55,9 +60,15 @@ export interface ImportDraft {
   sessions: ImportSession[];
 }
 
+/** Something to check; `sessionIndex` is the row of `draft.sessions` it is about. */
+export interface ImportWarning {
+  message: string;
+  sessionIndex?: number;
+}
+
 export interface ParsedFile {
   draft: ImportDraft;
-  warnings: string[];
+  warnings: ImportWarning[];
   ignored: string[];
 }
 
@@ -201,7 +212,8 @@ export function draftFromTables(tables: SourceTable[], fileName: string, today =
     );
   }
 
-  const warnings: string[] = [];
+  const warnings: ImportWarning[] = [];
+  const warn = (message: string) => warnings.push({ message });
   const ignored: string[] = [];
   const used = new Set([adminTable, medicalTable, sessionTable]);
   for (const t of tables) {
@@ -213,7 +225,7 @@ export function draftFromTables(tables: SourceTable[], fileName: string, today =
 
   // Sessions first: the earliest one dates everything noted at the start (age, file, height)
   const sessions = sessionTable ? readSessions(match(sessionTable, SESSION_COLUMNS), warnings, ignored, today) : [];
-  const start = sessions.map((s) => s.date).sort()[0] ?? null;
+  const start = sessions.flatMap((s) => (s.date ? [s.date] : [])).sort()[0] ?? null;
 
   const admin = adminTable ? match(adminTable, ADMIN_COLUMNS) : null;
   const a = admin?.rows.find((r) => Object.keys(r.values).length > 0)?.values ?? {};
@@ -225,19 +237,19 @@ export function draftFromTables(tables: SourceTable[], fileName: string, today =
   if (!isEmpty(a.report)) ignored.push(`Compte rendu au médecin : « ${text(a.report)} »`);
 
   const name = splitName(text(a.name) ?? fileName.replace(/\.(numbers|xlsx?)$/i, ''));
-  if (!name.firstName) warnings.push('Un seul mot pour le nom : vérifiez le prénom et le nom.');
+  if (!name.firstName) warn('Un seul mot pour le nom : vérifiez le prénom et le nom.');
 
   const phone = text(a.phone);
-  if (phone && phone.replace(/\D/g, '').length < 10) warnings.push(`Téléphone incomplet : « ${phone} ».`);
+  if (phone && phone.replace(/\D/g, '').length < 10) warn(`Téléphone incomplet : « ${phone} ».`);
   const email = text(a.email);
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) warnings.push(`E-mail invalide : « ${email} ».`);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) warn(`E-mail invalide : « ${email} ».`);
 
   const age = integer(m.age);
-  if (!isEmpty(m.age) && age === null) warnings.push(`Âge illisible : « ${text(m.age)} ».`);
+  if (!isEmpty(m.age) && age === null) warn(`Âge illisible : « ${text(m.age)} ».`);
   const sex = readSex(m.sex);
-  if (!isEmpty(m.sex) && !sex) warnings.push(`Sexe illisible : « ${text(m.sex)} ».`);
+  if (!isEmpty(m.sex) && !sex) warn(`Sexe illisible : « ${text(m.sex)} ».`);
   const heightCm = readHeight(m.height);
-  if (!isEmpty(m.height) && heightCm === null) warnings.push(`Taille illisible : « ${text(m.height)} ».`);
+  if (!isEmpty(m.height) && heightCm === null) warn(`Taille illisible : « ${text(m.height)} ».`);
 
   const file: Partial<Record<FileField, string>> = {};
   for (const { field } of FILE_COLUMNS) {
@@ -250,7 +262,7 @@ export function draftFromTables(tables: SourceTable[], fileName: string, today =
       ...name,
       sex,
       age,
-      ageOn: age === null ? null : (start ?? day(today)),
+      ageOn: age === null ? null : (start ?? cellDay(today)),
       phone,
       email,
       address: text(a.address),
@@ -273,7 +285,7 @@ export function draftFromTables(tables: SourceTable[], fileName: string, today =
 
 function readSessions(
   table: Matched<Keys<typeof SESSION_COLUMNS>>,
-  warnings: string[],
+  warnings: ImportWarning[],
   ignored: string[],
   today: Date,
 ): ImportSession[] {
@@ -288,38 +300,52 @@ function readSessions(
       tastes: text(v.tastes),
     };
     const weightKg = weight(v.weight);
-    const date = readDate(v.date);
-    const name = label || 'Ligne sans nom';
     // Her template ends with empty rows (« Suivi 10 », weight 0, formula « Non »): skipped
-    if (!date && weightKg === null && Object.values(texts).every((t) => t === null)) continue;
-    if (!date) {
-      warnings.push(`${name} : pas de date lisible, la séance n'est pas importée.`);
-      continue;
+    if (isEmpty(v.date) && weightKg === null && Object.values(texts).every((t) => t === null)) continue;
+
+    const sessionIndex = sessions.length;
+    const warn = (message: string) => warnings.push({ message, sessionIndex });
+    const name = label || 'Ligne sans nom';
+    const read = readDay(v.date, today);
+    const date = read?.day ?? null;
+    // Kept without a date: she gives it in the preview, or leaves the row out
+    if (!date && isEmpty(v.date)) warn(`${name} : pas de date, indiquez-la ou retirez la séance.`);
+    else if (!date) warn(`${name} : date « ${text(v.date)} » illisible, corrigez-la ou retirez la séance.`);
+    if (date && read?.writtenWeekday) {
+      const actual = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+      warn(`${name} : le ${frenchDate(date)} est un ${actual}, pas un ${read.writtenWeekday} : vérifiez la date.`);
     }
     const priceCents = readPrice(v.formula);
     if (!isEmpty(v.formula) && priceCents === null && !isNo(v.formula)) {
-      warnings.push(`${name} : formule « ${text(v.formula)} » sans prix lisible.`);
+      warn(`${name} : formule « ${text(v.formula)} » sans prix lisible.`);
     }
     const paymentMethod = readPayment(v.payment);
-    if (paymentMethod === null) warnings.push(`${name} : moyen de paiement « ${text(v.payment)} » non reconnu.`);
-    if (date > day(today)) warnings.push(`${name} : date dans le futur (${frenchDate(date)}).`);
+    if (paymentMethod === null) warn(`${name} : moyen de paiement « ${text(v.payment)} » non reconnu.`);
+    if (date && date > cellDay(today)) warn(`${name} : date dans le futur (${frenchDate(date)}).`);
     sessions.push({
       label: name,
       date,
+      rawDate: date ? null : text(v.date),
       priceCents,
       paymentMethod: paymentMethod ?? PaymentMethod.NONE,
       weightKg,
       ...texts,
     });
   }
-  // Rows are in her order (Bilan, Suivi 1…): a date out of that order is most likely a typo
-  for (let i = 1; i < sessions.length; i++) {
-    const [before, after] = [sessions[i - 1], sessions[i]];
-    if (after.date < before.date) {
-      warnings.push(
-        `${before.label} (${frenchDate(before.date)}) est après ${after.label} (${frenchDate(after.date)}) : vérifiez les dates.`,
-      );
+  // Rows are in her order (Bilan, Suivi 1…): a date out of that order is most likely a typo.
+  // A row without a date is passed over: the one before it is compared with the one after.
+  let last: number | null = null;
+  for (let i = 0; i < sessions.length; i++) {
+    const after = sessions[i];
+    if (!after.date) continue;
+    const before = last === null ? null : sessions[last];
+    if (last !== null && before?.date && after.date < before.date) {
+      warnings.push({
+        message: `${before.label} (${frenchDate(before.date)}) est après ${after.label} (${frenchDate(after.date)}) : vérifiez les dates.`,
+        sessionIndex: last,
+      });
     }
+    last = i;
   }
   return sessions;
 }
@@ -344,7 +370,7 @@ function isEmpty(value: CellValue | undefined): boolean {
 /** Trimmed text, null when empty. Numbers keep their written form. */
 export function text(value: CellValue | undefined): string | null {
   if (isEmpty(value)) return null;
-  if (value instanceof Date) return frenchDate(day(value));
+  if (value instanceof Date) return frenchDate(cellDay(value));
   const t = String(value).replace(/\s+/g, ' ').trim();
   return t || null;
 }
@@ -404,27 +430,6 @@ function readPayment(value: CellValue | undefined): PaymentMethod | null {
   if (v === 'cb' || v.startsWith('carte')) return PaymentMethod.CARD;
   if (v.startsWith('virement') || v === 'vir') return PaymentMethod.TRANSFER;
   return null;
-}
-
-/** A date cell, or a date typed as text (18/08/2025, 18/08/25). YYYY-MM-DD, or null. */
-function readDate(value: CellValue | undefined): string | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : day(value);
-  if (typeof value !== 'string') return null;
-  const found = value.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
-  if (!found) return null;
-  const [, d, mo, y] = found.map(Number);
-  const year = y < 100 ? 2000 + y : y;
-  const date = new Date(Date.UTC(year, mo - 1, d));
-  return date.getUTCDate() === d && date.getUTCMonth() === mo - 1 ? day(date) : null;
-}
-
-/**
- * The calendar day of a date cell. Numbers gives midnight UTC, an Excel file midnight in the
- * time zone of the machine that read it: the nearest UTC midnight is the day in both cases.
- */
-function day(date: Date): string {
-  const msPerDay = 86_400_000;
-  return new Date(Math.round(date.getTime() / msPerDay) * msPerDay).toISOString().slice(0, 10);
 }
 
 function frenchDate(isoDay: string): string {

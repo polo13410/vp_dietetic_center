@@ -77,9 +77,9 @@ patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
 (`calendar_sync_enabled = false`). To turn it on for an environment:
 
 1. Google Cloud console › Google Auth Platform › Data Access: add the
-   `https://www.googleapis.com/auth/calendar.events` and
-   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` scopes (the second lists her
-   calendars, to pick the one her appointments go to), and in Audience check that the app is
+   `https://www.googleapis.com/auth/calendar.events` scope (appointments always go to her main
+   calendar: `calendar.calendarlist.readonly` is no longer asked for and can be removed), and in
+   Audience check that the app is
    **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
    practitioners see Google's « unverified app » screen once, when they connect their calendar.
 2. Re-run bootstrap (Calendar API, `<env>-token-encryption-key`), then give `<env>-google-oauth-client-secret` the client secret of the

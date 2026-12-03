@@ -3,8 +3,29 @@ import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
 
 import { CreateFormulaDto, ReorderFormulasDto, UpdateFormulaDto } from './formula.dto';
-import { UpdateActivityDto, UpdateMeDto } from './me.dto';
+import { UpdateActivityDto, UpdateMeDto, UpdateTableSortDto } from './me.dto';
 import { CreatePracticeDto, UpdatePracticeDto } from './practice.dto';
+
+describe('UpdateTableSortDto', () => {
+  const check = (body: object) => {
+    const errors = validateSync(plainToInstance(UpdateTableSortDto, body), { whitelist: true, forbidNonWhitelisted: true });
+    return errors.map((e) => e.property);
+  };
+
+  it('accepts a known table and a direction', () => {
+    expect(check({ tableId: 'patients', key: 'age', dir: 'desc' })).toEqual([]);
+    expect(check({ tableId: 'audit', key: 'createdAt', dir: 'none' })).toEqual([]);
+  });
+
+  it('refuses an unknown table, direction, an oversized key or anything else', () => {
+    expect(check({ tableId: 'patient', key: 'age', dir: 'asc' })).toEqual(['tableId']);
+    expect(check({ tableId: '__proto__', key: 'age', dir: 'asc' })).toEqual(['tableId']);
+    expect(check({ tableId: 'patients', key: 'age', dir: 'up' })).toEqual(['dir']);
+    expect(check({ tableId: 'patients', key: 'a'.repeat(41), dir: 'asc' })).toEqual(['key']);
+    expect(check({ tableId: 'patients', key: { lastName: 'asc' }, dir: 'asc' })).toEqual(['key']);
+    expect(check({ tableId: 'patients', key: 'age', dir: 'asc', ui: {} })).toEqual(['ui']);
+  });
+});
 
 /** Transforms and validates like the app's ValidationPipe; returns the value and the messages. */
 function check<T extends object>(cls: new () => T, body: object) {

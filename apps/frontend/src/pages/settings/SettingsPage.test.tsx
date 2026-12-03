@@ -28,6 +28,7 @@ const practitioner: MeDto = {
   theme: 'SYSTEM',
   twoFactorEnabledAt: '2026-11-26T09:00:00.000Z',
   recoveryCodesLeft: 9,
+  ui: { tables: {} },
 };
 
 const activity: ActivityDto = {

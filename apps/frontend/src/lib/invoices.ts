@@ -79,6 +79,18 @@ export function invoiceStatus(
     : { label: 'Acquittée', tone: 'success' };
 }
 
+/** The status of an invoice as a value to filter on (the pill without its date). */
+export type InvoiceStatusKey = 'PAID' | 'UNPAID' | 'CANCELLED' | 'CREDIT_NOTE';
+
+export function invoiceStatusKey(
+  invoice: Pick<InvoiceDto, 'type' | 'cancelledAt' | 'paymentMethod'> & Partial<Pick<InvoiceDto, 'recipient' | 'paidAt'>>,
+): InvoiceStatusKey {
+  if (isCreditNote(invoice)) return 'CREDIT_NOTE';
+  if (invoice.cancelledAt) return 'CANCELLED';
+  if (invoice.recipient === 'PAYER') return invoice.paidAt ? 'PAID' : 'UNPAID';
+  return invoice.paymentMethod === 'NONE' ? 'UNPAID' : 'PAID';
+}
+
 const MISMATCH_LABELS: Record<InvoiceMismatch, string> = {
   formula: 'la formule',
   price: 'le prix',

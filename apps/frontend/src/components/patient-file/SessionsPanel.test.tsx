@@ -50,6 +50,22 @@ describe('SessionsPanel', () => {
     useAuthStore.setState({ user: null, isAuthenticated: false });
   });
 
+  it('sorts the sessions by a column and filters them', async () => {
+    renderWithProviders(<SessionsPanel patientId={PATIENT_ID} onStart={vi.fn()} />);
+    await screen.findByRole('link', { name: 'Bilan' });
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Séance' }));
+    expect(screen.getByRole('columnheader', { name: /Séance/ })).toHaveAttribute('aria-sort', 'descending');
+    expect(names()).toEqual(['Suivi 2', 'Suivi 1', 'Bilan']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Paiement' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Non réglé' }));
+    expect(names()).toEqual(['Suivi 2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
+    expect(names()).toHaveLength(3);
+  });
+
   it('unfolds a row to read its texts', async () => {
     renderWithProviders(<SessionsPanel patientId={PATIENT_ID} onStart={vi.fn()} />);
     const toggle = await screen.findByRole('button', { name: 'Lire les textes : Suivi 1' });

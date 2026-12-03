@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { AuditAction, Prisma } from '@prisma/client';
 
+import { dateRange } from '../../common/table/table-query';
+import type { SortDir, TableSortKey } from '../../common/table/table-sort';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export interface CreateAuditLogDto {
@@ -23,9 +25,40 @@ export interface AuditQuery {
   patientId?: string;
   from?: string;
   to?: string;
+  sort?: TableSortKey<'audit'>;
+  dir?: SortDir;
+  userIds?: string[];
+  actions?: AuditAction[];
+  entities?: string[];
+  /** Start of the file reference (« #1a2b3c4d » or « 1a2b ») */
+  patientRef?: string;
+  /** Part of the IP address */
+  ip?: string;
 }
 
 const USER = { select: { id: true, firstName: true, lastName: true, email: true, role: true } };
+
+/**
+ * The database order of a sort key of the journal (whitelisted by the DTO), then the date
+ * (newest first) and the id so that pages never overlap.
+ */
+export function auditOrder(sort: TableSortKey<'audit'>, dir: SortDir): Prisma.AuditLogOrderByWithRelationInput[] {
+  const then: Prisma.AuditLogOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }];
+  switch (sort) {
+    case 'user':
+      return [{ user: { lastName: dir } }, { user: { firstName: dir } }, ...then];
+    case 'action':
+      return [{ action: dir }, ...then];
+    case 'entity':
+      return [{ entity: dir }, ...then];
+    case 'patientId':
+      return [{ patientId: { sort: dir, nulls: 'last' } }, ...then];
+    case 'ipAddress':
+      return [{ ipAddress: { sort: dir, nulls: 'last' } }, ...then];
+    default:
+      return [{ createdAt: dir }, { id: 'asc' }];
+  }
+}
 
 @Injectable()
 export class AuditService {
@@ -37,23 +70,32 @@ export class AuditService {
     });
   }
 
-  /** The whole trail, newest first (admin). */
-  async findAll({ page = 1, limit = 50, userId, action, entity, patientId, from, to }: AuditQuery) {
+  /** The whole trail (admin), newest first unless sorted by another column. */
+  async findAll(query: AuditQuery) {
+    const { page = 1, limit = 50, userId, action, entity, patientId, from, to, sort = 'createdAt', dir = 'desc' } = query;
+    const { userIds, actions, entities, patientRef, ip } = query;
+    const and: Prisma.AuditLogWhereInput[] = [];
+    if (userIds?.length) and.push({ userId: { in: userIds } });
+    if (actions?.length) and.push({ action: { in: actions } });
+    if (entities?.length) and.push({ entity: { in: entities } });
+    const ref = patientRef?.trim().replace(/^#/, '').toLowerCase();
+    if (ref) and.push({ patientId: { startsWith: ref } });
+    if (ip?.trim()) and.push({ ipAddress: { contains: ip.trim() } });
+
     const where: Prisma.AuditLogWhereInput = {
       ...(userId ? { userId } : {}),
       ...(action ? { action } : {}),
       ...(entity ? { entity } : {}),
       ...(patientId ? { patientId } : {}),
-      ...(from || to
-        ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
-        : {}),
+      ...(from || to ? { createdAt: dateRange(from, to)! } : {}),
+      ...(and.length ? { AND: and } : {}),
     };
     const [total, data] = await Promise.all([
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
         where,
         include: { user: USER },
-        orderBy: { createdAt: 'desc' },
+        orderBy: auditOrder(sort, dir),
         skip: (page - 1) * limit,
         take: limit,
       }),

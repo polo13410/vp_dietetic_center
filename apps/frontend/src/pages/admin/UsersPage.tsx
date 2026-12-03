@@ -1,4 +1,4 @@
-import type { CreateUserDto, UpdateUserDto, UserDto } from '@vp/types';
+import type { CreateUserDto, TableSortKey, UpdateUserDto, UserDto } from '@vp/types';
 import { Pencil, Plus, Search, UserX, Users } from 'lucide-react';
 import { useState } from 'react';
 
@@ -8,11 +8,18 @@ import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { Section } from '../../components/shared/Section';
 import { StatusBadge } from '../../components/shared/StatusBadge';
+import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
+import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
+import { SortableHeader } from '../../components/shared/table/SortableHeader';
+import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { useCurrentUser, useIsRole } from '../../hooks/useAuth';
+import { useClientTable } from '../../hooks/useClientTable';
 import { useCreateUser, useDeleteUser, useResetTwoFactor, useUpdateUser, useUsers } from '../../hooks/useUsers';
+import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
+import { cn } from '../../lib/utils';
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Administratrice',
@@ -23,6 +30,47 @@ const ROLE_LABELS: Record<string, string> = {
 function countLabel(count: number) {
   return `${count} compte${count > 1 ? 's' : ''}`;
 }
+
+type Column = TableSortKey<'users'>;
+
+const HEADERS: [Column, string][] = [
+  ['name', 'Nom'],
+  ['email', 'E-mail'],
+  ['role', 'Rôle'],
+  ['status', 'Statut'],
+  ['twoFactor', 'Double authentification'],
+];
+
+const FILTERS: Record<Column, ColumnFilterDef> = {
+  name: { type: 'text' },
+  email: { type: 'text' },
+  role: { type: 'enum', options: Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })) },
+  status: {
+    type: 'enum',
+    options: [
+      { value: 'ACTIVE', label: 'Actif' },
+      { value: 'DISABLED', label: 'Désactivé' },
+    ],
+  },
+  twoFactor: {
+    type: 'enum',
+    options: [
+      { value: 'ON', label: 'Active' },
+      { value: 'TODO', label: 'À configurer' },
+    ],
+  },
+};
+
+const COLUMNS: Record<Column, ClientColumn<UserDto>> = {
+  name: { sortValue: (u) => `${u.lastName} ${u.firstName}`, filterValue: (u) => `${u.firstName} ${u.lastName}` },
+  email: { sortValue: (u) => u.email },
+  role: { sortValue: (u) => ROLE_LABELS[u.role] ?? u.role, filterValue: (u) => u.role },
+  status: { sortValue: (u) => (u.isActive ? 'Actif' : 'Désactivé'), filterValue: (u) => (u.isActive ? 'ACTIVE' : 'DISABLED') },
+  twoFactor: {
+    sortValue: (u) => (u.twoFactorEnabledAt ? 'Active' : 'À configurer'),
+    filterValue: (u) => (u.twoFactorEnabledAt ? 'ON' : 'TODO'),
+  },
+};
 
 export default function UsersPage() {
   const isAdmin = useIsRole('ADMIN');
@@ -39,8 +87,6 @@ export default function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserDto | null>(null);
   const [resetTarget, setResetTarget] = useState<UserDto | null>(null);
 
-  if (!isAdmin) return null;
-
   const query = search.trim().toLowerCase();
   const filtered = users?.filter(
     (u) =>
@@ -49,6 +95,9 @@ export default function UsersPage() {
       u.lastName.toLowerCase().includes(query) ||
       u.email.toLowerCase().includes(query),
   );
+  const table = useClientTable('users', { key: 'name', dir: 'asc' }, filtered ?? [], COLUMNS);
+
+  if (!isAdmin) return null;
 
   const handleCreate = () => {
     setEditingUser(null);
@@ -148,66 +197,95 @@ export default function UsersPage() {
             />
           )
         ) : (
-          <ul className="divide-y divide-border">
-            {filtered.map((user) => (
-              <li
-                key={user.id}
-                className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-6"
-              >
-                <div className="flex min-w-[14rem] flex-1 items-center gap-3">
-                  <span
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
-                    aria-hidden
-                  >
-                    {user.firstName[0]}
-                    {user.lastName[0]}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-base font-medium">
-                      {user.firstName} {user.lastName}
-                    </p>
-                    <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-                  </div>
-                </div>
-
-                <div className="flex w-52 items-center gap-3">
-                  <span className="text-base text-foreground">
-                    {ROLE_LABELS[user.role] ?? user.role}
-                  </span>
-                  {user.isActive ? (
-                    <StatusBadge status="ACTIVE" label="Actif" tone="success" />
-                  ) : (
-                    <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
+          <>
+            <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[56rem] text-base">
+                <thead className="bg-muted text-left text-sm text-muted-foreground">
+                  <tr>
+                    {HEADERS.map(([key, label]) => (
+                      <SortableHeader
+                        key={key}
+                        label={label}
+                        sortKey={key}
+                        sort={table.sort}
+                        onSort={table.toggle}
+                        className={cn(key === 'name' && 'pl-5 sm:pl-6')}
+                        filter={
+                          <ColumnFilter
+                            label={label}
+                            def={FILTERS[key]}
+                            value={table.filters[key]}
+                            onChange={(value) => table.setFilter(key, value)}
+                          />
+                        }
+                      />
+                    ))}
+                    <th scope="col" className="pr-5">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {table.rows.length === 0 && (
+                    <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} area="users" />
                   )}
-                </div>
-
-                <p className="w-44 text-sm text-muted-foreground">
-                  {user.twoFactorEnabledAt ? 'Double authentification active' : 'Double authentification à configurer'}
-                </p>
-
-                <div className="ml-auto flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
-                    <Pencil /> Modifier
-                  </Button>
-                  {user.twoFactorEnabledAt && user.id !== me?.id && (
-                    <Button variant="ghost" size="sm" onClick={() => setResetTarget(user)}>
-                      Réinitialiser la double authentification
-                    </Button>
-                  )}
-                  {user.isActive && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:bg-danger-soft hover:text-destructive"
-                      onClick={() => setDeleteTarget(user)}
-                    >
-                      Désactiver
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                  {table.rows.map((user) => (
+                    <tr key={user.id} className="h-16">
+                      <td className="py-2 pl-5 pr-3 sm:pl-6">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
+                            aria-hidden
+                          >
+                            {user.firstName[0]}
+                            {user.lastName[0]}
+                          </span>
+                          <span className="font-medium">
+                            {user.firstName} {user.lastName}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-muted-foreground">{user.email}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{ROLE_LABELS[user.role] ?? user.role}</td>
+                      <td className="px-3 py-2">
+                        {user.isActive ? (
+                          <StatusBadge status="ACTIVE" label="Actif" tone="success" />
+                        ) : (
+                          <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-sm text-muted-foreground">
+                        {user.twoFactorEnabledAt ? 'Active' : 'À configurer'}
+                      </td>
+                      <td className="py-2 pl-3 pr-5">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
+                            <Pencil /> Modifier
+                          </Button>
+                          {user.twoFactorEnabledAt && user.id !== me?.id && (
+                            <Button variant="ghost" size="sm" onClick={() => setResetTarget(user)}>
+                              Réinitialiser la double authentification
+                            </Button>
+                          )}
+                          {user.isActive && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:bg-danger-soft hover:text-destructive"
+                              onClick={() => setDeleteTarget(user)}
+                            >
+                              Désactiver
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Section>
 

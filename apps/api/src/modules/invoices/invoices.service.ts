@@ -60,7 +60,7 @@ export class InvoicesService {
   async list(user: AccessUser, from: string, to: string) {
     const invoices = await this.prisma.invoice.findMany({
       where: { practitionerId: user.id, issuedAt: periodRange(from, to) },
-      orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       include: LINKS,
     });
     return { from, to, invoices, totals: summarize(invoices) };
@@ -85,7 +85,7 @@ export class InvoicesService {
     await this.access.assertPatient(user, patientId);
     const invoices = await this.prisma.invoice.findMany({
       where: { patientId, recipient: InvoiceRecipient.PATIENT },
-      orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
       include: LINKS,
     });
     return { invoices, totals: summarize(invoices) };
@@ -100,7 +100,7 @@ export class InvoicesService {
     const [invoices, payerInvoice] = await Promise.all([
       this.prisma.invoice.findMany({
         where: { consultationId, recipient: InvoiceRecipient.PATIENT },
-        orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }],
+        orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         include: LINKS,
       }),
       this.payerInvoices.invoiceOfSession(consultationId),

@@ -2,12 +2,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Appointment, AppointmentStatus, AppointmentType, CalendarSyncStatus, Prisma, User, UserRole } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
+import { dateRange, range } from '../../common/table/table-query';
+import type { SortDir, TableSortKey } from '../../common/table/table-sort';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CalendarSyncService } from '../google-calendar/calendar-sync.service';
 import { isFirstVisit } from '../me/default-formulas';
 import { defaultPractice } from '../me/default-practice';
 
-import { AppointmentQueryDto } from './dto/appointment-query.dto';
+import { AppointmentQueryDto, AppointmentSearchDto } from './dto/appointment-query.dto';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 
@@ -28,7 +30,32 @@ type CalendarFields = Pick<
   'startAt' | 'endAt' | 'type' | 'practiceId' | 'patientId' | 'practitionerId' | 'invitePatient' | 'status'
 >;
 
-const NO_EMAIL = "Ajoutez l'e-mail du patient pour lui envoyer l'invitation.";
+/**
+ * The database order of a sort key of the list (whitelisted by the DTO), then the date and the
+ * id so that pages never overlap.
+ */
+export function appointmentOrder(
+  sort: TableSortKey<'appointments'>,
+  dir: SortDir,
+): Prisma.AppointmentOrderByWithRelationInput[] {
+  const then: Prisma.AppointmentOrderByWithRelationInput[] = [{ startAt: 'asc' }, { id: 'asc' }];
+  switch (sort) {
+    case 'patient':
+      return [{ patient: { lastName: dir } }, { patient: { firstName: dir } }, ...then];
+    case 'formula':
+      return [{ formula: { label: dir } }, ...then];
+    case 'type':
+      return [{ type: dir }, ...then];
+    case 'duration':
+      return [{ duration: dir }, ...then];
+    case 'status':
+      return [{ status: dir }, ...then];
+    default:
+      return [{ startAt: dir }, { id: 'asc' }];
+  }
+}
+
+const NO_EMAIL ="Ajoutez l'e-mail du patient pour lui envoyer l'invitation.";
 
 function changesCalendar(before: CalendarFields, after: CalendarFields): boolean {
   const cancelled = (a: CalendarFields) => a.status === AppointmentStatus.CANCELLED;
@@ -52,22 +79,37 @@ export class AppointmentsService {
     private readonly calendar: CalendarSyncService,
   ) {}
 
-  async findAll(user: User, query: AppointmentQueryDto) {
-    const { page = 1, limit = 20, patientId, status, from, to } = query;
+  /** A page of appointments, sorted by a column of the list and filtered by its columns. */
+  async findAll(user: User, query: AppointmentSearchDto | AppointmentQueryDto) {
+    const { page = 1, limit = 20, patientId, status, from, to, sort = 'startAt', dir = 'asc' } = query;
+    const { statuses, types, formula, durationMin, durationMax } = query;
+    const patient = 'patient' in query ? query.patient : undefined;
     const skip = (page - 1) * limit;
 
-    const where: Record<string, unknown> = {
+    const and: Prisma.AppointmentWhereInput[] = [];
+    // Each word of the patient filter is in the first or the last name
+    for (const word of (patient ?? '').split(/\s+/).filter(Boolean)) {
+      and.push({
+        patient: {
+          OR: [
+            { firstName: { contains: word, mode: 'insensitive' } },
+            { lastName: { contains: word, mode: 'insensitive' } },
+          ],
+        },
+      });
+    }
+    if (formula?.trim()) and.push({ formula: { label: { contains: formula.trim(), mode: 'insensitive' } } });
+    if (statuses?.length) and.push({ status: { in: statuses } });
+    if (types?.length) and.push({ type: { in: types } });
+    const duration = range(durationMin, durationMax);
+    if (duration) and.push({ duration });
+
+    const where: Prisma.AppointmentWhereInput = {
       ...this.access.appointmentScope(user),
       ...(patientId ? { patientId } : {}),
       ...(status ? { status } : {}),
-      ...(from || to
-        ? {
-            startAt: {
-              ...(from ? { gte: new Date(from) } : {}),
-              ...(to ? { lte: new Date(to) } : {}),
-            },
-          }
-        : {}),
+      ...(from || to ? { startAt: dateRange(from, to)! } : {}),
+      ...(and.length ? { AND: and } : {}),
     };
 
     const [total, data] = await Promise.all([
@@ -75,7 +117,7 @@ export class AppointmentsService {
       this.prisma.appointment.findMany({
         where,
         include: APPOINTMENT_INCLUDE,
-        orderBy: { startAt: 'asc' },
+        orderBy: appointmentOrder(sort, dir),
         skip,
         take: limit,
       }),

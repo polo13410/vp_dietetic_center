@@ -1,8 +1,9 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Theme } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,7 +12,24 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+import { type SortDir, TABLE_IDS, type TableId } from '../../../common/table/table-sort';
 import { digitsOnly, IsAdeliRpps, IsSiret } from '../../../common/validation/identifiers';
+
+/** PATCH /me/preferences/table-sort: the sort of one table. The column is checked against the table's list. */
+export class UpdateTableSortDto {
+  @ApiProperty({ enum: TABLE_IDS })
+  @IsIn(TABLE_IDS, { message: 'Ce tableau n’existe pas.' })
+  tableId!: TableId;
+
+  @ApiProperty({ description: 'Colonne, parmi celles du tableau' })
+  @IsString()
+  @MaxLength(40)
+  key!: string;
+
+  @ApiProperty({ enum: ['asc', 'desc', 'none'], description: 'none : revenir à l’ordre par défaut' })
+  @IsIn(['asc', 'desc', 'none'])
+  dir!: SortDir | 'none';
+}
 
 /** Trims a text; an empty one means "no value" (null). */
 export const trimToNull = ({ value }: { value: unknown }) => {

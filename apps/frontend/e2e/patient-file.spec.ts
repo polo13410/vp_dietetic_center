@@ -47,8 +47,12 @@ test('searches patients without the name ever going in a URL', async ({ page }) 
   page.on('request', (request) => urls.push(request.url()));
 
   await page.goto('/patients');
+  // The list itself also loads through this POST: wait for the request carrying the term
   const search = page.waitForRequest(
-    (request) => request.method() === 'POST' && request.url().endsWith('/api/v1/patients/search'),
+    (request) =>
+      request.method() === 'POST' &&
+      request.url().endsWith('/api/v1/patients/search') &&
+      request.postDataJSON()?.search === 'Moreau',
   );
   await page.getByRole('searchbox').fill('Moreau');
   expect((await search).postDataJSON()).toMatchObject({ search: 'Moreau' });

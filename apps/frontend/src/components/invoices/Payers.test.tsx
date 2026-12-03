@@ -88,6 +88,28 @@ describe('PayersPanel (« Organismes »)', () => {
     expect(within(invoices).getByText('En attente')).toBeInTheDocument();
   });
 
+  it('sorts the payer invoices by a column and filters them by status', async () => {
+    const paid = { ...listed, id: 'paid-1', number: '2026-0011', amountCents: 9000, paidAt: '2026-11-20T00:00:00.000Z' };
+    vi.mocked(api.get).mockImplementation(apiGet({ '/payers': [mutuelle], '/payer-invoices': [listed, paid] }) as never);
+    renderWithProviders(<PayersPanel />);
+    await screen.findByText('2026-0011');
+    const numbers = () =>
+      within(screen.getAllByRole('table').at(-1)!)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].firstChild?.textContent);
+
+    expect(numbers()).toEqual(['2026-0017', '2026-0011']);
+    fireEvent.click(screen.getByRole('button', { name: 'N°' }));
+    expect(numbers()).toEqual(['2026-0011', '2026-0017']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Réglée' }));
+    expect(numbers()).toEqual(['2026-0011']);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Réglée' }));
+    expect(numbers()).toHaveLength(2);
+  });
+
   it('« Préparer la facture »: the proposed period, its sessions (nothing medical), then the invoice', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { ...payerInvoice, number: '2026-0018' } });
     renderWithProviders(<PayersPanel />);

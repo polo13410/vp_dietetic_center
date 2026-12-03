@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PaginatedResponse, PatientListItemDto } from '@vp/types';
+import type { PaginatedResponse, PatientListItemDto, PatientSearchDto, TableSortKey } from '@vp/types';
 import { Archive, FileUp, Plus, Search, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -9,12 +9,27 @@ import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { Pagination } from '../../components/shared/Pagination';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
+import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
+import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
+import { SortableHeader } from '../../components/shared/table/SortableHeader';
+import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { useIsRole } from '../../hooks/useAuth';
+import { useDebouncedValue, useTableFilters } from '../../hooks/useTableFilters';
+import { useTableSort } from '../../hooks/useTableSort';
 import api from '../../lib/api';
+import {
+  boundsOf,
+  type ColumnFilterDef,
+  compact,
+  type FilterValue,
+  type Filters,
+  instantsOf,
+  textOf,
+} from '../../lib/table';
 import { calculateAge, formatLongDate } from '../../lib/utils';
 
 type Filter = 'current' | 'archived';
@@ -23,6 +38,16 @@ const FILTERS = [
   { value: 'archived', label: 'Archivés' },
 ] as const;
 
+type Column = TableSortKey<'patients'>;
+const COLUMN_FILTERS: Record<Column, ColumnFilterDef> = {
+  name: { type: 'text' },
+  age: { type: 'number', unit: 'ans', integer: true },
+  bmi: { type: 'number' },
+  phone: { type: 'text' },
+  lastAppointmentAt: { type: 'date' },
+  archivedAt: { type: 'date' },
+};
+
 /** Typing pauses this long before the list is searched */
 const SEARCH_DELAY_MS = 300;
 
@@ -30,7 +55,8 @@ const SEARCH_DELAY_MS = 300;
  * The patients: those followed by default, archived ones behind the « Archivés » filter.
  * Filter and page live in the address, so going back returns to the same list. The search term
  * does not: a URL ends up in every log (Cloud Run, nginx), and search terms are names. It is kept
- * for the browser tab only (sessionStorage).
+ * for the browser tab only (sessionStorage). Column filters stay on the page only and, like the
+ * search term, always travel in the body of POST /patients/search.
  */
 const SEARCH_KEY = 'patients-search';
 
@@ -51,6 +77,26 @@ function storeSearch(value: string) {
   }
 }
 
+/** What the list's columns send to the API. */
+function patientSearchBody(filters: Filters<Column>): Partial<PatientSearchDto> {
+  const age = boundsOf(filters.age);
+  const bmi = boundsOf(filters.bmi);
+  const last = instantsOf(filters.lastAppointmentAt);
+  const archived = instantsOf(filters.archivedAt);
+  return compact({
+    name: textOf(filters.name),
+    phone: textOf(filters.phone),
+    ageMin: age.min,
+    ageMax: age.max,
+    bmiMin: bmi.min,
+    bmiMax: bmi.max,
+    lastAppointmentFrom: last.from,
+    lastAppointmentTo: last.to,
+    archivedFrom: archived.from,
+    archivedTo: archived.to,
+  });
+}
+
 export default function PatientsListPage() {
   // Assistants manage appointments: they neither create patients nor see their BMI
   const isAssistant = useIsRole('ASSISTANTE');
@@ -58,6 +104,9 @@ export default function PatientsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(readStoredSearch);
   const [typed, setTyped] = useState(search);
+  const { sort, toggle, ready } = useTableSort('patients', { key: 'name', dir: 'asc' });
+  const { filters, setFilter, reset, activeCount } = useTableFilters<Column>();
+  const sentFilters = useDebouncedValue(filters, SEARCH_DELAY_MS);
 
   const page = parseInt(searchParams.get('page') ?? '1');
   const archived = searchParams.get('archived') === 'true';
@@ -70,6 +119,7 @@ export default function PatientsListPage() {
       },
       { replace: true },
     );
+  const firstPage = () => update((p) => p.delete('page'));
 
   useEffect(() => {
     if (typed.trim() === search) return;
@@ -77,24 +127,42 @@ export default function PatientsListPage() {
       () => {
         setSearch(typed.trim());
         storeSearch(typed.trim());
-        update((p) => p.delete('page'));
+        firstPage();
       },
       SEARCH_DELAY_MS,
     );
     return () => clearTimeout(timer);
   }, [typed, search]);
 
+  const body: PatientSearchDto = {
+    ...patientSearchBody(sentFilters),
+    ...(search ? { search } : {}),
+    page,
+    limit: 20,
+    archived,
+    sort: isAssistant && sort.key === 'bmi' ? 'name' : sort.key,
+    dir: sort.dir,
+  };
   const { data, isLoading } = useQuery<PaginatedResponse<PatientListItemDto>>({
-    queryKey: ['patients', { page, search, archived }],
-    queryFn: async () => {
-      // A search term never goes in a URL, which every layer logs: POST with the term in the body
-      if (search) return (await api.post('/patients/search', { search, page, limit: 20, archived })).data;
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (archived) params.set('archived', 'true');
-      return (await api.get(`/patients?${params}`)).data;
-    },
+    queryKey: ['patients', body],
+    // Names and phone numbers never go in a URL, which every layer logs: always in the body
+    queryFn: async () => (await api.post('/patients/search', body)).data,
     placeholderData: (previous) => previous,
+    enabled: ready,
   });
+
+  const sortBy = (key: Column) => {
+    toggle(key);
+    firstPage();
+  };
+  const filterBy = (key: Column) => (value: FilterValue | undefined) => {
+    setFilter(key, value);
+    firstPage();
+  };
+  const resetFilters = () => {
+    reset();
+    firstPage();
+  };
 
   const newPatient = !isAssistant && (
     <>
@@ -109,6 +177,18 @@ export default function PatientsListPage() {
         </Link>
       </Button>
     </>
+  );
+
+  const lastColumn: Column = archived ? 'archivedAt' : 'lastAppointmentAt';
+  const header = (key: Column, label: string) => (
+    <SortableHeader
+      label={label}
+      sortKey={key}
+      sort={sort}
+      onSort={sortBy}
+      className="px-5"
+      filter={<ColumnFilter label={label} def={COLUMN_FILTERS[key]} value={filters[key]} onChange={filterBy(key)} />}
+    />
   );
 
   return (
@@ -158,9 +238,10 @@ export default function PatientsListPage() {
         </Card>
 
         <Card className="overflow-hidden">
-          {isLoading ? (
+          <TableFiltersBar activeCount={activeCount} onReset={resetFilters} shown={data?.meta.total} />
+          {isLoading || !ready || !data ? (
             <LoadingSpinner />
-          ) : !data?.data.length ? (
+          ) : !data.data.length && activeCount === 0 ? (
             search ? (
               <EmptyState
                 icon={UserX}
@@ -188,14 +269,17 @@ export default function PatientsListPage() {
               <table className="w-full text-base">
                 <thead>
                   <tr className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
-                    <th className="px-5 py-3 font-medium">Nom</th>
-                    <th className="px-5 py-3 font-medium">Âge</th>
-                    {!isAssistant && <th className="px-5 py-3 font-medium">IMC</th>}
-                    <th className="px-5 py-3 font-medium">Téléphone</th>
-                    <th className="px-5 py-3 font-medium">{archived ? 'Archivé le' : 'Dernier rendez-vous'}</th>
+                    {header('name', 'Nom')}
+                    {header('age', 'Âge')}
+                    {!isAssistant && header('bmi', 'IMC')}
+                    {header('phone', 'Téléphone')}
+                    {header(lastColumn, archived ? 'Archivé le' : 'Dernier rendez-vous')}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
+                  {data.data.length === 0 && (
+                    <FilteredEmptyRow colSpan={isAssistant ? 4 : 5} onReset={resetFilters} area="patients" />
+                  )}
                   {data.data.map((patient) => (
                     <tr
                       key={patient.id}

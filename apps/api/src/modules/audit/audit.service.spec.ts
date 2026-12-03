@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from './audit.service';
+import { auditOrder, AuditService } from './audit.service';
+
+describe('auditOrder', () => {
+  it('maps each column of the journal to its order, newest first among equals', () => {
+    expect(auditOrder('action', 'asc')[0]).toEqual({ action: 'asc' });
+    expect(auditOrder('entity', 'desc')[0]).toEqual({ entity: 'desc' });
+    expect(auditOrder('patientId', 'asc')[0]).toEqual({ patientId: { sort: 'asc', nulls: 'last' } });
+    expect(auditOrder('createdAt', 'asc')).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
+    expect(auditOrder('action', 'asc').slice(1)).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+  });
+});
 
 describe('AuditService', () => {
   const prisma = {

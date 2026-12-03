@@ -4,7 +4,18 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMockUser, mockAccess, mockCalendarSync, mockPrisma } from '../../test/setup';
 
-import { AppointmentsService } from './appointments.service';
+import { appointmentOrder, AppointmentsService } from './appointments.service';
+
+describe('appointmentOrder', () => {
+  it('maps each column of the list to its order, then the date and the id', () => {
+    const then = [{ startAt: 'asc' }, { id: 'asc' }];
+    expect(appointmentOrder('formula', 'asc')).toEqual([{ formula: { label: 'asc' } }, ...then]);
+    expect(appointmentOrder('type', 'desc')).toEqual([{ type: 'desc' }, ...then]);
+    expect(appointmentOrder('duration', 'asc')).toEqual([{ duration: 'asc' }, ...then]);
+    expect(appointmentOrder('status', 'desc')).toEqual([{ status: 'desc' }, ...then]);
+    expect(appointmentOrder('startAt', 'desc')).toEqual([{ startAt: 'desc' }, { id: 'asc' }]);
+  });
+});
 
 describe('AppointmentsService', () => {
   let service: AppointmentsService;

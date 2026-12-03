@@ -2,7 +2,17 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
 
-import { ageBounds } from '../patients.service';
+import { ageBounds, patientOrder } from '../patients.service';
+
+describe('patientOrder', () => {
+  it('sorts empty phones and archive dates last, then by name and id', () => {
+    const byName = [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }];
+    expect(patientOrder('phone', 'desc')).toEqual([{ phone: { sort: 'desc', nulls: 'last' } }, ...byName]);
+    expect(patientOrder('archivedAt', 'asc')).toEqual([{ archivedAt: { sort: 'asc', nulls: 'last' } }, ...byName]);
+    expect(patientOrder('name', 'desc')).toEqual([{ lastName: 'desc' }, { firstName: 'desc' }, { id: 'asc' }]);
+    expect(patientOrder('bmi', 'desc')).toEqual(byName);
+  });
+});
 
 import { PatientListQueryDto, PatientQueryDto } from './patient-query.dto';
 

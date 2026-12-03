@@ -35,6 +35,7 @@ export const AUDIT_ENTITIES: Record<string, string> = {
   appointment: 'Rendez-vous',
   user: 'Compte',
   session: 'Session',
+  preferences: 'Préférences d’affichage',
 };
 
 /** A patient shown as a reference, not a name (the admin does not see patients' identities). */

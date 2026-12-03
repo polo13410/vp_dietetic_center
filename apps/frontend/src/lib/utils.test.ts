@@ -8,7 +8,15 @@ import {
   formatLongDate,
   formatNumber,
   formatTime,
+  normalizeName,
 } from './utils';
+
+describe('normalizeName', () => {
+  it('ignores case, accents and spaces, not the letters', () => {
+    expect(normalizeName('  marie-helene   DUPONT ')).toBe(normalizeName('Marie-Hélène Dupont'));
+    expect(normalizeName('Marie Dupond')).not.toBe(normalizeName('Marie Dupont'));
+  });
+});
 
 describe('cn', () => {
   it('merges class names', () => {

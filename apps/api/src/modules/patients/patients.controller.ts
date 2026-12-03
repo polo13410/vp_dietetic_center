@@ -20,7 +20,9 @@ import { Audited } from '../audit/audited.decorator';
 
 import { CreatePatientDto } from './dto/create-patient.dto';
 import { PatientListQueryDto, PatientQueryDto } from './dto/patient-query.dto';
+import { PurgePatientDto } from './dto/purge-patient.dto';
 import { UpdatePatientDto } from './dto/update-patient.dto';
+import { PatientPurgeService } from './patient-purge.service';
 import { PatientsService } from './patients.service';
 
 @ApiTags('patients')
@@ -29,7 +31,10 @@ import { PatientsService } from './patients.service';
 @Roles(UserRole.PRATICIENNE, UserRole.ASSISTANTE)
 @Controller({ path: 'patients', version: '1' })
 export class PatientsController {
-  constructor(private readonly patientsService: PatientsService) {}
+  constructor(
+    private readonly patientsService: PatientsService,
+    private readonly purgeService: PatientPurgeService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Lister les patients (paginé, archivés à part)' })
@@ -90,6 +95,19 @@ export class PatientsController {
   @ApiOperation({ summary: 'Désarchiver un patient' })
   unarchive(@Param('id') id: string, @CurrentUser() user: any) {
     return this.patientsService.setArchived(id, false, user);
+  }
+
+  /**
+   * Permanent deletion of an archived patient: everything but her issued invoices. Her name, to
+   * confirm, travels in the body. The audit row keeps the id only, without a patient link.
+   */
+  @Post(':id/purge')
+  @Audited({ action: AuditAction.DELETE, entity: 'patient', entityId: 'param:id' })
+  @Roles(UserRole.PRATICIENNE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Supprimer définitivement un patient archivé (ses factures émises restent)' })
+  purge(@Param('id') id: string, @Body() dto: PurgePatientDto, @CurrentUser() user: any) {
+    return this.purgeService.purge(id, dto.confirmName, user);
   }
 
   @Delete(':id')

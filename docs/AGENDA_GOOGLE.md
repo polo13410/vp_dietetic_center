@@ -32,6 +32,7 @@
 - Synchro dans un seul sens : app → Google Agenda. L'app reste la source de vérité.
 - Création, modification (date, durée, lieu, type, patient) et annulation d'un rendez-vous → création, mise à jour et suppression de l'événement Google.
 - Invitation au patient (`attendees` + `sendUpdates=all`) si une case est cochée et que le patient a un e-mail. Google envoie aussi les mises à jour et l'annulation.
+- Suppression définitive d'un patient archivé (`POST /patients/:id/purge`) : les événements de tous ses rendez-vous, passés et à venir, sont supprimés **avec `sendUpdates: 'none'`** — aucun e-mail d'annulation au patient, dont les données viennent d'être effacées. Trois essais par événement ; un événement qui reste (Google injoignable, accès retiré) est signalé par `cleanupPending: true` dans la réponse, sans relance automatique.
 - Connexion et déconnexion du Google Agenda dans Paramètres, pour les praticiennes seulement.
 - Réessai automatique quand Google ne répond pas, et un statut visible sur le rendez-vous.
 

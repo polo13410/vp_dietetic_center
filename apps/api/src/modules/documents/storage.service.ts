@@ -67,6 +67,55 @@ export class StorageService {
     return fs.createReadStream(target);
   }
 
+  /**
+   * Deletes every file under a folder (« patients/{id}/ »), with all their versions: the bucket
+   * keeps the old versions of a file for a while, and a deleted patient must leave nothing behind.
+   * Only a folder two levels deep, never the whole bucket. Returns how many objects (versions
+   * included) were deleted.
+   */
+  async deletePrefix(prefix: string): Promise<number> {
+    if (!/^[^/]+\/[^/]+\/$/.test(prefix) || prefix.includes('..')) {
+      throw new Error('deletePrefix needs a folder such as patients/{id}/');
+    }
+    if (this.bucket) {
+      const [files] = await this.bucket.getFiles({ prefix, versions: true });
+      for (const file of files) await this.deleteVersion(file.name, file.metadata?.generation);
+      return files.length;
+    }
+    const target = this.localPath(prefix);
+    if (!fs.existsSync(target)) return 0;
+    const count = fs.readdirSync(target, { recursive: true }).length;
+    fs.rmSync(target, { recursive: true, force: true });
+    return count;
+  }
+
+  /** Deletes these files, with all their versions. A file already gone is fine. */
+  async deleteFiles(storagePaths: string[]): Promise<number> {
+    let deleted = 0;
+    for (const storagePath of storagePaths) {
+      if (this.bucket) {
+        const [files] = await this.bucket.getFiles({ prefix: storagePath, versions: true });
+        for (const file of files.filter((f) => f.name === storagePath)) {
+          await this.deleteVersion(file.name, file.metadata?.generation);
+          deleted++;
+        }
+        continue;
+      }
+      const target = this.localPath(storagePath);
+      if (fs.existsSync(target)) {
+        fs.rmSync(target, { force: true });
+        deleted++;
+      }
+    }
+    return deleted;
+  }
+
+  /** One version of an object: the live one, or an older one the bucket keeps. */
+  private async deleteVersion(name: string, generation?: string | number) {
+    const file = generation === undefined ? this.bucket!.file(name) : this.bucket!.file(name, { generation });
+    await file.delete({ ignoreNotFound: true });
+  }
+
   /** Resolves a stored path inside the local folder, refusing anything that would leave it. */
   private localPath(storagePath: string): string {
     const target = path.resolve(this.localDir, storagePath);

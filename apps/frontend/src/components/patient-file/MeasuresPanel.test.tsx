@@ -12,6 +12,12 @@ const mocked = vi.mocked(api);
 
 const rows = () => within(screen.getByRole('list', { name: 'Frise des mesures' })).getAllByRole('listitem');
 
+/** The blocks of the tab as laid out, in order, with their grid classes */
+const layoutBlocks = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-layout-block]'))
+    .filter((el) => el.childNodes.length > 0)
+    .map((el) => [el.dataset.layoutBlock, Array.from(el.classList).filter((c) => c.includes('col-span')).join(' ')]);
+
 describe('MeasuresPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -183,5 +189,24 @@ describe('MeasuresPanel', () => {
     renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
     expect(await screen.findByText('Aucune mesure pour l’instant')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Courbe de corpulence' })).not.toBeInTheDocument();
+  });
+
+  it('keeps its former layout by default: one block per row until a wide screen, a single growth chart whole width', async () => {
+    const grown = {
+      ...measureTimeline,
+      measurements: [
+        ...measureTimeline.measurements,
+        { ...measureTimeline.measurements[3], id: 'm-h0', value: 158, measuredAt: '2024-06-01T00:00:00.000Z', session: null },
+      ],
+    };
+    mocked.get.mockImplementation(apiGet({ ...ROUTES, [`/patients/${PATIENT_ID}/measurements/timeline`]: grown }) as never);
+    renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
+    await screen.findByRole('list', { name: 'Frise des mesures' });
+    expect(layoutBlocks()).toEqual([
+      ['weight', 'col-span-12 lg:col-span-12'],
+      ['height', 'col-span-12 lg:col-span-12'],
+      ['timeline', 'col-span-12 lg:col-span-12'],
+    ]);
+    expect(screen.getByRole('button', { name: 'Personnaliser' })).toBeInTheDocument();
   });
 });

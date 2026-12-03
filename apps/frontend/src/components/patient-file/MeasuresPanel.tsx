@@ -19,6 +19,7 @@ import {
 } from '../../lib/patient-file';
 import { formatLongDate, formatNumber, todayISO } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { CustomizableGrid } from '../shared/CustomizableGrid';
 import { DatePicker } from '../shared/DatePicker';
 import { EmptyState } from '../shared/EmptyState';
 import { Field } from '../shared/Field';
@@ -50,53 +51,61 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
   const { measurements, lifeEvents, corpulence } = timeline;
   const weighed = hasAny(measurements, ['WEIGHT']);
 
+  // Her layout (see PATIENT_LAYOUTS). A chart without data stays out, as before: a single growth
+  // chart takes the whole width.
   return (
-    <div className="space-y-4">
-      <Section icon={Scale} area="patients" title="Poids" id={FILE_ANCHORS.weight} size="compact">
-        {weighed ? (
-          <MetricsChart measurements={measurements} events={lifeEvents} types={['WEIGHT']} className="h-64" />
-        ) : (
-          <p className="text-base text-muted-foreground">
-            Pas encore de pesée. Ajoutez une mesure, même ancienne : elle apparaîtra sur la courbe.
-          </p>
-        )}
-      </Section>
-      {(corpulence || heightChanges(measurements)) && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {corpulence && (
-            <Section
-              icon={Baby}
-              area="patients"
-              title="Courbe de corpulence"
-              description="IMC selon l’âge (en années), avant 18 ans"
-              id="corpulence"
-              size="compact"
-              className={heightChanges(measurements) ? undefined : 'lg:col-span-2'}
-            >
-              <CorpulenceChart data={corpulence} />
+    <CustomizableGrid
+      tab="mesures"
+      profile="lg"
+      blocks={{
+        weight: {
+          render: () => (
+            <Section icon={Scale} area="patients" title="Poids" id={FILE_ANCHORS.weight} size="compact">
+              {weighed ? (
+                <MetricsChart measurements={measurements} events={lifeEvents} types={['WEIGHT']} className="h-64" />
+              ) : (
+                <p className="text-base text-muted-foreground">
+                  Pas encore de pesée. Ajoutez une mesure, même ancienne : elle apparaîtra sur la courbe.
+                </p>
+              )}
             </Section>
-          )}
-          {heightChanges(measurements) && (
-            <Section
-              icon={Ruler}
-              area="patients"
-              title="Taille"
-              id={FILE_ANCHORS.height}
-              size="compact"
-              className={corpulence ? undefined : 'lg:col-span-2'}
-            >
+          ),
+        },
+        corpulence: {
+          available: !!corpulence,
+          render: () =>
+            corpulence && (
+              <Section
+                icon={Baby}
+                area="patients"
+                title="Courbe de corpulence"
+                description="IMC selon l’âge (en années), avant 18 ans"
+                id="corpulence"
+                size="compact"
+              >
+                <CorpulenceChart data={corpulence} />
+              </Section>
+            ),
+        },
+        height: {
+          available: heightChanges(measurements),
+          render: () => (
+            <Section icon={Ruler} area="patients" title="Taille" id={FILE_ANCHORS.height} size="compact">
               <MetricsChart measurements={measurements} types={['HEIGHT']} className="h-64" />
             </Section>
-          )}
-        </div>
-      )}
-      {hasAny(measurements, EXTRA_METRICS) && (
-        <Section icon={Activity} area="patients" title="Mesures complémentaires" id="complementaires" size="compact">
-          <MetricsChart measurements={measurements} events={lifeEvents} types={EXTRA_METRICS} className="h-56" />
-        </Section>
-      )}
-      <Timeline patientId={patientId} rows={timelineRows(timeline)} />
-    </div>
+          ),
+        },
+        extras: {
+          available: hasAny(measurements, EXTRA_METRICS),
+          render: () => (
+            <Section icon={Activity} area="patients" title="Mesures complémentaires" id="complementaires" size="compact">
+              <MetricsChart measurements={measurements} events={lifeEvents} types={EXTRA_METRICS} className="h-56" />
+            </Section>
+          ),
+        },
+        timeline: { render: () => <Timeline patientId={patientId} rows={timelineRows(timeline)} /> },
+      }}
+    />
   );
 }
 

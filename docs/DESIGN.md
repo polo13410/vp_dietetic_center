@@ -140,6 +140,7 @@ Un seul composant par usage. Ils sont dans `apps/frontend/src/components/shared/
 | `SaveIndicator`| Sous tout champ enregistré automatiquement (avec le hook `useAutosave` : enregistre peu après la frappe et en quittant le champ) : « Enregistrement… », « Enregistré à 14 h 32 », ou l'erreur en clair. Rien avant la première modification. |
 | `ConfirmDialog`| Toute suppression ou action irréversible : titre en question, conséquence en une phrase, bouton d'action nommé (« Désactiver », pas « Confirmer »). |
 | `PageShell`    | Gabarit de page (largeur, marges). Posé par `AppLayout`, pas par les pages. |
+| `CustomizableGrid` | Onglets de la fiche patient que l'utilisatrice dispose elle-même (« Récapitulatif », « Dossier médical », « Mesures ») : chaque carte est un bloc de la liste blanche `PATIENT_LAYOUTS` de `@vp/types` (largeur S, M, L ou pleine sur une grille de 12 colonnes ; toute la largeur sur téléphone). « Personnaliser » : poignée de déplacement (souris, doigt, clavier), largeur, « Masquer » / « Afficher », « Réinitialiser », « Terminer ». La disposition est enregistrée sur le compte (`useLayout`), la même pour tous les patients ; les allergies ne se masquent jamais. Un nouveau bloc s'ajoute dans `PATIENT_LAYOUTS` et sa copie de l'API. |
 
 Boutons (`components/ui/button.tsx`) :
 

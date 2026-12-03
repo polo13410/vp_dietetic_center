@@ -11,6 +11,12 @@ vi.mock('../../lib/api', () => ({
 }));
 const mocked = vi.mocked(api);
 
+/** The blocks of the tab as laid out, in order, with their grid classes */
+const layoutBlocks = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-layout-block]'))
+    .filter((el) => el.childNodes.length > 0)
+    .map((el) => [el.dataset.layoutBlock, Array.from(el.classList).filter((c) => c.includes('col-span')).join(' ')]);
+
 describe('FilePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -104,5 +110,19 @@ describe('FilePanel', () => {
     fireEvent.change(age, { target: { value: '56' } });
     fireEvent.blur(age);
     await waitFor(() => expect(mocked.patch).toHaveBeenCalledWith(`/patients/${PATIENT_ID}`, { age: 56 }));
+  });
+
+  it('keeps its former layout by default: identity and measures, then the sections two by two', async () => {
+    renderWithProviders(<FilePanel patientId={PATIENT_ID} />);
+    await screen.findByText('0,96');
+    const blocks = layoutBlocks();
+    expect(blocks.slice(0, 3)).toEqual([
+      ['identity', 'col-span-12 md:col-span-12 lg:col-span-12'],
+      ['baseMeasures', 'col-span-12 md:col-span-12 lg:col-span-12'],
+      ['file:HEALTH', 'col-span-12 md:col-span-6 lg:col-span-6'],
+    ]);
+    expect(blocks).toHaveLength(12);
+    expect(blocks.slice(2).every(([, classes]) => classes === 'col-span-12 md:col-span-6 lg:col-span-6')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Personnaliser' })).toBeInTheDocument();
   });
 });

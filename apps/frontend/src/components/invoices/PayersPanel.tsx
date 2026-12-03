@@ -77,9 +77,8 @@ export function PayersPanel() {
     <div className="space-y-6">
       <Section
         icon={Building2}
-        area="invoices"
         title="Organismes"
-        description="Mutuelles, employeurs, associations, conventions : ce qu’ils prennent en charge est facturé par période."
+        description="Mutuelles, employeurs, associations, conventions : ce qu’ils prennent en charge est facturé par période"
         action={
           <Button onClick={() => setEditing(null)}>
             <Plus aria-hidden /> Ajouter un organisme
@@ -89,10 +88,9 @@ export function PayersPanel() {
         {active.length === 0 ? (
           <EmptyState
             icon={Building2}
-            area="invoices"
             className="py-6"
             title="Aucun organisme pour l’instant"
-            description="Ajoutez la mutuelle ou l’association d’un patient, puis indiquez sa prise en charge dans l’onglet Factures de sa fiche."
+            description="Ajoutez la mutuelle ou l’association d’un patient, puis indiquez sa prise en charge dans l’onglet Factures de sa fiche"
             action={
               <Button onClick={() => setEditing(null)}>
                 <Plus aria-hidden /> Ajouter un organisme
@@ -131,16 +129,15 @@ export function PayersPanel() {
 
       <Section
         icon={Receipt}
-        area="invoices"
         title="Factures des organismes"
-        description="En attente jusqu’à ce que vous indiquiez la date du règlement."
+        description="En attente jusqu’à ce que vous indiquiez la date du règlement"
         flush
       >
         {!invoices?.length ? (
           <EmptyState
             illustration="pear-calm"
             title="Aucune facture d’organisme pour l’instant"
-            description="Elles se font ici, avec « Préparer la facture »."
+            description="Elles se font ici, avec « Préparer la facture »"
           />
         ) : (
           <PayerInvoicesTable invoices={invoices} />

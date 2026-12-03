@@ -191,7 +191,7 @@ function SidebarPanel({
                       aria-hidden
                     />
                   )}
-                  <Icon className={cn('size-6 shrink-0', style.text)} aria-hidden />
+                  <Icon className={cn('size-6 shrink-0', isActive ? style.text : 'text-muted-foreground')} aria-hidden />
                   {expanded && <span className="truncate">{label}</span>}
                 </>
               )}

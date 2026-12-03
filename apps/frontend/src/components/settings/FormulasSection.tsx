@@ -57,7 +57,6 @@ export function FormulasSection({ formulas }: { formulas: FormulaDto[] }) {
   return (
     <Section
       icon={Euro}
-      area="settings"
       title="Mes tarifs"
       description="Cochez les formules de premier rendez-vous. Lors de la réservation, la première formule de la liste correspondant au patient est proposée avec sa durée."
       action={<SaveIndicator state={state} />}
@@ -81,9 +80,8 @@ export function FormulasSection({ formulas }: { formulas: FormulaDto[] }) {
         {offered.length === 0 ? (
           <EmptyState
             icon={Euro}
-            area="settings"
-            title="Aucune formule pour l’instant."
-            description="Ajoutez vos tarifs ci-dessous, par exemple « Bilan » et « Suivi »."
+            title="Aucune formule pour l’instant"
+            description="Ajoutez vos tarifs ci-dessous, par exemple « Bilan » et « Suivi »"
           />
         ) : (
           <ol className="space-y-3" aria-label="Formules proposées">

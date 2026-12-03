@@ -241,7 +241,7 @@ export default function PatientNewPage() {
       {failed ? (
         <EmptyState
           illustration="pear-calm"
-          title="Ce dossier est introuvable."
+          title="Ce dossier est introuvable"
           description="Il a peut-être été supprimé. Vous pouvez recommencer depuis la liste des patients."
           action={
             <Button asChild>
@@ -264,7 +264,7 @@ export default function PatientNewPage() {
             {`Étape ${step + 1} sur ${STEPS.length} : ${meta.label}`}
           </p>
 
-          <Section icon={meta.icon} area="patients" title={meta.label} description={meta.description}>
+          <Section icon={meta.icon} title={meta.label} description={meta.description}>
             {step === SUMMARY && patientId ? (
               <SummaryStep
                 patientId={patientId}

@@ -53,7 +53,7 @@ Classes : `text-success bg-success-soft`, etc. `StatusBadge` les utilise ; ne pa
 
 ### 1.3 Une couleur par espace
 
-Chaque grand espace a sa couleur, reprise dans la barre latérale (icône), l'icône du `PageHeader` et les icônes de `Section`. Elle aide à savoir où l'on est. La source unique est `apps/frontend/src/components/layout/areas.ts`.
+Chaque grand espace a sa couleur. Elle ne paraît qu'à un endroit à la fois : l'élément actif de la barre latérale et l'icône du `PageHeader`, pour savoir où l'on est. Au repos, les icônes du menu, des `Section` et des `EmptyState` restent grises (`text-muted-foreground`), pour que le contenu porte la couleur et pas le décor. La source unique est `apps/frontend/src/components/layout/areas.ts`.
 
 | Espace              | Clé        | Fort clair | Doux clair | Fort sombre | Doux sombre | Icône (lucide)    |
 | ------------------- | ---------- | ---------- | ---------- | ----------- | ----------- | ----------------- |
@@ -129,9 +129,9 @@ Un seul composant par usage. Ils sont dans `apps/frontend/src/components/shared/
 | Composant      | Quand l'utiliser                                                                                                                                                  |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PageHeader`   | En haut de **chaque** page : `title`, `subtitle` optionnel, `back` (`{ to, label }`) pour les pages de détail, `actions` (le bouton principal à droite, au plus un ou deux), `area` pour l'icône colorée de l'espace. |
-| `Section`      | Toute carte de contenu : `icon` + `title` + `description` optionnelle + `action` optionnelle (en haut à droite) + contenu. `area` ou `tone` colore la pastille de l'icône. Remplace `Block`, `Panel`, `InfoCard` et les `Section` locales. `Card` brut seulement pour un cas qui n'a pas de titre (barre de filtres, tableau seul). `size="compact"` (titre `text-lg`, marges réduites, action toujours sur la ligne du titre) pour les écrans denses : récapitulatif du patient, panneau « Rappel » de la séance, cartes en colonnes étroites. |
+| `Section`      | Toute carte de contenu : `icon` + `title` + `description` optionnelle + `action` optionnelle (en haut à droite) + contenu. La pastille de l'icône est neutre (`bg-muted`). Remplace `Block`, `Panel`, `InfoCard` et les `Section` locales. `Card` brut seulement pour un cas qui n'a pas de titre (barre de filtres, tableau seul). `size="compact"` (titre `text-lg`, marges réduites, action toujours sur la ligne du titre) pour les écrans denses : récapitulatif du patient, panneau « Rappel » de la séance, cartes en colonnes étroites. |
 | `Field`        | Tout champ de formulaire : `label`, `hint` (aide sous le libellé), `required` (affiche « obligatoire » en toutes lettres, pas d'astérisque), `error`. Il relie lui-même libellé, aide et erreur au champ (`id`, `aria-describedby`, `aria-invalid`). |
-| `EmptyState`   | Liste ou zone vide : `illustration="pear"` (logo officiel de la mascotte ; `"pear-calm"` reste un alias pour les usages existants), sinon `icon` + `area`, `title` (une phrase), `description` optionnelle, `action` (le bouton qui fait avancer). Exemple : « Aucune séance pour l'instant » + « Démarrer le bilan ». |
+| `EmptyState`   | Liste ou zone vide : `illustration="pear"` (logo officiel de la mascotte ; `"pear-calm"` reste un alias pour les usages existants), sinon `icon` (pastille neutre), `title` (une phrase, sans point final), `description` optionnelle, `action` (le bouton qui fait avancer). Exemple : « Aucune séance pour l'instant » + « Démarrer le bilan ». |
 | `Stepper`      | Assistants en plusieurs étapes (création de patient, etc.) : `steps` (`label`, `description` optionnelle) et `current` (index). Avec `onStepClick`, on peut revenir à une étape terminée ; jamais sauter en avant. |
 | `SegmentedControl` | Choix entre deux à quatre vues ou filtres, tous visibles (« Semaine · Jour · Liste », « Suivis · Archivés », « Mois · Trimestre · Année ») : `label` (lu par les lecteurs d'écran), `options`, `value`, `onChange`. Pas de menu déroulant pour si peu de choix. |
 | `Pagination`   | Sous une liste paginée : « Page 2 sur 5 » + « Précédent » / « Suivant ». N'affiche rien s'il n'y a qu'une page. |
@@ -165,7 +165,9 @@ Tri et filtres (`components/shared/table/`) : chaque colonne d'un tableau se tri
 - **Ses mots** : ceux de la feuille de Valérie (« Bilan », « Suivi », « Habitudes et évolution », « Conseils diététiques »), pas de vocabulaire de logiciel (« entité », « enregistrement », « synchroniser », « valider le formulaire »).
 - Accents et typographie française : « Paramètres », « Déconnexion », espace insécable avant `:` `?` `!`, apostrophe typographique `’`.
 - Boutons : verbe à l'infinitif + objet (« Créer le compte », « Ajouter une mesure »). Pas de « OK », « Valider », « Soumettre ».
-- États vides : ce qui manque + ce qu'on peut faire (« Aucun compte ne correspond à cette recherche. »).
+- Titres, sous-titres, descriptions d'une phrase et états vides **sans point final** ; seuls les textes de plusieurs phrases gardent leurs points.
+- États vides : ce qui manque + ce qu'on peut faire (« Aucun compte ne correspond à cette recherche »).
+- Titre de page : il nomme le contexte (« Vendredi 20 novembre », « Patients »), pas de salutation.
 - Erreurs : ce qui ne va pas + comment corriger, sans reproche ni code (« L’adresse e-mail n’est pas valide. »). Jamais de message technique brut (`500`, `undefined`).
 - Confirmations : la question porte sur l'action (« Désactiver le compte de Marie Dupont ? ») et la conséquence est dite (« Elle ne pourra plus se connecter. »).
 - Enregistrement automatique : indicateur discret « Enregistré à 14 h 32 ».

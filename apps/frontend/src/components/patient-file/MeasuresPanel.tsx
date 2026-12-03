@@ -60,7 +60,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
       blocks={{
         weight: {
           render: () => (
-            <Section icon={Scale} area="patients" title="Poids" id={FILE_ANCHORS.weight} size="compact">
+            <Section icon={Scale} title="Poids" id={FILE_ANCHORS.weight} size="compact">
               {weighed ? (
                 <MetricsChart measurements={measurements} events={lifeEvents} types={['WEIGHT']} className="h-64" />
               ) : (
@@ -77,7 +77,6 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
             corpulence && (
               <Section
                 icon={Baby}
-                area="patients"
                 title="Courbe de corpulence"
                 description="IMC selon l’âge (en années), avant 18 ans"
                 id="corpulence"
@@ -90,7 +89,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
         height: {
           available: heightChanges(measurements),
           render: () => (
-            <Section icon={Ruler} area="patients" title="Taille" id={FILE_ANCHORS.height} size="compact">
+            <Section icon={Ruler} title="Taille" id={FILE_ANCHORS.height} size="compact">
               <MetricsChart measurements={measurements} types={['HEIGHT']} className="h-64" />
             </Section>
           ),
@@ -98,7 +97,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
         extras: {
           available: hasAny(measurements, EXTRA_METRICS),
           render: () => (
-            <Section icon={Activity} area="patients" title="Mesures complémentaires" id="complementaires" size="compact">
+            <Section icon={Activity} title="Mesures complémentaires" id="complementaires" size="compact">
               <MetricsChart measurements={measurements} events={lifeEvents} types={EXTRA_METRICS} className="h-56" />
             </Section>
           ),
@@ -128,7 +127,6 @@ function Timeline({ patientId, rows }: { patientId: string; rows: TimelineRow[] 
   return (
     <Section
       icon={ListOrdered}
-      area="patients"
       title="Toutes les mesures"
       description="Du plus récent au plus ancien, avec les faits marquants"
       id={FILE_ANCHORS.timeline}

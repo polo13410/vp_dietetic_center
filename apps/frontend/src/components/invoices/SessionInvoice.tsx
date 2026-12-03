@@ -34,7 +34,7 @@ export function SessionInvoice({ session }: { session: Consultation }) {
   const current = data?.current ?? null;
 
   return (
-    <Section icon={Receipt} area="invoices" title="Facture">
+    <Section icon={Receipt} title="Facture">
       <div className="space-y-5">
         {isLoading ? null : current ? (
           <IssuedInvoice invoice={current} mismatches={data?.mismatches ?? []} />

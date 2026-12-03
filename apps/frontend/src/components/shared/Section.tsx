@@ -2,17 +2,14 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
-import { type Area, AREAS } from '../layout/areas';
 
 interface SectionProps {
   title: ReactNode;
-  /** Icon shown in a coloured chip next to the title */
+  /** Icon shown in a neutral chip next to the title */
   icon?: LucideIcon;
   description?: ReactNode;
   /** Top-right action (a button or link) */
   action?: ReactNode;
-  /** Colour of the icon chip; defaults to the primary green */
-  area?: Area;
   /** Removes the body padding, for a table that runs edge to edge */
   flush?: boolean;
   /** `compact`: smaller header and padding, for dense screens (patient summary, side panel) */
@@ -23,20 +20,18 @@ interface SectionProps {
   children?: ReactNode;
 }
 
-/** The one content card of the app: coloured icon + title + optional action, then content. */
+/** The one content card of the app: icon + title + optional action, then content. */
 export function Section({
   title,
   icon: Icon,
   description,
   action,
-  area,
   flush,
   size = 'default',
   className,
   id,
   children,
 }: SectionProps) {
-  const style = area ? AREAS[area] : undefined;
   const compact = size === 'compact';
 
   return (
@@ -57,7 +52,7 @@ export function Section({
               className={cn(
                 'flex shrink-0 items-center justify-center rounded-lg',
                 compact ? 'size-8' : 'size-10',
-                style ? [style.soft, style.text] : 'bg-accent text-primary',
+                'bg-muted text-muted-foreground',
               )}
               aria-hidden
             >

@@ -50,7 +50,6 @@ export function BaseMeasures({ patientId }: { patientId: string }) {
     <Section
       size="compact"
       icon={Ruler}
-      area="patients"
       title="Mesures"
       id={FILE_ANCHORS.baseMeasures}
       action={

@@ -2,7 +2,6 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
-import { type Area, AREAS } from '../layout/areas';
 
 import { PearMascot } from './PearMascot';
 
@@ -15,7 +14,6 @@ interface EmptyStateProps {
   /** The official pear logo; pear-calm is kept as an alias for existing callers. */
   illustration?: 'pear' | 'pear-calm';
   icon?: LucideIcon;
-  area?: Area;
   className?: string;
 }
 
@@ -26,11 +24,8 @@ export function EmptyState({
   action,
   illustration,
   icon: Icon,
-  area,
   className,
 }: EmptyStateProps) {
-  const style = area ? AREAS[area] : undefined;
-
   return (
     <div
       className={cn(
@@ -45,7 +40,7 @@ export function EmptyState({
           <span
             className={cn(
               'flex size-14 items-center justify-center rounded-2xl',
-              style ? [style.soft, style.text] : 'bg-accent text-primary',
+              'bg-muted text-muted-foreground',
             )}
             aria-hidden
           >

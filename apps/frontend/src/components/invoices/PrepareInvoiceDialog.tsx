@@ -119,7 +119,7 @@ export function PrepareInvoiceDialog({
                 illustration="pear-calm"
                 className="py-6"
                 title="Aucune séance à facturer sur cette période"
-                description="Seules les séances prises en charge par cet organisme, et pas encore sur une de ses factures, apparaissent ici."
+                description="Seules les séances prises en charge par cet organisme, et pas encore sur une de ses factures, apparaissent ici"
               />
             ) : (
               <div className="overflow-x-auto rounded-lg border">

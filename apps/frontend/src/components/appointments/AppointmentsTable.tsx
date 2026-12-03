@@ -159,9 +159,8 @@ export function AppointmentsTable() {
         ) : appointments.length === 0 && activeCount === 0 ? (
           <EmptyState
             icon={CalendarX}
-            area="agenda"
-            title="Aucun rendez-vous pour l’instant."
-            description="Les rendez-vous pris dans l’agenda apparaissent ici."
+            title="Aucun rendez-vous pour l’instant"
+            description="Les rendez-vous pris dans l’agenda apparaissent ici"
           />
         ) : (
           <div className="overflow-x-auto">
@@ -180,7 +179,7 @@ export function AppointmentsTable() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {appointments.length === 0 && <FilteredEmptyRow colSpan={7} onReset={resetFilters} area="agenda" />}
+                {appointments.length === 0 && <FilteredEmptyRow colSpan={7} onReset={resetFilters} />}
                 {appointments.map((appt) => {
                   const name = `${appt.patient?.firstName ?? ''} ${appt.patient?.lastName ?? ''}`.trim();
                   const open = appt.status === 'SCHEDULED' || appt.status === 'CONFIRMED';

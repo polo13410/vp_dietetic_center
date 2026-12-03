@@ -79,8 +79,7 @@ export default function AppointmentDetailPage() {
         <PageHeader area="agenda" back={BACK} title="Rendez-vous" />
         <EmptyState
           icon={CalendarX}
-          area="agenda"
-          title="Ce rendez-vous n’existe plus."
+          title="Ce rendez-vous n’existe plus"
           description="Il a peut-être été supprimé. Retrouvez les autres dans l’agenda."
           action={
             <Button asChild>
@@ -114,7 +113,6 @@ export default function AppointmentDetailPage() {
       <div className="space-y-6">
         <Section
           icon={CalendarDays}
-          area="agenda"
           title="Rendez-vous"
           action={<StatusBadge status={appt.status} />}
         >
@@ -208,7 +206,7 @@ export default function AppointmentDetailPage() {
         open={cancelOpen}
         onOpenChange={setCancelOpen}
         title={`Annuler le rendez-vous de ${name} ?`}
-        description="Il reste visible dans l’agenda, barré, et le créneau redevient libre."
+        description="Il reste visible dans l’agenda, barré, et le créneau redevient libre"
         variant="destructive"
         confirmLabel="Annuler le rendez-vous"
         cancelLabel="Garder le rendez-vous"

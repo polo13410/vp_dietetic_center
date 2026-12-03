@@ -113,7 +113,6 @@ export function SessionsPanel({
   return (
     <Section
       icon={ClipboardList}
-      area="patients"
       title="Suivi"
       description={sessions.length > 0 && `${sessions.length} séance${sessions.length > 1 ? 's' : ''}`}
       action={sessions.length > 0 && startButton}
@@ -154,7 +153,7 @@ export function SessionsPanel({
               </thead>
               <tbody>
                 {table.rows.length === 0 && (
-                  <FilteredEmptyRow colSpan={COLUMNS.length + 1} onReset={table.reset} area="patients" />
+                  <FilteredEmptyRow colSpan={COLUMNS.length + 1} onReset={table.reset} />
                 )}
                 {table.rows.map((s) => {
                   const expanded = open.has(s.id);

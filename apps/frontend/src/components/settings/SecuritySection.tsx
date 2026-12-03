@@ -18,7 +18,7 @@ function codesLeft(count: number) {
  */
 export function SecuritySection({ me }: { me: MeDto }) {
   return (
-    <Section icon={LockKeyhole} area="settings" title="Sécurité" description="Votre façon de vous connecter.">
+    <Section icon={LockKeyhole} title="Sécurité" description="Votre façon de vous connecter">
       <div className="space-y-4 rounded-lg bg-muted p-4 text-base">
         <p>
           Vous vous connectez avec votre compte Google <strong className="break-all">{me.email}</strong>, puis

@@ -27,9 +27,8 @@ export function AppearanceSection() {
   return (
     <Section
       icon={Palette}
-      area="settings"
       title="Apparence"
-      description="Les couleurs de l’application, sur tous vos appareils."
+      description="Les couleurs de l’application, sur tous vos appareils"
       action={<SaveIndicator state={state} />}
     >
       <fieldset>

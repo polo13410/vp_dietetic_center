@@ -25,9 +25,9 @@ describe('EmptyState', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('shows a coloured icon otherwise', () => {
-    const { container } = render(<EmptyState title="Aucun compte" icon={UserX} area="users" />);
+  it('shows a neutral icon otherwise', () => {
+    const { container } = render(<EmptyState title="Aucun compte" icon={UserX} />);
     expect(screen.queryByTestId('pear-mascot')).not.toBeInTheDocument();
-    expect(container.querySelector('svg')?.parentElement).toHaveClass('text-area-users');
+    expect(container.querySelector('svg')?.parentElement).toHaveClass('text-muted-foreground');
   });
 });

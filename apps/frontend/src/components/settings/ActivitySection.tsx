@@ -18,9 +18,8 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
   return (
     <Section
       icon={BadgeCheck}
-      area="settings"
       title="Mon activité"
-      description="Ces informations figurent sur toutes vos factures, quel que soit le cabinet."
+      description="Ces informations figurent sur toutes vos factures, quel que soit le cabinet"
       action={<SaveIndicator state={state} />}
     >
       <div className="grid gap-5 sm:grid-cols-6">

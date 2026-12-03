@@ -82,7 +82,7 @@ export default function PatientImportPage() {
       <PageHeader
         area="patients"
         title="Importer un patient"
-        subtitle="Depuis votre fichier Numbers : identité, dossier médical et toutes les séances."
+        subtitle="Depuis votre fichier Numbers : identité, dossier médical et toutes les séances"
         actions={
           <Button asChild variant="outline">
             <Link to="/patients">
@@ -93,7 +93,7 @@ export default function PatientImportPage() {
       />
       {stage.kind === 'pick' && <PickFile onFile={read} error={stage.error} />}
       {stage.kind === 'reading' && (
-        <Section title={stage.name} icon={FileUp} area="patients">
+        <Section title={stage.name} icon={FileUp}>
           <p role="status" className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="size-5 animate-spin" aria-hidden /> Lecture du fichier…
           </p>
@@ -109,7 +109,7 @@ export default function PatientImportPage() {
         />
       )}
       {stage.kind === 'done' && (
-        <Section title="Dossier importé" icon={CircleCheck} area="patients">
+        <Section title="Dossier importé" icon={CircleCheck}>
           <p className="text-base">
             {stage.name} : le patient est créé avec {stage.sessions} séance{stage.sessions > 1 ? 's' : ''}.
           </p>
@@ -141,7 +141,6 @@ function PickFile({ onFile, error }: { onFile: (file: File) => void; error?: str
     <Section
       title="Choisir le fichier"
       icon={FileUp}
-      area="patients"
       description="Un fichier par patient. Rien n’est enregistré avant que vous ayez relu et confirmé."
     >
       <button
@@ -291,7 +290,7 @@ function Review({
         </div>
       )}
 
-      <Section title="Identité" icon={UserRound} area="patients" description={`Lue dans ${name}. Corrigez si besoin.`}>
+      <Section title="Identité" icon={UserRound} description={`Lue dans ${name}. Corrigez si besoin.`}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Prénom" required error={showErrors ? errors.firstName : undefined}>
             <Input value={draft.firstName} onChange={(e) => set('firstName', e.target.value)} />
@@ -341,7 +340,7 @@ function Review({
         </dl>
       </Section>
 
-      <Section title="Dossier médical" icon={HeartPulse} area="patients">
+      <Section title="Dossier médical" icon={HeartPulse}>
         {sections.length === 0 ? (
           <p className="text-muted-foreground">Aucune rubrique remplie dans le fichier.</p>
         ) : (
@@ -359,7 +358,6 @@ function Review({
       <Section
         title="Séances"
         icon={CalendarDays}
-        area="patients"
         flush
         description="Une ligne par séance du suivi. Les dates se corrigent ici ; une séance sans date peut être retirée de l’import."
       >

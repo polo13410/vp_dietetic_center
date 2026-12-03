@@ -135,7 +135,6 @@ function Coverage({ patientId, edit }: { patientId: string; edit: EditLink }) {
     <Section
       size="compact"
       icon={HandCoins}
-      area="invoices"
       title="Prise en charge"
       action={edit('factures', FILE_ANCHORS.coverage, 'Modifier la prise en charge')}
     >
@@ -195,7 +194,6 @@ function IdentityCard({ brief, edit }: { brief: Brief; edit?: EditLink }) {
     <Section
       size="compact"
       icon={UserRound}
-      area="patients"
       title="Patient"
       action={edit?.('dossier', FILE_ANCHORS.identity, 'Modifier l’identité et le contact')}
       className="h-full"
@@ -305,7 +303,6 @@ function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size
     <Section
       size="compact"
       icon={Scale}
-      area="patients"
       title="Chiffres clés"
       action={edit?.('mesures', FILE_ANCHORS.weight, 'Modifier les mesures')}
       className="h-full"
@@ -366,7 +363,6 @@ function LastSession({ brief, size }: { brief: Brief; size: RecapSize }) {
     <Section
       size="compact"
       icon={History}
-      area="patients"
       title="Dernière séance"
       description={last && `${sessionName(brief.consultationCount - 1)} · ${formatLongDate(last.date, true)}`}
       action={
@@ -403,7 +399,6 @@ function AversionsAndTastes({ brief, edit }: { brief: Brief; edit?: EditLink }) 
     <Section
       size="compact"
       icon={Utensils}
-      area="patients"
       title="Aversions et goûts"
       action={edit?.('dossier', fileFieldAnchor('AVERSIONS'), 'Modifier les aversions et goûts')}
     >
@@ -424,7 +419,6 @@ function ToDo({ brief, edit }: { brief: Brief; edit?: EditLink }) {
     <Section
       size="compact"
       icon={CheckSquare}
-      area="patients"
       title="À faire"
       action={edit?.('suivi', FILE_ANCHORS.tasks, 'Modifier les tâches de ce patient')}
     >

@@ -32,7 +32,6 @@ export function GpReportsSection({ patientId, gpName }: { patientId: string; gpN
   return (
     <Section
       icon={FileSignature}
-      area="patients"
       title="Comptes rendus au médecin"
       description={gpName ? `Pour ${gpName}` : 'Médecin traitant non renseigné'}
       action={

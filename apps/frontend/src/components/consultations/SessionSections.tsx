@@ -183,7 +183,7 @@ export function WeightSection({ session }: { session: Consultation }) {
   const bmrMissing = !needsHeight && !missing.includes('weight') ? missingMessage(missing, 'bmr') : null;
 
   return (
-    <Section icon={Scale} area="patients" title="Poids">
+    <Section icon={Scale} title="Poids">
       <div className="grid gap-5 @2xl:grid-cols-[minmax(11rem,14rem)_1fr]">
         <div className="space-y-3">
           <MeasureField session={session} type="WEIGHT" large />
@@ -256,7 +256,7 @@ const SESSION_FIELDS: FileField[] = ['AVERSIONS', 'TASTES'];
 export function AversionsAndTastes({ session }: { session: Consultation }) {
   const { data: sections = [], isSuccess } = useFileSections(session.patientId);
   return (
-    <Section icon={Utensils} area="patients" title="Aversions · Goûts">
+    <Section icon={Utensils} title="Aversions · Goûts">
       {isSuccess && (
         <div className="grid gap-5 @2xl:grid-cols-2">
           {SESSION_FIELDS.map((field) => (
@@ -299,7 +299,7 @@ export function SessionFurther({ session }: { session: Consultation }) {
         <ChevronDown className={cn('size-6 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">
-        <Section size="compact" icon={Ruler} area="patients" title="Mesures complémentaires">
+        <Section size="compact" icon={Ruler} title="Mesures complémentaires">
           <div className="grid grid-cols-2 gap-4">
             {EXTRA_METRICS.map((type) => (
               <MeasureField key={type} session={session} type={type} />
@@ -320,7 +320,7 @@ function SessionEvents({ session }: { session: Consultation }) {
     url: `/patients/${session.patientId}/life-events/${id}`,
   }));
   return (
-    <Section size="compact" icon={Flag} area="patients" title="Fait marquant" description="Il annote la courbe de poids.">
+    <Section size="compact" icon={Flag} title="Fait marquant" description="Il annote la courbe de poids">
       <div className="space-y-4">
         {events.length > 0 && (
           <ul className="divide-y rounded-lg border">

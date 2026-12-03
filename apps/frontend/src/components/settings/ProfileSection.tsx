@@ -14,9 +14,8 @@ export function ProfileSection({ me }: { me: MeDto }) {
   return (
     <Section
       icon={UserRound}
-      area="settings"
       title="Mon profil"
-      description="Votre nom et votre téléphone."
+      description="Votre nom et votre téléphone"
       action={<SaveIndicator state={state} />}
     >
       <div className="grid gap-5 sm:grid-cols-2">

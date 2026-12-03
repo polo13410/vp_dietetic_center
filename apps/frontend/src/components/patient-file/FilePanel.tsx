@@ -57,7 +57,7 @@ export function FilePanel({ patientId }: { patientId: string }) {
           available: !!patient,
           render: () =>
             patient && (
-              <Section size="compact" icon={UserRound} area="patients" title="Patient" id={FILE_ANCHORS.identity}>
+              <Section size="compact" icon={UserRound} title="Patient" id={FILE_ANCHORS.identity}>
                 <PatientIdentityForm patient={patient} />
               </Section>
             ),

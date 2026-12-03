@@ -12,8 +12,8 @@ export default function NotFoundPage() {
       <Card className="w-full max-w-md">
         <EmptyState
           illustration="pear"
-          title="Cette page n’existe pas."
-          description="Le lien est peut-être incomplet, ou la page a été déplacée."
+          title="Cette page n’existe pas"
+          description="Le lien est peut-être incomplet, ou la page a été déplacée"
           action={
             <Button asChild>
               <Link to="/">Revenir à l’accueil</Link>

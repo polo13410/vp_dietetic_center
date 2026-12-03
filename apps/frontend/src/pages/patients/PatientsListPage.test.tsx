@@ -62,7 +62,7 @@ describe('PatientsListPage', () => {
     vi.mocked(api.post).mockResolvedValue({ data: { data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 0 } } });
     fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Âge' }));
     fireEvent.change(screen.getByLabelText('De (ans)'), { target: { value: '90' } });
-    expect(await screen.findByText('Aucune ligne ne correspond à ces filtres.')).toBeInTheDocument();
+    expect(await screen.findByText('Aucune ligne ne correspond à ces filtres')).toBeInTheDocument();
     expect(lastBody()).toMatchObject({ ageMin: 90 });
   });
 });

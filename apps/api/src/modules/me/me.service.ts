@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, Theme } from '@prisma/client';
 
+import { LAYOUT_TABS, layoutError, readLayout } from '../../common/layout/patient-layout';
 import { isTableSortKey, TABLE_IDS, validTableSort } from '../../common/table/table-sort';
 import { PrismaService } from '../../prisma/prisma.service';
 
-import type { UpdateActivityDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
+import type { UpdateActivityDto, UpdateLayoutDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
 
 /** Bound on the stored display preferences: a few sorts and layouts, never more. */
 export const MAX_UI_BYTES = 64 * 1024;
@@ -14,10 +15,10 @@ const isObject = (value: unknown): value is JsonObject =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * Her display preferences as stored, with only the sorts that are still valid (a column may have
- * gone since it was saved). Keys other than `tables` (`layouts`…) are given as they are.
+ * Her display preferences as stored, with only the sorts and layouts that are still valid (a
+ * column or a block may have gone since it was saved). Other keys are given as they are.
  */
-export function readUi(raw: unknown): JsonObject & { tables: JsonObject } {
+export function readUi(raw: unknown): JsonObject & { tables: JsonObject; layouts: JsonObject } {
   const ui = isObject(raw) ? raw : {};
   const stored = isObject(ui.tables) ? ui.tables : {};
   const tables: JsonObject = {};
@@ -25,7 +26,13 @@ export function readUi(raw: unknown): JsonObject & { tables: JsonObject } {
     const sort = validTableSort(id, stored[id]);
     if (sort) tables[id] = sort;
   }
-  return { ...ui, tables };
+  const layouts: JsonObject = { ...(isObject(ui.layouts) ? ui.layouts : {}) };
+  for (const tab of LAYOUT_TABS) {
+    const blocks = readLayout(tab, layouts[tab]);
+    if (blocks) layouts[tab] = { blocks };
+    else delete layouts[tab];
+  }
+  return { ...ui, tables, layouts };
 }
 
 /** Who she is, printed on her invoices. Where she consults is in her practices. */
@@ -72,13 +79,37 @@ export class MeService {
    */
   async updateTableSort(userId: string, { tableId, key, dir }: UpdateTableSortDto) {
     if (!isTableSortKey(tableId, key)) throw new BadRequestException('Cette colonne ne peut pas être triée.');
-    await this.prisma.$transaction(async (tx) => {
-      const current = await tx.userPreferences.findUnique({ where: { userId }, select: { ui: true } });
-      const ui = isObject(current?.ui) ? current.ui : {};
+    return this.changeUi(userId, (ui) => {
       const tables = { ...(isObject(ui.tables) ? ui.tables : {}) };
       if (dir === 'none') delete tables[tableId];
       else tables[tableId] = { key, dir };
-      const next = { ...ui, tables } as Prisma.InputJsonObject;
+      return { ...ui, tables };
+    });
+  }
+
+  /**
+   * Saves her layout of one tab of the patient's file (null: back to the default one). Only the
+   * tab's own blocks, once each, at a width they take, are accepted; the allergies cannot be
+   * hidden. The other tabs' layouts, the sorts and the other keys of her preferences are kept.
+   */
+  async updateLayout(userId: string, { tab, blocks }: UpdateLayoutDto) {
+    if (blocks) {
+      const error = layoutError(tab, blocks);
+      if (error) throw new BadRequestException(error);
+    }
+    return this.changeUi(userId, (ui) => {
+      const layouts = { ...(isObject(ui.layouts) ? ui.layouts : {}) };
+      if (blocks) layouts[tab] = { blocks: blocks.map(({ id, size, hidden }) => ({ id, size, hidden })) };
+      else delete layouts[tab];
+      return { ...ui, layouts };
+    });
+  }
+
+  /** Changes her display preferences in one go, within their size bound; gives her profile back. */
+  private async changeUi(userId: string, change: (ui: JsonObject) => JsonObject) {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.userPreferences.findUnique({ where: { userId }, select: { ui: true } });
+      const next = change(isObject(current?.ui) ? current.ui : {}) as Prisma.InputJsonObject;
       if (JSON.stringify(next).length > MAX_UI_BYTES) {
         throw new BadRequestException('Vos préférences d’affichage sont trop volumineuses.');
       }

@@ -8,7 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 
 import { CreateFormulaDto, ReorderFormulasDto, UpdateFormulaDto } from './dto/formula.dto';
-import { UpdateActivityDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
+import { UpdateActivityDto, UpdateLayoutDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
 import { CreatePracticeDto, UpdatePracticeDto } from './dto/practice.dto';
 import { FormulasService } from './formulas.service';
 import { MeService } from './me.service';
@@ -45,6 +45,13 @@ export class MeController {
   @ApiOperation({ summary: 'Enregistrer le tri d’un tableau (gardé d’une connexion à l’autre)' })
   updateTableSort(@CurrentUser() user: AccessUser, @Body() dto: UpdateTableSortDto) {
     return this.me.updateTableSort(user.id, dto);
+  }
+
+  @Patch('preferences/layout')
+  @Audited({ action: AuditAction.UPDATE, entity: 'preferences', entityId: 'result:id' })
+  @ApiOperation({ summary: 'Enregistrer la disposition d’un onglet de la fiche patient (null : par défaut)' })
+  updateLayout(@CurrentUser() user: AccessUser, @Body() dto: UpdateLayoutDto) {
+    return this.me.updateLayout(user.id, dto);
   }
 
   // ─── Activity (printed on invoices) ────────────────────────────────────────────

@@ -3,7 +3,7 @@ import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
 
 import { CreateFormulaDto, ReorderFormulasDto, UpdateFormulaDto } from './formula.dto';
-import { UpdateActivityDto, UpdateMeDto, UpdateTableSortDto } from './me.dto';
+import { UpdateActivityDto, UpdateLayoutDto, UpdateMeDto, UpdateTableSortDto } from './me.dto';
 import { CreatePracticeDto, UpdatePracticeDto } from './practice.dto';
 
 describe('UpdateTableSortDto', () => {
@@ -24,6 +24,33 @@ describe('UpdateTableSortDto', () => {
     expect(check({ tableId: 'patients', key: 'a'.repeat(41), dir: 'asc' })).toEqual(['key']);
     expect(check({ tableId: 'patients', key: { lastName: 'asc' }, dir: 'asc' })).toEqual(['key']);
     expect(check({ tableId: 'patients', key: 'age', dir: 'asc', ui: {} })).toEqual(['ui']);
+  });
+});
+
+describe('UpdateLayoutDto', () => {
+  const check = (body: object) => {
+    const errors = validateSync(plainToInstance(UpdateLayoutDto, body), { whitelist: true, forbidNonWhitelisted: true });
+    return errors.map((e) => e.property);
+  };
+  const block = { id: 'weight', size: 'M', hidden: false };
+
+  it('accepts a tab and its blocks, or null to reset', () => {
+    expect(check({ tab: 'mesures', blocks: [block] })).toEqual([]);
+    expect(check({ tab: 'recapitulatif', blocks: [] })).toEqual([]);
+    expect(check({ tab: 'dossier', blocks: null })).toEqual([]);
+  });
+
+  it('refuses an unknown tab, a missing list, a bad block or anything else', () => {
+    expect(check({ tab: 'suivi', blocks: [block] })).toEqual(['tab']);
+    expect(check({ tab: '__proto__', blocks: [block] })).toEqual(['tab']);
+    expect(check({ tab: 'mesures' })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: block })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: [{ ...block, size: 'XL' }] })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: [{ ...block, hidden: 'no' }] })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: [{ ...block, id: 'x'.repeat(61) }] })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: [{ ...block, weight: 72 }] })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: Array(41).fill(block) })).toEqual(['blocks']);
+    expect(check({ tab: 'mesures', blocks: [block], patientId: 'p1' })).toEqual(['patientId']);
   });
 });
 

@@ -1053,12 +1053,13 @@ export function validTableSort<T extends TableId>(tableId: T, value: unknown): T
 
 /**
  * Her display preferences (user_preferences.ui). `tables`: the sort of each table, kept across
- * sign-ins (filters are not kept). `layouts` is reserved for the page layouts. Every change keeps
+ * sign-ins (filters are not kept). `layouts`: her layout of the tabs of the patient's file. Every change keeps
  * the keys it does not know.
  */
 export interface UiPreferences {
   tables?: { [T in TableId]?: TableSort<T> };
-  layouts?: Record<string, unknown>;
+  /** Her layout of each customisable tab of the patient's file (see PATIENT_LAYOUTS) */
+  layouts?: { [T in LayoutTab]?: { blocks: LayoutBlock[] } } & Record<string, unknown>;
   [key: string]: unknown;
 }
 
@@ -1067,6 +1068,170 @@ export interface UpdateTableSortDto {
   tableId: TableId;
   key: string;
   dir: SortDir | 'none';
+}
+
+// ─── Layouts of the patient's file ──────────────────────────────────────────────
+
+/**
+ * Width of a block on a wide screen, on a 12-column grid: S a third, M a half, L two thirds, full
+ * the whole width. On a phone every block takes the whole width.
+ */
+export const LAYOUT_SIZES = ['S', 'M', 'L', 'full'] as const;
+export type LayoutSize = (typeof LAYOUT_SIZES)[number];
+
+/** One block of a customisable tab, as the app defines it. */
+export interface LayoutBlockDef {
+  id: string;
+  /** Its name in « Personnaliser » */
+  title: string;
+  /** The widths it may take (a chart is never a third wide) */
+  sizes: readonly LayoutSize[];
+  /** Its width by default */
+  size: LayoutSize;
+  /** Hidden by default (shown again in « Personnaliser ») */
+  hidden: boolean;
+  /** Can be hidden: never the safety-critical ones (allergies) */
+  hideable: boolean;
+}
+
+const ANY_SIZE = ['S', 'M', 'L', 'full'] as const;
+const NOT_SMALL = ['M', 'L', 'full'] as const;
+
+/**
+ * The customisable tabs of the patient's file and their blocks, in their default order: the
+ * defaults give the layout the tabs had before they could be customised. This list is the
+ * whitelist of every layout the API accepts. The API keeps a copy (it cannot import this package
+ * at run time); a test checks both stay the same. A new block (a custom metric chart, later) is
+ * added here and in the API copy: saved layouts get it at its default place.
+ */
+export const PATIENT_LAYOUTS = {
+  recapitulatif: [
+    { id: 'allergies', title: 'Allergies', sizes: ['full'], size: 'full', hidden: false, hideable: false },
+    { id: 'identity', title: 'Patient', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'keyFigures', title: 'Chiffres clés', sizes: NOT_SMALL, size: 'L', hidden: false, hideable: true },
+    { id: 'lastSession', title: 'Dernière séance', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'aversions', title: 'Aversions et goûts', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'todo', title: 'À faire et prise en charge', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'gpReports', title: 'Compte rendu au médecin', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+  dossier: [
+    { id: 'identity', title: 'Patient', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'baseMeasures', title: 'Mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'file:HEALTH', title: 'Santé, maladies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:FAMILY_HISTORY', title: 'Antécédents familiaux', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PSYCHOLOGY', title: 'Psy', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PHYSICAL_ACTIVITY', title: 'Activité physique et sportive', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:WEIGHT_HISTORY', title: 'Histoire du poids et régimes', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:ALLERGIES', title: 'Allergies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: false },
+    { id: 'file:BLOOD_GLUCOSE', title: 'Glycémie', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:CHOLESTEROL_TRIGLYCERIDES', title: 'Cholestérol et triglycérides', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:AVERSIONS', title: 'Aversions', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:TASTES', title: 'Goûts', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+  ],
+  mesures: [
+    { id: 'weight', title: 'Poids', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'corpulence', title: 'Courbe de corpulence', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'height', title: 'Taille', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+} as const satisfies Record<string, readonly LayoutBlockDef[]>;
+
+export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
+export type LayoutBlockId<T extends LayoutTab = LayoutTab> = (typeof PATIENT_LAYOUTS)[T][number]['id'];
+
+/** One block as she arranged it: the order is the array's. */
+export interface LayoutBlock {
+  id: string;
+  size: LayoutSize;
+  hidden: boolean;
+}
+
+/** A block of a tab with its definition and how she arranged it */
+export interface ResolvedLayoutBlock extends LayoutBlock {
+  def: LayoutBlockDef;
+}
+
+export function isLayoutTab(value: unknown): value is LayoutTab {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PATIENT_LAYOUTS, value);
+}
+
+export function layoutBlockDef(tab: LayoutTab, id: unknown): LayoutBlockDef | undefined {
+  return (PATIENT_LAYOUTS[tab] as readonly LayoutBlockDef[]).find((b) => b.id === id);
+}
+
+/**
+ * Her saved layout of a tab, keeping only what is still valid: unknown or repeated blocks are
+ * dropped, a width the block no longer takes goes back to its default, a block that can no longer
+ * be hidden is shown. Null when nothing usable is saved.
+ */
+export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null {
+  const blocks = value && typeof value === 'object' ? (value as { blocks?: unknown }).blocks : undefined;
+  if (!Array.isArray(blocks)) return null;
+  const seen = new Set<string>();
+  const result: LayoutBlock[] = [];
+  for (const raw of blocks) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const def = layoutBlockDef(tab, id);
+    if (!def || seen.has(def.id)) continue;
+    seen.add(def.id);
+    result.push({
+      id: def.id,
+      size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size,
+      hidden: def.hideable ? (typeof hidden === 'boolean' ? hidden : def.hidden) : false,
+    });
+  }
+  return result.length > 0 ? result : null;
+}
+
+/** The default layout of a tab */
+export function defaultLayout(tab: LayoutTab): ResolvedLayoutBlock[] {
+  return (PATIENT_LAYOUTS[tab] as readonly LayoutBlockDef[]).map((def) => ({
+    id: def.id,
+    size: def.size,
+    hidden: def.hidden,
+    def,
+  }));
+}
+
+/**
+ * The layout of a tab: her saved one (see readLayout) with every block the app has added since,
+ * each put back after the block it follows by default (first if none of those is there).
+ */
+export function mergeLayout(tab: LayoutTab, saved: unknown): ResolvedLayoutBlock[] {
+  const kept = readLayout(tab, saved);
+  if (!kept) return defaultLayout(tab);
+  const result: ResolvedLayoutBlock[] = kept.map((block) => ({ ...block, def: layoutBlockDef(tab, block.id)! }));
+  const defaults = defaultLayout(tab);
+  defaults.forEach((block, index) => {
+    if (result.some((b) => b.id === block.id)) return;
+    let at = 0;
+    for (let i = index - 1; i >= 0; i--) {
+      const before = result.findIndex((b) => b.id === defaults[i].id);
+      if (before >= 0) {
+        at = before + 1;
+        break;
+      }
+    }
+    result.splice(at, 0, block);
+  });
+  return result;
+}
+
+/** Whether a layout is the tab's default one (then nothing needs saving) */
+export function isDefaultLayout(tab: LayoutTab, blocks: readonly LayoutBlock[]): boolean {
+  const defaults = defaultLayout(tab);
+  return (
+    blocks.length === defaults.length &&
+    blocks.every((b, i) => b.id === defaults[i].id && b.size === defaults[i].size && b.hidden === defaults[i].hidden)
+  );
+}
+
+/** PATCH /me/preferences/layout. `blocks: null`: back to the tab's default layout. */
+export interface UpdateLayoutDto {
+  tab: LayoutTab;
+  blocks: LayoutBlock[] | null;
 }
 
 /** POST /patients/search: the search term, the column filters and the sort. Ages in years. */

@@ -304,7 +304,10 @@ export class PatientFileService {
         consultationId: dto.consultationId,
         type: dto.type,
         value: dto.value,
-        measuredAt: await this.entryDate(dto.measuredAt, dto.consultationId),
+        // A given date is a day already; else the session's day (or today), as for the medical file
+        measuredAt: dto.measuredAt
+          ? new Date(dto.measuredAt)
+          : dayOf(await this.entryDate(undefined, dto.consultationId)),
         note: dto.note,
       },
     });

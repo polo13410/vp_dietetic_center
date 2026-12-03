@@ -350,7 +350,10 @@ function AddMeasurement({ patientId, onClose }: { patientId: string; onClose: ()
   );
 }
 
-/** Corrects a measurement in its row: value, date (a séance's is its date) and note. */
+/**
+ * Corrects a measurement in its row: value, date and note. A séance's measurement has the séance's
+ * date: it is changed on the séance, and the measurement follows it.
+ */
 function EditMeasurement({
   patientId,
   measurement: m,
@@ -387,7 +390,14 @@ function EditMeasurement({
       }}
     >
       <div className="grid gap-3 sm:grid-cols-[11rem_9rem_1fr]">
-        <Field label="Date" hint={m.session ? `Celle de la séance « ${sessionName(m.session.sequence)} »` : undefined}>
+        <Field
+          label="Date"
+          hint={
+            m.session
+              ? `Celle de la séance « ${sessionName(m.session.sequence)} » : changez la date de la séance, la mesure suit.`
+              : undefined
+          }
+        >
           <DatePicker value={date} max={todayISO()} onChange={setDate} disabled={!!m.session} />
         </Field>
         <Field label={`${METRICS[m.type].label} (${METRICS[m.type].unit})`}>

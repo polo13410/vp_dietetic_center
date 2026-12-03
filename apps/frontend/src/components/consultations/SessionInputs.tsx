@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { useAutosave } from '../../hooks/useAutosave';
 import { useGrowingTextarea } from '../../hooks/useGrowingTextarea';
@@ -11,9 +11,10 @@ import {
   type Measurement,
   useInvalidatePatientFile,
 } from '../../lib/patient-file';
-import { cn, formatNumber } from '../../lib/utils';
+import { cn, formatLongDate, formatNumber } from '../../lib/utils';
 import { Field } from '../shared/Field';
 import { SaveIndicator } from '../shared/SaveIndicator';
+import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 
@@ -101,7 +102,9 @@ export function parseMeasure(raw: string): number | null {
 
 /**
  * A measurement taken during the séance (weight, waist…), saved as she types: written the first
- * time, corrected after, removed when the field is emptied.
+ * time, corrected after, removed when the field is emptied. Empty, the weight and the height show
+ * the patient's last known value (greyed, with its date) and « Reprendre », which saves it for
+ * this séance: nothing is saved without her.
  */
 export function MeasureField({
   session,
@@ -145,6 +148,18 @@ export function MeasureField({
     invalidate(session.patientId);
   }, 700);
   const [raw, setRaw] = useServerValue(fieldValue(existing), () => focused.current || autosave.hasPending());
+  const knownId = useId();
+  const hinted = type === 'WEIGHT' || type === 'HEIGHT' ? session.lastKnown?.[type] : undefined;
+  const known = !existing && raw === '' ? hinted : undefined;
+  const knownValue = known ? formatNumber(known.value, 1) : '';
+
+  const takeKnown = () => {
+    if (!known) return;
+    setRaw(knownValue);
+    setError(undefined);
+    autosave.schedule(known.value);
+    void autosave.flush();
+  };
 
   return (
     <div className={cn('space-y-1', className)}>
@@ -153,6 +168,8 @@ export function MeasureField({
           inputMode="decimal"
           autoComplete="off"
           value={raw}
+          placeholder={known ? knownValue : undefined}
+          aria-describedby={known ? knownId : undefined}
           onFocus={() => (focused.current = true)}
           onBlur={() => {
             focused.current = false;
@@ -173,6 +190,22 @@ export function MeasureField({
           className={cn(large && 'h-14 max-w-48 text-2xl font-semibold tabular-nums')}
         />
       </Field>
+      {known && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p id={knownId} className="text-sm text-muted-foreground">
+            Dernière valeur : {knownValue} {meta.unit}, le {formatLongDate(known.measuredAt)}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={takeKnown}
+            aria-label={`Reprendre ${meta.label.toLowerCase()} : ${knownValue} ${meta.unit} du ${formatLongDate(known.measuredAt)}`}
+          >
+            Reprendre
+          </Button>
+        </div>
+      )}
       <SaveIndicator state={autosave.state} />
     </div>
   );

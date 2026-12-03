@@ -76,7 +76,10 @@ describe('MeasuresPanel', () => {
     await screen.findByRole('list', { name: 'Frise des mesures' });
     fireEvent.click(screen.getByRole('button', { name: /Corriger poids du 15 novembre 2026/ }));
     const form = screen.getByRole('form', { name: 'Corriger : Poids' });
-    expect(within(form).getByLabelText('Date', { exact: false })).toBeDisabled();
+    const date = within(form).getByLabelText('Date', { exact: false });
+    expect(date).toBeDisabled();
+    // Where to change it
+    expect(date).toHaveAccessibleDescription(/changez la date de la séance, la mesure suit/);
     fireEvent.change(within(form).getByLabelText('Poids (kg)'), { target: { value: '76,2' } });
     fireEvent.change(within(form).getByLabelText('Note'), { target: { value: 'Pesée habillée' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Enregistrer' }));

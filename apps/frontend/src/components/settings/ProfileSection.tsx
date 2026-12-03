@@ -38,6 +38,7 @@ export function ProfileSection({ me }: { me: MeDto }) {
         />
         <AutosaveField
           label="Téléphone"
+          hint={me.role === 'PRATICIENNE' ? 'Il figure sur vos factures.' : undefined}
           value={me.phone}
           validate={phoneError}
           onSave={(phone) => update({ phone })}

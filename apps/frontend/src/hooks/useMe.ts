@@ -101,6 +101,22 @@ export function useUpdateActivity() {
   });
 }
 
+/** Her signature (a PNG file), or null to stop signing the invoices to come. */
+export function useUpdateSignature() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) return (await api.delete<ActivityDto>('/me/activity/signature')).data;
+      const body = new FormData();
+      body.append('file', file);
+      return (
+        await api.put<ActivityDto>('/me/activity/signature', body, { headers: { 'Content-Type': 'multipart/form-data' } })
+      ).data;
+    },
+    onSuccess: (activity) => queryClient.setQueryData(ACTIVITY, activity),
+  });
+}
+
 // ─── Practices ───────────────────────────────────────────────────────────────
 
 /** Her practices: active ones first (the default one first), then archived ones. */

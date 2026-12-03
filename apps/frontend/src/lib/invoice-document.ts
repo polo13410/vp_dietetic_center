@@ -8,9 +8,9 @@ export interface InvoiceDocumentContent {
   number: string;
   /** « 22 novembre 2026 » */
   issuedOn: string;
-  /** Name, address, zip code and city */
+  /** Name, address, zip code and city, phone */
   practice: string[];
-  /** SIRET, ADELI or RPPS */
+  /** SIRET, RPPS, ADELI */
   identifiers: string[];
   /** « Patient » or « Organisme » (a payer invoice) */
   recipientLabel: 'Patient' | 'Organisme';
@@ -35,6 +35,8 @@ export interface InvoiceDocumentContent {
   /** Typed by the practitioner in « Mon activité »; never invented here */
   vatMention: string | null;
   footer: string | null;
+  /** Her signature at issue (PNG data URL), with her name under it */
+  signature: { image: string; name: string } | null;
 }
 
 /** « réglée en espèces », « réglée par chèque »… */
@@ -96,7 +98,8 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
 
   const identifiers = lines(
     invoice.siret && `SIRET : ${formatSiret(invoice.siret)}`,
-    invoice.adeliRpps && `${invoice.adeliRpps.length === 11 ? 'N° RPPS' : 'N° ADELI'} : ${invoice.adeliRpps}`,
+    invoice.rpps && `N° RPPS : ${invoice.rpps}`,
+    invoice.adeli && `N° ADELI : ${invoice.adeli}`,
   );
 
   // A patient invoice shows its price, its discount and the payer part (« dont … pris en charge »)
@@ -127,7 +130,12 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
     title: creditNote ? 'Avoir' : 'Facture',
     number: invoice.number,
     issuedOn: formatLongDay(invoice.issuedAt),
-    practice: lines(invoice.practiceName, invoice.practiceAddress, cityLine(invoice.practiceZipCode, invoice.practiceCity)),
+    practice: lines(
+      invoice.practiceName,
+      invoice.practiceAddress,
+      cityLine(invoice.practiceZipCode, invoice.practiceCity),
+      invoice.practicePhone && `Tél. : ${invoice.practicePhone}`,
+    ),
     identifiers,
     recipientLabel: payerInvoice ? 'Organisme' : 'Patient',
     recipient: payerInvoice
@@ -163,5 +171,6 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
     references,
     vatMention: invoice.vatMention?.trim() || null,
     footer: invoice.invoiceFooter?.trim() || null,
+    signature: invoice.signatureImage ? { image: invoice.signatureImage, name: invoice.practiceName } : null,
   };
 }

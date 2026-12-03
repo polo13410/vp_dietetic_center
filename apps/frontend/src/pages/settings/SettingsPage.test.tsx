@@ -34,7 +34,9 @@ const practitioner: MeDto = {
 const activity: ActivityDto = {
   practiceName: 'Valérie Dupont, diététicienne',
   siret: '91234567800011',
-  adeliRpps: '139512345',
+  adeli: '139512345',
+  rpps: null,
+  signature: null,
   vatMention: 'TVA non applicable, article 261-4-1° du CGI',
   invoiceFooter: null,
 };
@@ -178,8 +180,10 @@ describe('SettingsPage', () => {
     edit(siret, '912 345 678 00011 ');
     expect(screen.queryByText(/Ce SIRET n’est pas valide/)).not.toBeInTheDocument();
     expect(api.patch).not.toHaveBeenCalled(); // same number as before
-    edit(screen.getByLabelText('N° ADELI ou RPPS', { exact: false }), '1234');
-    expect(await screen.findByText('Le numéro ADELI compte 9 chiffres, le numéro RPPS 11 chiffres.')).toBeInTheDocument();
+    edit(screen.getByLabelText('N° ADELI', { exact: false }), '1234');
+    expect(await screen.findByText('Le numéro ADELI compte 9 chiffres.')).toBeInTheDocument();
+    edit(screen.getByLabelText('N° RPPS', { exact: false }), '139512345');
+    expect(await screen.findByText('Le numéro RPPS compte 11 chiffres.')).toBeInTheDocument();
   });
 
   it('refuses to empty the first name', async () => {

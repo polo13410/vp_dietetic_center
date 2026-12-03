@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { digitsOnly, isValidAdeliRpps, isValidSiret, passesLuhn } from './identifiers';
+import { digitsOnly, isValidAdeli, isValidRpps, isValidSiret, passesLuhn } from './identifiers';
 
 describe('identifiers', () => {
   it('computes the Luhn checksum', () => {
@@ -19,12 +19,14 @@ describe('identifiers', () => {
     expect(isValidSiret('9123456780001A')).toBe(false);
   });
 
-  it('accepts an ADELI (9 digits) or an RPPS (11 digits), nothing else', () => {
-    expect(isValidAdeliRpps('139512345')).toBe(true);
-    expect(isValidAdeliRpps('10101234567')).toBe(true);
-    expect(isValidAdeliRpps('1395123456')).toBe(false);
-    expect(isValidAdeliRpps('13951234')).toBe(false);
-    expect(isValidAdeliRpps('13951234A')).toBe(false);
+  it('accepts an ADELI of 9 digits and an RPPS of 11 digits, nothing else', () => {
+    expect(isValidAdeli('139512345')).toBe(true);
+    expect(isValidAdeli('10101234567')).toBe(false);
+    expect(isValidAdeli('13951234')).toBe(false);
+    expect(isValidAdeli('13951234A')).toBe(false);
+    expect(isValidRpps('10101234567')).toBe(true);
+    expect(isValidRpps('139512345')).toBe(false);
+    expect(isValidRpps('1010123456A')).toBe(false);
   });
 
   it('removes the spaces, dots and dashes used to group digits', () => {

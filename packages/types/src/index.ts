@@ -197,10 +197,14 @@ export interface ActivityDto {
   practiceName: string | null;
   /** 14 digits */
   siret: string | null;
-  /** ADELI (9 digits) or RPPS (11 digits) */
-  adeliRpps: string | null;
+  /** 9 digits */
+  adeli: string | null;
+  /** 11 digits */
+  rpps: string | null;
   vatMention: string | null;
   invoiceFooter: string | null;
+  /** Her signature (PNG data URL), printed on the invoices; changed with PUT/DELETE /me/activity/signature */
+  signature: string | null;
 }
 
 /** GET /me/practices: where she consults, active ones first (default one first), then archived. */
@@ -701,10 +705,14 @@ export interface InvoiceDto {
   practiceAddress: string | null;
   practiceZipCode: string | null;
   practiceCity: string | null;
+  practicePhone: string | null;
   siret: string | null;
-  adeliRpps: string | null;
+  adeli: string | null;
+  rpps: string | null;
   vatMention: string | null;
   invoiceFooter: string | null;
+  /** Her signature at issue (null: none, or issued before signatures) */
+  signatureId: string | null;
   /** Null on payer invoices */
   patientFirstName: string | null;
   patientLastName: string | null;
@@ -727,6 +735,8 @@ export interface InvoiceDto {
   replaces: InvoiceLinkDto | null;
   /** GET /invoices/:id/document of a payer invoice: its sessions */
   lines?: InvoiceLineDto[];
+  /** GET /invoices/:id/document and /preview: the signature image (PNG data URL) */
+  signatureImage?: string | null;
 }
 
 /** What an invoice no longer matches in its session */

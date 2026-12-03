@@ -107,11 +107,10 @@ describe.skipIf(!url)('lot 15 migration on existing data', () => {
       }),
     ]);
     // Her activity keeps who she is
-    expect(await db.practitionerProfile.findUnique({ where: { userId: 'u-val' } })).toMatchObject({
-      practiceName: 'Valérie Dupont, diététicienne',
-      siret: '91234567800011',
-      adeliRpps: '139512345',
-    });
+    // Only the columns of that time: a later migration split ADELI and RPPS
+    expect(
+      await db.practitionerProfile.findUnique({ where: { userId: 'u-val' }, select: { practiceName: true, siret: true } }),
+    ).toEqual({ practiceName: 'Valérie Dupont, diététicienne', siret: '91234567800011' });
   });
 
   it('gives a practitioner who filled in nothing an empty default practice, and nobody else one', async () => {

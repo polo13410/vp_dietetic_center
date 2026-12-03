@@ -6,6 +6,7 @@ import { isTableSortKey, TABLE_IDS, validTableSort } from '../../common/table/ta
 import { PrismaService } from '../../prisma/prisma.service';
 
 import type { UpdateActivityDto, UpdateLayoutDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
+import { isPng, MAX_SIGNATURE_BYTES, pngDataUrl } from './signature';
 
 /** Bound on the stored display preferences: a few sorts and layouts, never more. */
 export const MAX_UI_BYTES = 64 * 1024;
@@ -39,7 +40,8 @@ export function readUi(raw: unknown): JsonObject & { tables: JsonObject; layouts
 const ACTIVITY_FIELDS = [
   'practiceName',
   'siret',
-  'adeliRpps',
+  'adeli',
+  'rpps',
   'vatMention',
   'invoiceFooter',
 ] as const;
@@ -140,12 +142,45 @@ export class MeService {
   }
 
   async getActivity(userId: string) {
-    const activity = await this.prisma.practitionerProfile.findUnique({ where: { userId } });
+    const activity = await this.prisma.practitionerProfile.findUnique({
+      where: { userId },
+      include: { signature: { select: { image: true } } },
+    });
     // Nothing filled in yet: every field is empty
-    return Object.fromEntries(ACTIVITY_FIELDS.map((field) => [field, activity?.[field] ?? null])) as Record<
+    const fields = Object.fromEntries(ACTIVITY_FIELDS.map((field) => [field, activity?.[field] ?? null])) as Record<
       (typeof ACTIVITY_FIELDS)[number],
       string | null
     >;
+    return { ...fields, signature: activity?.signature ? pngDataUrl(activity.signature.image) : null };
+  }
+
+  /**
+   * Her new signature, printed on the invoices issued from now on. The previous one is kept:
+   * the invoices issued with it still print it.
+   */
+  async setSignature(userId: string, file: { buffer: Buffer; size: number } | undefined) {
+    if (!file) throw new BadRequestException('Aucun fichier fourni');
+    if (file.size > MAX_SIGNATURE_BYTES) {
+      throw new BadRequestException('L’image de la signature ne doit pas dépasser 500 Ko.');
+    }
+    if (!isPng(file.buffer)) throw new BadRequestException('La signature doit être une image PNG.');
+    await this.prisma.$transaction(async (tx) => {
+      const signature = await tx.practitionerSignature.create({
+        data: { practitionerId: userId, image: Uint8Array.from(file.buffer) },
+      });
+      await tx.practitionerProfile.upsert({
+        where: { userId },
+        create: { userId, signatureId: signature.id },
+        update: { signatureId: signature.id },
+      });
+    });
+    return this.getActivity(userId);
+  }
+
+  /** No signature on the invoices issued from now on (those issued keep theirs). */
+  async removeSignature(userId: string) {
+    await this.prisma.practitionerProfile.updateMany({ where: { userId }, data: { signatureId: null } });
+    return this.getActivity(userId);
   }
 
   async updateActivity(userId: string, dto: UpdateActivityDto) {

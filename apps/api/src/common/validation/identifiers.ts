@@ -19,9 +19,14 @@ export function isValidSiret(value: string): boolean {
   return /^\d{14}$/.test(value) && passesLuhn(value);
 }
 
-/** An ADELI number (9 digits) or an RPPS number (11 digits). */
-export function isValidAdeliRpps(value: string): boolean {
-  return /^(\d{9}|\d{11})$/.test(value);
+/** An ADELI number: 9 digits. */
+export function isValidAdeli(value: string): boolean {
+  return /^\d{9}$/.test(value);
+}
+
+/** An RPPS number: 11 digits. */
+export function isValidRpps(value: string): boolean {
+  return /^\d{11}$/.test(value);
 }
 
 /** Removes spaces, dots and dashes people type to group digits ("123 456 789 00012"). */
@@ -46,8 +51,6 @@ export const IsSiret = validator(
   'Ce SIRET n’est pas valide : vérifiez ses 14 chiffres sur votre avis de situation Insee.',
 );
 
-export const IsAdeliRpps = validator(
-  'isAdeliRpps',
-  isValidAdeliRpps,
-  'Le numéro ADELI compte 9 chiffres, le numéro RPPS 11 chiffres.',
-);
+export const IsAdeli = validator('isAdeli', isValidAdeli, 'Le numéro ADELI compte 9 chiffres.');
+
+export const IsRpps = validator('isRpps', isValidRpps, 'Le numéro RPPS compte 11 chiffres.');

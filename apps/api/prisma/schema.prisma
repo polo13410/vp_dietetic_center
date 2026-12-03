@@ -201,6 +201,7 @@ model User {
   gpReports      GpReport[]                @relation("AuthorGpReports")
   invoices       Invoice[]                 @relation("PractitionerInvoices")
   payers         Payer[]
+  signatures     PractitionerSignature[]
 
   @@map("user")
 }
@@ -229,18 +230,40 @@ model PractitionerProfile {
   practiceName  String?  @map("practice_name")
   /// 14 digits, Luhn checked. A practice may have its own (Practice.siret).
   siret         String?
-  /// ADELI (9 digits) or RPPS (11 digits)
-  adeliRpps     String?  @map("adeli_rpps")
+  /// ADELI: 9 digits
+  adeli         String?
+  /// RPPS: 11 digits
+  rpps          String?
   /// VAT mention, typed by the practitioner (e.g. "TVA non applicable, art. 261-4-1° du CGI")
   vatMention    String?  @map("vat_mention") @db.Text
   /// Free text at the bottom of the invoices
   invoiceFooter String?  @map("invoice_footer") @db.Text
+  /// The signature printed on her invoices (null: none)
+  signatureId   String?  @map("signature_id")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  signature PractitionerSignature? @relation(fields: [signatureId], references: [id])
 
   @@map("practitioner_profile")
+}
+
+/// A signature image (PNG) of the practitioner. Never changed once added: replacing it adds
+/// another one, so each invoice keeps the signature it was issued with.
+model PractitionerSignature {
+  id             String   @id @default(uuid())
+  practitionerId String   @map("practitioner_id")
+  /// The PNG file, small (at most 500 KB)
+  image          Bytes
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  practitioner User                  @relation(fields: [practitionerId], references: [id], onDelete: Cascade)
+  profiles     PractitionerProfile[]
+  invoices     Invoice[]
+
+  @@index([practitionerId])
+  @@map("practitioner_signature")
 }
 
 /// A place where the practitioner consults (lot 15). Each practitioner has at least one active
@@ -701,10 +724,15 @@ model Invoice {
   practiceAddress String? @map("practice_address")
   practiceZipCode String? @map("practice_zip_code")
   practiceCity    String? @map("practice_city")
+  /// Her phone (« Mon profil »), else the practice's
+  practicePhone   String? @map("practice_phone")
   siret           String?
-  adeliRpps       String? @map("adeli_rpps")
+  adeli           String?
+  rpps            String?
   vatMention      String? @map("vat_mention") @db.Text
   invoiceFooter   String? @map("invoice_footer") @db.Text
+  /// Her signature at issue (null: none, or issued before signatures)
+  signatureId     String? @map("signature_id")
 
   // The patient, copied from the file (null on payer invoices)
   patientFirstName String? @map("patient_first_name")
@@ -723,18 +751,19 @@ model Invoice {
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  practitioner User          @relation("PractitionerInvoices", fields: [practitionerId], references: [id])
-  patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
-  payer        Payer?        @relation(fields: [payerId], references: [id], onDelete: SetNull)
+  practitioner User                   @relation("PractitionerInvoices", fields: [practitionerId], references: [id])
+  patient      Patient?               @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  payer        Payer?                 @relation(fields: [payerId], references: [id], onDelete: SetNull)
   /// Payer invoices (and their credit notes): one line per session
   lines        InvoiceLine[]
-  consultation Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
-  creditNote   Invoice?      @relation("InvoiceCreditNote", fields: [creditNoteId], references: [id])
+  consultation Consultation?          @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  signature    PractitionerSignature? @relation(fields: [signatureId], references: [id])
+  creditNote   Invoice?               @relation("InvoiceCreditNote", fields: [creditNoteId], references: [id])
   /// Credit notes only: the invoice it cancels
-  cancels      Invoice?      @relation("InvoiceCreditNote")
-  replacedBy   Invoice?      @relation("InvoiceReplacement", fields: [replacedById], references: [id])
+  cancels      Invoice?               @relation("InvoiceCreditNote")
+  replacedBy   Invoice?               @relation("InvoiceReplacement", fields: [replacedById], references: [id])
   /// The invoice this one replaces
-  replaces     Invoice?      @relation("InvoiceReplacement")
+  replaces     Invoice?               @relation("InvoiceReplacement")
 
   @@unique([practitionerId, type, year, sequence])
   @@unique([practitionerId, number])

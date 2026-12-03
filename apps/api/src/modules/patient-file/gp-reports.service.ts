@@ -153,7 +153,8 @@ export class GpReportsService {
     ]);
     const practice = {
       practiceName: user.practice?.practiceName ?? null,
-      adeliRpps: user.practice?.adeliRpps ?? null,
+      adeli: user.practice?.adeli ?? null,
+      rpps: user.practice?.rpps ?? null,
       address: place?.address ?? null,
       zipCode: place?.zipCode ?? null,
       city: place?.city ?? null,

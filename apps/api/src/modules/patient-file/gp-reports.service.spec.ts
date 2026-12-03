@@ -48,7 +48,7 @@ describe('GpReportsService', () => {
       lastName: 'Dupont',
       phone: null,
       email: 'v@example.fr',
-      practice: { practiceName: 'Valérie Dupont, diététicienne', adeliRpps: '139512345' },
+      practice: { practiceName: 'Valérie Dupont, diététicienne', adeli: '139512345' },
     });
     // The letterhead takes the address of her default practice
     mockPrisma.practice.findFirst.mockResolvedValue({ address: null, zipCode: null, city: 'Aix-en-Provence' });

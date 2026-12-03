@@ -98,8 +98,17 @@ describe('invoiceDocumentContent (the test patient of § 3.1)', () => {
     expect(c.paid).toBeNull();
   });
 
-  it('names an RPPS number by its length', () => {
-    expect(invoiceDocumentContent({ ...bilanInvoice, adeliRpps: '10101010101' }).identifiers).toContain('N° RPPS : 10101010101');
+  it('prints both her RPPS and ADELI numbers, her phone and her signature (asked by insurers)', () => {
+    const c = invoiceDocumentContent({
+      ...bilanInvoice,
+      rpps: '10008112277',
+      practicePhone: '06 44 04 15 53',
+      signatureImage: 'data:image/png;base64,AAAA',
+    });
+    expect(c.identifiers).toEqual(['SIRET : 912 345 678 00011', 'N° RPPS : 10008112277', 'N° ADELI : 139512345']);
+    expect(c.practice).toContain('Tél. : 06 44 04 15 53');
+    expect(c.signature).toEqual({ image: 'data:image/png;base64,AAAA', name: 'Valérie Dupont, diététicienne nutritionniste' });
+    expect(invoiceDocumentContent(bilanInvoice).signature).toBeNull();
   });
 
   it('bills the patient part, with the price, the discount and « dont … pris en charge par … » (lot 16)', () => {

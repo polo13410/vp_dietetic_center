@@ -40,7 +40,10 @@ function numbersFile(name: string): Buffer {
       ['Bilan ', utc(2026, 8, 18), 60, null, 115, 36.7, 'Beaucoup de pain', 'Légumes à chaque repas'],
       ['Suivi 1', utc(2025, 9, 10), 50, 'Chèque ', 107, 34.2, 'Moins de charcuterie'],
       ['Suivi 2', utc(2025, 10, 15), 50, 'Chèque ', 103, 32.9],
-      ['Suivi 3', null, 'Non', null, 0, 0],
+      // Dates typed as text: one read as is, one she cannot recall
+      ['Suivi 3', 'lun. 3 nov. 2025', 50, 'Chèque ', 101, 32.2],
+      ['Suivi 4', 'à voir', 50, null, 100, 31.9, 'Séance sans date'],
+      ['Suivi 5', null, 'Non', null, 0, 0],
     ],
     'Suivi',
   );
@@ -62,20 +65,28 @@ test('imports a patient from her Numbers file, after checking it', async ({ page
   });
 
   // What to check, read from the file; nothing is saved yet
-  await expect(page.getByText('Bilan (18/08/2026) est après Suivi 1 (10/09/2025) : vérifiez les dates.')).toBeVisible();
-  await expect(page.getByText('Téléphone incomplet : « 06 ».')).toBeVisible();
+  const toCheck = page.getByRole('status').filter({ hasText: 'À vérifier avant l’import' });
+  await expect(toCheck.getByText('Bilan (18/08/2026) est après Suivi 1 (10/09/2025) : vérifiez les dates.')).toBeVisible();
+  await expect(toCheck.getByText('Téléphone incomplet : « 06 ».')).toBeVisible();
+  await expect(toCheck.getByText('Suivi 4 : date « à voir » illisible, corrigez-la ou retirez la séance.')).toBeVisible();
   await expect(page.getByText('HTA traitée depuis 10 ans')).toBeVisible();
   await expect(page.getByText(/Non repris : Feuille « Facture » · Compte rendu au médecin : « Envoyé »/)).toBeVisible();
-  await expect(page.getByText('3 séances, 2 rubriques du dossier médical')).toBeVisible();
+  await expect(page.getByText('5 séances, 2 rubriques du dossier médical')).toBeVisible();
+  await expect(page.getByLabel('Date de Suivi 3')).toHaveValue('03/11/2025');
+  await expect(page.getByLabel('Date de Suivi 4')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Dans le fichier : « à voir »')).toBeVisible();
 
-  // Her file has one word for the name: the first name is asked for, the Bilan's date corrected
+  // Her file has one word for the name: the first name is asked for, the Bilan's date corrected,
+  // the session without a date left out
   await page.getByRole('button', { name: 'Importer le dossier' }).click();
   await expect(page.getByText('Indiquez le prénom.')).toBeVisible();
   await page.getByLabel(/^Prénom/).fill('Paul');
   await page.getByLabel('Date de Bilan').fill('2025-08-18');
+  await page.getByRole('button', { name: 'Retirer la séance Suivi 4' }).click();
+  await expect(page.getByText('4 séances, 2 rubriques du dossier médical')).toBeVisible();
   await page.getByRole('button', { name: 'Importer le dossier' }).click();
 
-  await expect(page.getByText(/le patient est créé avec 3 séances/)).toBeVisible();
+  await expect(page.getByText(/le patient est créé avec 4 séances/)).toBeVisible();
   await page.getByRole('link', { name: 'Ouvrir son dossier' }).click();
   await expectPatientFile(page, 'Paul', lastName);
 

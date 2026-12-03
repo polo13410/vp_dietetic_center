@@ -187,7 +187,7 @@ describe('PatientImportService', () => {
       const result = await service.preview('user-1', { buffer: numbersFile(), originalname: 'Polo.numbers' });
 
       expect(result.draft).toMatchObject({ firstName: '', lastName: 'Polo', phone: '06' });
-      expect(result.warnings).toContain('Téléphone incomplet : « 06 ».');
+      expect(result.warnings).toContainEqual({ message: 'Téléphone incomplet : « 06 ».' });
       expect(result.duplicates).toEqual([{ id: 'p0', firstName: 'Polo', lastName: 'Martin' }]);
       // One word: a patient with it as first or last name
       expect(mockPrisma.patient.findMany.mock.calls[0][0].where.OR).toEqual([

@@ -943,8 +943,13 @@ export interface PayerRemindersDto {
 export interface PatientImportSessionDto {
   /** As written in the file: « Bilan », « Suivi 3 » */
   label: string;
-  /** YYYY-MM-DD */
-  date: string;
+  /**
+   * YYYY-MM-DD. Null in the preview when the file has no readable date: she gives it (or
+   * leaves the row out) before importing, the import itself takes only real dates.
+   */
+  date: string | null;
+  /** Preview only: what the date cell holds when it could not be read as a date */
+  rawDate?: string | null;
   /** The price written in the « Formule » column, in cents */
   priceCents: number | null;
   paymentMethod: PaymentMethod;
@@ -983,11 +988,17 @@ export interface PatientImportDraftDto {
   sessions: PatientImportSessionDto[];
 }
 
+/** Something to check before importing; `sessionIndex` is the row of `draft.sessions` it is about */
+export interface PatientImportWarningDto {
+  message: string;
+  sessionIndex?: number;
+}
+
 /** POST /patients/import/preview: nothing is saved yet */
 export interface PatientImportPreviewDto {
   draft: PatientImportDraftDto;
   /** Things to check before importing (dates out of order, incomplete phone…) */
-  warnings: string[];
+  warnings: PatientImportWarningDto[];
   /** What the file holds that is not imported (invoice sheet, report status…) */
   ignored: string[];
   /** Her patients with the same name */

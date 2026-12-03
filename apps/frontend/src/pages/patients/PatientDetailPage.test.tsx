@@ -98,5 +98,21 @@ describe('PatientDetailPage', () => {
     expect(await screen.findByRole('menuitem', { name: 'Historique des accès' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Exporter le dossier en PDF' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Archiver le patient' })).toBeInTheDocument();
+    // Only an archived patient can be deleted for good
+    expect(screen.queryByRole('menuitem', { name: 'Supprimer définitivement' })).not.toBeInTheDocument();
+  });
+
+  it('offers the permanent deletion of an archived patient, behind her name', async () => {
+    mocked.get.mockImplementation((async (url: string) => {
+      const path = url.split('?')[0];
+      if (path === `/patients/${PATIENT_ID}`) return { data: { ...ROUTES[path], archivedAt: '2026-11-30T10:00:00.000Z' } };
+      return { data: path in ROUTES ? ROUTES[path as keyof typeof ROUTES] : [] };
+    }) as never);
+    renderPage(`/patients/${PATIENT_ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Plus d’actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Supprimer définitivement' }));
+    const dialog = await screen.findByRole('dialog', { name: /Supprimer définitivement le dossier de Martine Roux/ });
+    expect(screen.getByRole('button', { name: 'Supprimer définitivement' })).toBeDisabled();
+    expect(dialog).toBeInTheDocument();
   });
 });

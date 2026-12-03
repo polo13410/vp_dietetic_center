@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, CalendarPlus, Download, MoreHorizontal, Play, ShieldCheck } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarPlus, Download, MoreHorizontal, Play, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
@@ -17,6 +17,7 @@ import { PatientAppointments } from '../../components/patients/PatientAppointmen
 import { PatientContactCard } from '../../components/patients/PatientContactCard';
 import { PatientDocuments } from '../../components/patients/PatientDocuments';
 import { PatientTasks } from '../../components/patients/PatientTasks';
+import { PurgePatientDialog } from '../../components/patients/PurgePatientDialog';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { StatusBadge } from '../../components/shared/StatusBadge';
@@ -203,12 +204,16 @@ function PatientHeader({
   );
 }
 
-/** Secondary actions: the access history, the PDF export, archive or unarchive (confirmed). */
+/**
+ * Secondary actions: the access history, the PDF export, archive or unarchive (confirmed), and for
+ * an archived patient the permanent deletion.
+ */
 function MoreMenu({ patient, appointments }: { patient: Patient; appointments: PatientAppointment[] }) {
   const queryClient = useQueryClient();
   const { data: sessions = [] } = useConsultations(patient.id);
   const [confirm, setConfirm] = useState(false);
   const [accessLog, setAccessLog] = useState(false);
+  const [purging, setPurging] = useState(false);
   const [exporting, setExporting] = useState(false);
   const archived = !!patient.archivedAt;
   const name = `${patient.firstName} ${patient.lastName}`;
@@ -255,6 +260,11 @@ function MoreMenu({ patient, appointments }: { patient: Patient; appointments: P
             {archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
             {archived ? 'Désarchiver le patient' : 'Archiver le patient'}
           </DropdownMenuItem>
+          {archived && (
+            <DropdownMenuItem onSelect={() => setPurging(true)} className="text-destructive focus:text-destructive">
+              <Trash2 aria-hidden /> Supprimer définitivement
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={accessLog} onOpenChange={setAccessLog}>
@@ -278,6 +288,7 @@ function MoreMenu({ patient, appointments }: { patient: Patient; appointments: P
         loading={toggle.isPending}
         onConfirm={() => toggle.mutate()}
       />
+      {archived && <PurgePatientDialog patient={patient} open={purging} onOpenChange={setPurging} />}
     </>
   );
 }

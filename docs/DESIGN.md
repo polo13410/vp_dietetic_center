@@ -151,6 +151,13 @@ Boutons (`components/ui/button.tsx`) :
 
 Tableaux : en-tête `text-sm text-muted-foreground` sur fond `muted`, cellules `text-base`, lignes d'au moins 56 px. Les actions d'une ligne sont des boutons visibles (pas un menu `…` caché quand il n'y a que deux actions), ou un menu `…` d'au moins 44 px.
 
+Tri et filtres (`components/shared/table/`) : chaque colonne d'un tableau se trie et se filtre.
+
+- `SortableHeader` : l'en-tête est un bouton de 44 px (croissant, décroissant, puis ordre par défaut), avec une flèche et `aria-sort`. Le tri est enregistré sur le compte (`useTableSort`, liste blanche `TABLE_SORT_KEYS` de `@vp/types`) : on le retrouve après une reconnexion.
+- `ColumnFilter` : l'entonnoir à côté de l'en-tête ouvre le filtre de la colonne (texte « contient », cases à cocher, période, de… à…). Il est plein quand le filtre est actif. Les filtres ne sont pas enregistrés (`useTableFilters`).
+- `TableFiltersBar` au-dessus du tableau (« 2 filtres actifs » + « Réinitialiser les filtres »), `FilteredEmptyRow` quand plus aucune ligne ne correspond : les en-têtes restent affichés.
+- Liste paginée : tri et filtres côté API ; un filtre qui peut contenir un nom, un téléphone ou un e-mail part dans le corps d'un `POST …/search`, jamais dans l'adresse. Liste chargée en entier : `useClientTable`.
+
 ## 7. Ton des textes
 
 - **Français, vouvoiement**, phrases courtes. Une idée par phrase.

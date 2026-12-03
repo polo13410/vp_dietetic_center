@@ -1,12 +1,15 @@
+import type { TableSortKey } from '@vp/types';
 import { AlertTriangle, CalendarCheck, Download, FilePen, MoreHorizontal, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { useClientTable } from '../../hooks/useClientTable';
 import { apiErrorMessage } from '../../hooks/useMe';
 import { formatAmount } from '../../lib/invoice-document';
 import {
   countsInTotals,
   downloadInvoicePdf,
   invoiceFilename,
+  invoiceStatusKey,
   linksText,
   type PayerInvoiceListItemDto,
   payerMismatchText,
@@ -14,10 +17,15 @@ import {
   useCorrectInvoice,
   useSetPayerInvoicePaid,
 } from '../../lib/invoices';
+import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
 import { cn, formatLongDate, todayISO } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { DatePicker } from '../shared/DatePicker';
 import { Field } from '../shared/Field';
+import { ColumnFilter } from '../shared/table/ColumnFilter';
+import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
+import { SortableHeader } from '../shared/table/SortableHeader';
+import { TableFiltersBar } from '../shared/table/TableFiltersBar';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -29,11 +37,50 @@ import { InvoiceStatusBadge } from './InvoiceStatusBadge';
 
 type Action = { kind: 'paid' | 'correct' | 'cancel'; invoice: PayerInvoiceListItemDto } | null;
 
+type Column = TableSortKey<'payerInvoices'>;
+
+const HEADERS: [Column, string][] = [
+  ['number', 'N°'],
+  ['issuedAt', 'Date'],
+  ['payer', 'Organisme'],
+  ['period', 'Période'],
+  ['amount', 'Montant'],
+  ['status', 'Statut'],
+];
+
+const STATUSES = [
+  { value: 'UNPAID', label: 'En attente' },
+  { value: 'PAID', label: 'Réglée' },
+  { value: 'CANCELLED', label: 'Annulée' },
+  { value: 'CREDIT_NOTE', label: 'Avoir' },
+];
+
+const FILTERS: Record<Column, ColumnFilterDef> = {
+  number: { type: 'text', placeholder: '2026-0012' },
+  issuedAt: { type: 'date' },
+  payer: { type: 'text' },
+  period: { type: 'date' },
+  amount: { type: 'number', unit: '€' },
+  status: { type: 'enum', options: STATUSES },
+};
+
+const COLUMNS: Record<Column, ClientColumn<PayerInvoiceListItemDto>> = {
+  number: { sortValue: (i) => i.number, filterValue: (i) => [i.number, ...linksText(i)].join(' ') },
+  issuedAt: { sortValue: (i) => i.issuedAt },
+  payer: { sortValue: (i) => i.payerName },
+  // Sorted by its start; a date filter keeps the periods that start within it
+  period: { sortValue: (i) => i.periodStart },
+  amount: { sortValue: (i) => i.amountCents / 100 },
+  status: { sortValue: (i) => STATUSES.find((s) => s.value === invoiceStatusKey(i))?.label, filterValue: invoiceStatusKey },
+};
+
 /**
- * The payers' invoices and their credit notes, latest first: « en attente » until « réglée le
- * … » is set. An invoice whose sessions changed since says so, with « Corriger la facture ».
+ * The payers' invoices and their credit notes, latest first unless sorted by another column:
+ * « en attente » until « réglée le … » is set. An invoice whose sessions changed since says so,
+ * with « Corriger la facture ».
  */
 export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListItemDto[] }) {
+  const table = useClientTable('payerInvoices', { key: 'issuedAt', dir: 'desc' }, invoices, COLUMNS);
   const [pending, setPending] = useState<string | null>(null);
   const [action, setAction] = useState<Action>(null);
   const close = () => setAction(null);
@@ -51,18 +98,29 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
 
   return (
     <>
+      <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} className="border-t" />
       <div className="overflow-x-auto border-t">
         <table className="w-full min-w-[46rem] text-base">
           <thead className="bg-muted text-left text-sm text-muted-foreground">
             <tr>
-              {['N°', 'Date', 'Organisme', 'Période', 'Montant', 'Statut'].map((c, i) => (
-                <th
-                  key={c}
-                  scope="col"
-                  className={cn('whitespace-nowrap px-3 py-3 font-medium', i === 0 && 'pl-5', c === 'Montant' && 'text-right')}
-                >
-                  {c}
-                </th>
+              {HEADERS.map(([key, label]) => (
+                <SortableHeader
+                  key={key}
+                  label={label}
+                  sortKey={key}
+                  sort={table.sort}
+                  onSort={table.toggle}
+                  align={key === 'amount' ? 'right' : 'left'}
+                  className={cn(key === 'number' && 'pl-5')}
+                  filter={
+                    <ColumnFilter
+                      label={label}
+                      def={FILTERS[key]}
+                      value={table.filters[key]}
+                      onChange={(value) => table.setFilter(key, value)}
+                    />
+                  }
+                />
               ))}
               <th scope="col" className="sticky right-0 w-28 bg-muted pr-3">
                 <span className="sr-only">Actions</span>
@@ -70,7 +128,10 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
             </tr>
           </thead>
           <tbody>
-            {invoices.map((invoice) => {
+            {table.rows.length === 0 && (
+              <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} area="invoices" />
+            )}
+            {table.rows.map((invoice) => {
               const counted = countsInTotals(invoice);
               const struck = !counted && 'line-through decoration-1';
               return (

@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from './audit.service';
+import { auditOrder, AuditService } from './audit.service';
+
+describe('auditOrder', () => {
+  it('maps each column of the journal to its order, newest first among equals', () => {
+    expect(auditOrder('action', 'asc')[0]).toEqual({ action: 'asc' });
+    expect(auditOrder('entity', 'desc')[0]).toEqual({ entity: 'desc' });
+    expect(auditOrder('patientId', 'asc')[0]).toEqual({ patientId: { sort: 'asc', nulls: 'last' } });
+    expect(auditOrder('createdAt', 'asc')).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
+    expect(auditOrder('action', 'asc').slice(1)).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+  });
+});
 
 describe('AuditService', () => {
   const prisma = {
@@ -24,8 +34,39 @@ describe('AuditService', () => {
     const result = await service.findAll({ page: 2, limit: 50 });
     const args = prisma.auditLog.findMany.mock.calls[0][0];
     expect(args.where).toEqual({});
-    expect(args).toMatchObject({ orderBy: { createdAt: 'desc' }, skip: 50, take: 50 });
+    expect(args).toMatchObject({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: 50, take: 50 });
     expect(result.meta).toEqual({ total: 120, page: 2, limit: 50, totalPages: 3 });
+  });
+
+  it('sorts by a column of the journal, then newest first', async () => {
+    await service.findAll({ sort: 'user', dir: 'asc' });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].orderBy).toEqual([
+      { user: { lastName: 'asc' } },
+      { user: { firstName: 'asc' } },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ]);
+    await service.findAll({ sort: 'ipAddress', dir: 'desc' });
+    expect(prisma.auditLog.findMany.mock.calls[1][0].orderBy[0]).toEqual({ ipAddress: { sort: 'desc', nulls: 'last' } });
+  });
+
+  it('filters by several users, actions, entities, a file reference and an IP', async () => {
+    await service.findAll({
+      userIds: ['u1', 'u2'],
+      actions: ['READ', 'EXPORT'],
+      entities: ['patient'],
+      patientRef: '#1A2B',
+      ip: '10.0.',
+    });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
+      AND: [
+        { userId: { in: ['u1', 'u2'] } },
+        { action: { in: ['READ', 'EXPORT'] } },
+        { entity: { in: ['patient'] } },
+        { patientId: { startsWith: '1a2b' } },
+        { ipAddress: { contains: '10.0.' } },
+      ],
+    });
   });
 
   it('filters by user, action, entity, patient and dates', async () => {

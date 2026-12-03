@@ -80,6 +80,123 @@ describe('PatientsService', () => {
     });
   });
 
+  describe('findAll sort and filters', () => {
+    beforeEach(() => {
+      mockPrisma.patient.count.mockResolvedValue(0);
+      mockPrisma.patient.findMany.mockResolvedValue([]);
+    });
+
+    it('sorts by name by default, then by id so pages never overlap', async () => {
+      await service.findAll(user as any, {});
+      expect(mockPrisma.patient.findMany.mock.calls[0][0].orderBy).toEqual([
+        { lastName: 'asc' },
+        { firstName: 'asc' },
+        { id: 'asc' },
+      ]);
+    });
+
+    it('sorts by age through the birth date, the youngest first, unknown ages last', async () => {
+      await service.findAll(user as any, { sort: 'age', dir: 'asc' });
+      expect(mockPrisma.patient.findMany.mock.calls[0][0].orderBy[0]).toEqual({
+        dateOfBirth: { sort: 'desc', nulls: 'last' },
+      });
+    });
+
+    it('filters by each word of the name, the phone, the age and the archive date', async () => {
+      await service.findAll(user as any, {
+        name: 'dupont  marie',
+        phone: ' 06 12 ',
+        ageMin: 18,
+        ageMax: 30,
+        archivedFrom: '2026-01-01T00:00:00.000Z',
+      });
+      const { AND } = mockPrisma.patient.findMany.mock.calls[0][0].where;
+      expect(AND).toHaveLength(5);
+      expect(AND[0].OR[1]).toEqual({ lastName: { contains: 'dupont', mode: 'insensitive' } });
+      expect(AND[1].OR[0]).toEqual({ firstName: { contains: 'marie', mode: 'insensitive' } });
+      expect(AND[2]).toEqual({ phone: { contains: '06 12', mode: 'insensitive' } });
+      expect(AND[3].dateOfBirth).toEqual({ lte: expect.any(Date), gt: expect.any(Date) });
+      expect(AND[4]).toEqual({ archivedAt: { gte: new Date('2026-01-01T00:00:00.000Z') } });
+    });
+
+    it('sorts by last appointment over every match, then reads the page only', async () => {
+      mockPrisma.patient.findMany
+        .mockResolvedValueOnce([
+          { id: 'a', practitionerId: user.id },
+          { id: 'b', practitionerId: user.id },
+          { id: 'c', practitionerId: user.id },
+        ])
+        .mockResolvedValueOnce([
+          { id: 'b', practitionerId: user.id, firstName: 'B', lastName: 'B', appointments: [] },
+          { id: 'a', practitionerId: user.id, firstName: 'A', lastName: 'A', appointments: [] },
+        ]);
+      mockPrisma.appointment.groupBy.mockResolvedValue([
+        { patientId: 'a', _max: { startAt: new Date('2026-01-01') } },
+        { patientId: 'b', _max: { startAt: new Date('2026-06-01') } },
+      ]);
+
+      const result = await service.findAll(user as any, { sort: 'lastAppointmentAt', dir: 'desc', limit: 2 });
+
+      // Most recent first, never seen last
+      expect(mockPrisma.patient.findMany.mock.calls[1][0].where).toEqual({ id: { in: ['b', 'a'] } });
+      expect(result.data.map((p: any) => p.id)).toEqual(['b', 'a']);
+      expect(result.meta).toEqual({ total: 3, page: 1, limit: 2, totalPages: 2 });
+    });
+
+    it('filters by last appointment dates: a patient never seen is left out', async () => {
+      mockPrisma.patient.findMany
+        .mockResolvedValueOnce([
+          { id: 'a', practitionerId: user.id },
+          { id: 'b', practitionerId: user.id },
+        ])
+        .mockResolvedValueOnce([{ id: 'a', practitionerId: user.id, appointments: [] }]);
+      mockPrisma.appointment.groupBy.mockResolvedValue([{ patientId: 'a', _max: { startAt: new Date('2026-03-10') } }]);
+
+      const result = await service.findAll(user as any, {
+        lastAppointmentFrom: '2026-03-01T00:00:00.000Z',
+        lastAppointmentTo: '2026-03-31T23:59:59.000Z',
+      });
+
+      expect(result.meta.total).toBe(1);
+      expect(mockPrisma.patient.findMany.mock.calls[1][0].where).toEqual({ id: { in: ['a'] } });
+    });
+
+    it('sorts and filters by BMI for her own patients', async () => {
+      mockPrisma.patient.findMany
+        .mockResolvedValueOnce([
+          { id: 'a', practitionerId: user.id },
+          { id: 'b', practitionerId: user.id },
+        ])
+        .mockResolvedValueOnce([]);
+      mockPrisma.patient.findMany.mockResolvedValueOnce([]);
+      const bmiFor = vi.spyOn(PatientFileService.prototype, 'bmiFor').mockResolvedValue(
+        new Map([
+          ['a', { value: 31, category: 'OBESITY', child: null }],
+          ['b', { value: 22, category: 'NORMAL', child: null }],
+        ]),
+      );
+
+      const result = await service.findAll(user as any, { sort: 'bmi', dir: 'asc', bmiMin: 20 });
+
+      expect(bmiFor).toHaveBeenCalledWith(['a', 'b']);
+      expect(mockPrisma.patient.findMany.mock.calls[1][0].where).toEqual({ id: { in: ['b', 'a'] } });
+      expect(result.meta.total).toBe(2);
+      bmiFor.mockRestore();
+    });
+
+    it('never sorts nor filters by BMI for an assistant (health data)', async () => {
+      const assistant = createMockUser({ role: UserRole.ASSISTANTE });
+      await service.findAll(assistant as any, { sort: 'bmi', dir: 'desc', bmiMin: 30 });
+      // The plain path: one read of the page, in name order
+      expect(mockPrisma.patient.count).toHaveBeenCalled();
+      expect(mockPrisma.patient.findMany.mock.calls[0][0].orderBy).toEqual([
+        { lastName: 'asc' },
+        { firstName: 'asc' },
+        { id: 'asc' },
+      ]);
+    });
+  });
+
   describe('findOne', () => {
     it('returns patient with relations', async () => {
       mockPrisma.patient.findUnique.mockResolvedValue({

@@ -15,7 +15,7 @@ export const mockPrisma = {
   invoiceLine: { count: vi.fn().mockResolvedValue(0), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
   payer: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
   patientCoverage: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-  userPreferences: { upsert: vi.fn() },
+  userPreferences: { findUnique: vi.fn(), upsert: vi.fn() },
   practitionerProfile: { findUnique: vi.fn(), upsert: vi.fn() },
   practice: { count: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   task: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },

@@ -64,6 +64,31 @@ describe('InvoicesPage', () => {
     expect(screen.getByText('Remplace la 2026-0010')).toBeInTheDocument();
   });
 
+  it('sorts the period’s invoices by a column and filters them by status', async () => {
+    renderWithProviders(<InvoicesPage />, '/invoices');
+    await screen.findByText('Encaissé');
+    const numbers = () =>
+      within(screen.getAllByRole('table').at(-1)!)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].firstChild?.textContent);
+
+    // In the period's order first
+    expect(numbers()).toEqual(['2026-0006', '2026-0010', 'A-2026-0001', '2026-0014']);
+    fireEvent.click(screen.getByRole('button', { name: 'Montant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Montant' }));
+    expect(screen.getByRole('columnheader', { name: /Montant/ })).toHaveAttribute('aria-sort', 'descending');
+    expect(numbers()[0]).toBe('2026-0006');
+    expect(numbers().at(-1)).toBe('A-2026-0001');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Avoir' }));
+    expect(numbers()).toEqual(['A-2026-0001']);
+    expect(screen.getByRole('status')).toHaveTextContent('1 filtre actif · 1 ligne');
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
+    expect(numbers()).toHaveLength(4);
+  });
+
   it('moves to the previous period', async () => {
     renderWithProviders(<InvoicesPage />, '/invoices');
     await screen.findByText('Encaissé');

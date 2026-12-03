@@ -67,7 +67,7 @@ export class PayerInvoicesService {
   async list(user: AccessUser) {
     const invoices = await this.prisma.invoice.findMany({
       where: { practitionerId: user.id, recipient: InvoiceRecipient.PAYER },
-      orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
       include: { ...LINKS, _count: { select: { lines: true } } },
     });
     return Promise.all(

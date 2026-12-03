@@ -8,7 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 
 import { AppointmentsService } from './appointments.service';
-import { AppointmentQueryDto } from './dto/appointment-query.dto';
+import { AppointmentQueryDto, AppointmentSearchDto } from './dto/appointment-query.dto';
 import { BookingOptionsQueryDto } from './dto/booking-options.dto';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
@@ -24,6 +24,14 @@ export class AppointmentsController {
   @Get()
   @ApiOperation({ summary: 'Lister les rendez-vous' })
   findAll(@CurrentUser() user: any, @Query() query: AppointmentQueryDto) {
+    return this.service.findAll(user, query);
+  }
+
+  /** The list view: its filters may hold a patient's name, so they travel in the body, never in a URL. */
+  @Post('search')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Rechercher des rendez-vous (liste triée et filtrée par colonne)' })
+  search(@CurrentUser() user: any, @Body() query: AppointmentSearchDto) {
     return this.service.findAll(user, query);
   }
 

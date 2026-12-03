@@ -209,6 +209,9 @@ model UserPreferences {
   id        String   @id @default(uuid())
   userId    String   @unique @map("user_id")
   theme     Theme    @default(SYSTEM)
+  /// Display preferences: { tables: { <tableId>: { key, dir } }, layouts?: {…} }. Only known
+  /// tables and columns are written (whitelist in me/table-sort.ts); unknown keys are kept.
+  ui        Json     @default("{}")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -351,6 +354,8 @@ model Patient {
   invoices      Invoice[]
   coverages     PatientCoverage[]
 
+  /// The patients list: her patients, sorted by name by default
+  @@index([practitionerId, lastName, firstName])
   @@map("patient")
 }
 
@@ -836,5 +841,7 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([patientId, createdAt])
   @@index([createdAt])
+  /// The journal filtered by action, newest first
+  @@index([action, createdAt])
   @@map("audit_log")
 }

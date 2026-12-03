@@ -134,6 +134,8 @@ export interface MeDto {
   twoFactorEnabledAt: string | null;
   /** Unused recovery codes */
   recoveryCodesLeft: number;
+  /** Her display preferences: the sort of each table (see UiPreferences) */
+  ui: UiPreferences;
 }
 
 // ─── Google Calendar (lot 17) ───────────────────────────────────────────────────
@@ -992,4 +994,104 @@ export interface PatientImportPreviewDto {
   ignored: string[];
   /** Her patients with the same name */
   duplicates: { id: string; firstName: string; lastName: string }[];
+}
+
+// ─── Tables: sort and filters ───────────────────────────────────────────────────
+
+/**
+ * Every table of the app and the columns it can be sorted by. The API accepts a sort (in a list
+ * query or in her saved preferences) only when its key is listed here for that table: this list
+ * is the whitelist, never a field name taken from the request. The API keeps a copy (it cannot
+ * import this package at run time); a test checks both stay the same.
+ */
+export const TABLE_SORT_KEYS = {
+  patients: ['name', 'age', 'bmi', 'phone', 'lastAppointmentAt', 'archivedAt'],
+  appointments: ['startAt', 'patient', 'formula', 'type', 'duration', 'status'],
+  audit: ['createdAt', 'user', 'action', 'entity', 'patientId', 'ipAddress'],
+  invoices: ['number', 'issuedAt', 'patient', 'service', 'amount', 'status'],
+  patientInvoices: ['number', 'issuedAt', 'service', 'amount', 'status'],
+  payerInvoices: ['number', 'issuedAt', 'payer', 'period', 'amount', 'status'],
+  sessions: ['sequence', 'date', 'formula', 'practice', 'payment', 'weight', 'bmi', 'bmrMj', 'bmrKcal'],
+  users: ['name', 'email', 'role', 'status', 'twoFactor'],
+} as const;
+
+export type TableId = keyof typeof TABLE_SORT_KEYS;
+export type TableSortKey<T extends TableId = TableId> = (typeof TABLE_SORT_KEYS)[T][number];
+export type SortDir = 'asc' | 'desc';
+
+/** A column and its direction */
+export interface TableSort<T extends TableId = TableId> {
+  key: TableSortKey<T>;
+  dir: SortDir;
+}
+
+export function isTableId(value: unknown): value is TableId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TABLE_SORT_KEYS, value);
+}
+
+export function isTableSortKey<T extends TableId>(tableId: T, key: unknown): key is TableSortKey<T> {
+  return typeof key === 'string' && (TABLE_SORT_KEYS[tableId] as readonly string[]).includes(key);
+}
+
+/** The sort saved for a table, if it is still a valid one (a column may have gone since). */
+export function validTableSort<T extends TableId>(tableId: T, value: unknown): TableSort<T> | null {
+  if (!value || typeof value !== 'object') return null;
+  const { key, dir } = value as { key?: unknown; dir?: unknown };
+  if (!isTableSortKey(tableId, key) || (dir !== 'asc' && dir !== 'desc')) return null;
+  return { key, dir };
+}
+
+/**
+ * Her display preferences (user_preferences.ui). `tables`: the sort of each table, kept across
+ * sign-ins (filters are not kept). `layouts` is reserved for the page layouts. Every change keeps
+ * the keys it does not know.
+ */
+export interface UiPreferences {
+  tables?: { [T in TableId]?: TableSort<T> };
+  layouts?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** PATCH /me/preferences/table-sort. `none`: back to the table's default order. */
+export interface UpdateTableSortDto {
+  tableId: TableId;
+  key: string;
+  dir: SortDir | 'none';
+}
+
+/** POST /patients/search: the search term, the column filters and the sort. Ages in years. */
+export interface PatientSearchDto {
+  page?: number;
+  limit?: number;
+  archived?: boolean;
+  search?: string;
+  sort?: TableSortKey<'patients'>;
+  dir?: SortDir;
+  name?: string;
+  phone?: string;
+  ageMin?: number;
+  ageMax?: number;
+  bmiMin?: number;
+  bmiMax?: number;
+  /** Days (YYYY-MM-DD), both included */
+  lastAppointmentFrom?: string;
+  lastAppointmentTo?: string;
+  archivedFrom?: string;
+  archivedTo?: string;
+}
+
+/** POST /appointments/search (the list view). `from`/`to`: ISO instants. */
+export interface AppointmentSearchDto {
+  page?: number;
+  limit?: number;
+  sort?: TableSortKey<'appointments'>;
+  dir?: SortDir;
+  from?: string;
+  to?: string;
+  statuses?: AppointmentStatus[];
+  types?: AppointmentType[];
+  patient?: string;
+  formula?: string;
+  durationMin?: number;
+  durationMax?: number;
 }

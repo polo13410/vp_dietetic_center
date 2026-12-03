@@ -8,7 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 
 import { CreateFormulaDto, ReorderFormulasDto, UpdateFormulaDto } from './dto/formula.dto';
-import { UpdateActivityDto, UpdateMeDto } from './dto/me.dto';
+import { UpdateActivityDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
 import { CreatePracticeDto, UpdatePracticeDto } from './dto/practice.dto';
 import { FormulasService } from './formulas.service';
 import { MeService } from './me.service';
@@ -38,6 +38,13 @@ export class MeController {
   @ApiOperation({ summary: 'Modifier mon profil ou mon apparence' })
   updateProfile(@CurrentUser() user: AccessUser, @Body() dto: UpdateMeDto) {
     return this.me.updateProfile(user.id, dto);
+  }
+
+  @Patch('preferences/table-sort')
+  @Audited({ action: AuditAction.UPDATE, entity: 'preferences', entityId: 'result:id' })
+  @ApiOperation({ summary: 'Enregistrer le tri d’un tableau (gardé d’une connexion à l’autre)' })
+  updateTableSort(@CurrentUser() user: AccessUser, @Body() dto: UpdateTableSortDto) {
+    return this.me.updateTableSort(user.id, dto);
   }
 
   // ─── Activity (printed on invoices) ────────────────────────────────────────────

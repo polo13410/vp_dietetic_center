@@ -29,20 +29,13 @@ const off: GoogleCalendarStatusDto = {
   googleEmail: null,
   inviteByDefault: true,
   revoked: false,
-  calendarId: null,
-  canChooseCalendar: false,
+  colorId: null,
   pendingCount: 0,
 };
-const on: GoogleCalendarStatusDto = { ...off, connected: true, googleEmail: 'valerie@gmail.com', calendarId: 'primary' };
-const calendars = [
-  { id: 'primary', name: 'Valérie', primary: true, color: null },
-  { id: 'cabinet@group.calendar.google.com', name: 'Cabinet', primary: false, color: '#16a765' },
-];
+const on: GoogleCalendarStatusDto = { ...off, connected: true, googleEmail: 'valerie@gmail.com' };
 
 function renderSection(status: Partial<GoogleCalendarStatusDto>) {
-  api.get.mockImplementation(async (url: string) => ({
-    data: url === '/me/google-calendar/calendars' ? calendars : { ...off, ...status },
-  }));
+  api.get.mockResolvedValue({ data: { ...off, ...status } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -79,9 +72,8 @@ describe('GoogleCalendarSection', () => {
     expect(google.open).toHaveBeenCalled();
     expect(google.options).toMatchObject({
       flow: 'auth-code',
-      scope:
-        'openid email https://www.googleapis.com/auth/calendar.events ' +
-        'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+      // Events only: no list of her calendars, they always go to her main one
+      scope: 'openid email https://www.googleapis.com/auth/calendar.events',
       hint: 'valerie@gmail.com',
     });
     // What is sent, what never is, and the warning screen of Google
@@ -124,36 +116,45 @@ describe('GoogleCalendarSection', () => {
     await waitFor(() => expect(box).not.toBeChecked());
   });
 
-  it('lets her pick the calendar of her appointments', async () => {
-    renderSection({ ...on, canChooseCalendar: true });
-    const select = await screen.findByLabelText(/Agenda des rendez-vous/);
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Cabinet' })).toBeInTheDocument());
-    expect(select).toHaveValue('primary');
-    expect(screen.getByRole('option', { name: 'Valérie (principal)' })).toBeInTheDocument();
-
-    const changed = { ...on, canChooseCalendar: true, calendarId: 'cabinet@group.calendar.google.com' };
-    api.patch.mockResolvedValue({ data: changed });
-    api.post.mockResolvedValue({ data: { sent: 4, pending: 0 } });
-    // The status read again after the sync is the saved one
-    api.get.mockImplementation(async (url: string) => ({ data: url === '/me/google-calendar/calendars' ? calendars : changed }));
-    fireEvent.change(select, { target: { value: 'cabinet@group.calendar.google.com' } });
-    await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith('/me/google-calendar', { calendarId: 'cabinet@group.calendar.google.com' }),
-    );
-    // Her upcoming events move there right away (no background job)
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/me/google-calendar/sync', undefined, { params: { only: 'pending' } }),
-    );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Agenda changé' }));
-    await waitFor(() => expect(select).toHaveValue('cabinet@group.calendar.google.com'));
+  it('says her appointments go to her main calendar, so the invitation comes from her Gmail address', async () => {
+    renderSection(on);
+    expect(await screen.findByText(/agenda principal : l’invitation reçue par le patient vient/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('asks for the list of her calendars when it was not given yet', async () => {
+  it('lets her pick the colour of her appointments among Google’s, named in French', async () => {
     renderSection(on);
-    fireEvent.click(await screen.findByRole('button', { name: 'Choisir un autre agenda' }));
-    expect(google.open).toHaveBeenCalled();
-    expect(screen.queryByLabelText(/Agenda des rendez-vous/)).not.toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalledWith('/me/google-calendar/calendars');
+    const group = await screen.findByRole('group', { name: 'Couleur des rendez-vous dans Google Agenda' });
+    expect(group).toHaveAccessibleDescription(/à partir de maintenant/);
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(12);
+    expect(screen.getByRole('radio', { name: 'Couleur de l’agenda' })).toBeChecked();
+
+    api.patch.mockResolvedValue({ data: { ...on, colorId: '7' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Paon' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me/google-calendar', { colorId: '7' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Paon' })).toBeChecked());
+
+    // Back to her calendar's own colour
+    api.patch.mockResolvedValue({ data: { ...on, colorId: null } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Couleur de l’agenda' }));
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith('/me/google-calendar', { colorId: null }));
+    // Nothing is sent again to Google for a colour
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('says when the colour was not saved', async () => {
+    renderSection({ ...on, colorId: '2' });
+    expect(await screen.findByRole('radio', { name: 'Sauge' })).toBeChecked();
+    api.patch.mockRejectedValue(new Error('Network Error'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Tomate' }));
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        title: "La couleur n'a pas été enregistrée. Réessayez.",
+        variant: 'destructive',
+      }),
+    );
+    expect(screen.getByRole('radio', { name: 'Sauge' })).toBeChecked();
   });
 
   it('sends what is not in her calendar yet and says how many', async () => {
@@ -168,7 +169,7 @@ describe('GoogleCalendarSection', () => {
           '1 rendez-vous pas encore envoyé : Google n’a pas répondu. Cliquez sur « Synchroniser mes rendez-vous » dans un moment.',
       }),
     );
-    expect(api.post).toHaveBeenCalledWith('/me/google-calendar/sync', undefined, {});
+    expect(api.post).toHaveBeenCalledWith('/me/google-calendar/sync');
   });
 
   it('disconnects after confirmation', async () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction, UserRole } from '@prisma/client';
 
@@ -35,15 +35,9 @@ export class GoogleCalendarController {
     return this.connection.connect(user.id, dto.code);
   }
 
-  @Get('calendars')
-  @ApiOperation({ summary: 'Mes agendas Google où les rendez-vous peuvent aller (le principal en premier)' })
-  calendars(@CurrentUser() user: AccessUser) {
-    return this.connection.listCalendars(user.id);
-  }
-
   @Patch()
   @Audited({ action: AuditAction.UPDATE, entity: 'google_calendar' })
-  @ApiOperation({ summary: "Inviter le patient par défaut ou non, choisir l'agenda des rendez-vous" })
+  @ApiOperation({ summary: 'Inviter le patient par défaut ou non, couleur des rendez-vous dans Google Agenda' })
   update(@CurrentUser() user: AccessUser, @Body() dto: UpdateGoogleCalendarDto) {
     return this.connection.updateSettings(user.id, dto);
   }
@@ -54,9 +48,8 @@ export class GoogleCalendarController {
   @ApiOperation({
     summary: 'Envoyer à mon Google Agenda ce qui n’y est pas encore : rendez-vous en attente, et ceux à venir pris avant la connexion',
   })
-  resync(@CurrentUser() user: AccessUser, @Query('only') only?: string) {
-    // ?only=pending: after she picked another calendar, just what has to move there
-    return this.sync.resyncMine(user.id, { pendingOnly: only === 'pending' });
+  resync(@CurrentUser() user: AccessUser) {
+    return this.sync.resyncMine(user.id);
   }
 
   @Delete()

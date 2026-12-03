@@ -1,10 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  CalendarResendResult,
-  GoogleCalendarOption,
-  GoogleCalendarStatusDto,
-  GoogleCalendarSyncResult,
-} from '@vp/types';
+import type { CalendarResendResult, GoogleCalendarStatusDto, GoogleCalendarSyncResult } from '@vp/types';
 
 import api from '../lib/api';
 
@@ -13,24 +8,30 @@ export const GOOGLE_CALENDAR = ['me', 'google-calendar'] as const;
 
 /** Create, change and delete events: no access to the rest of her Google account. */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
-/** The names of her calendars, to pick the one her appointments go to. */
-export const CALENDAR_LIST_SCOPE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+
+/**
+ * The event colours of Google Calendar, as her calendar names them (`colorId` of an event). The
+ * hex values are Google's, so the swatches look like what she sees in her calendar.
+ */
+export const GOOGLE_EVENT_COLORS = [
+  { id: '1', name: 'Lavande', hex: '#7986cb' },
+  { id: '2', name: 'Sauge', hex: '#33b679' },
+  { id: '3', name: 'Raisin', hex: '#8e24aa' },
+  { id: '4', name: 'Flamant rose', hex: '#e67c73' },
+  { id: '5', name: 'Banane', hex: '#f6bf26' },
+  { id: '6', name: 'Mandarine', hex: '#f4511e' },
+  { id: '7', name: 'Paon', hex: '#039be5' },
+  { id: '8', name: 'Graphite', hex: '#616161' },
+  { id: '9', name: 'Myrtille', hex: '#3f51b5' },
+  { id: '10', name: 'Basilic', hex: '#0b8043' },
+  { id: '11', name: 'Tomate', hex: '#d50000' },
+] as const;
 
 export function useGoogleCalendar(enabled = true) {
   return useQuery<GoogleCalendarStatusDto>({
     queryKey: GOOGLE_CALENDAR,
     queryFn: async () => (await api.get<GoogleCalendarStatusDto>('/me/google-calendar')).data,
     enabled,
-  });
-}
-
-/** Her calendars where appointments can go, her main one first. */
-export function useGoogleCalendars(enabled: boolean) {
-  return useQuery<GoogleCalendarOption[]>({
-    queryKey: [...GOOGLE_CALENDAR, 'calendars'],
-    queryFn: async () => (await api.get<GoogleCalendarOption[]>('/me/google-calendar/calendars')).data,
-    enabled,
-    staleTime: 5 * 60 * 1000,
   });
 }
 
@@ -52,7 +53,7 @@ export function useConnectGoogleCalendar() {
 
 export function useUpdateGoogleCalendar() {
   return useCalendarMutation(
-    async (changes: { inviteByDefault?: boolean; calendarId?: string }) =>
+    async (changes: { inviteByDefault?: boolean; colorId?: string | null }) =>
       (await api.patch<GoogleCalendarStatusDto>('/me/google-calendar', changes)).data,
   );
 }
@@ -69,19 +70,14 @@ function invalidateSync(queryClient: ReturnType<typeof useQueryClient>) {
 }
 
 /**
- * What is not in her calendar yet goes there now: her pending appointments, and (unless
- * `pendingOnly`) her upcoming ones booked before she connected, without e-mail for those. No job
- * does it in the background: she asks for it.
+ * What is not in her calendar yet goes there now: her pending appointments, and her upcoming ones
+ * booked before she connected, without e-mail for those. No job does it in the background: she
+ * asks for it.
  */
 export function useResyncGoogleCalendar() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ pendingOnly = false }: { pendingOnly?: boolean } = {}) =>
-      (
-        await api.post<GoogleCalendarSyncResult>('/me/google-calendar/sync', undefined, {
-          ...(pendingOnly && { params: { only: 'pending' } }),
-        })
-      ).data,
+    mutationFn: async () => (await api.post<GoogleCalendarSyncResult>('/me/google-calendar/sync')).data,
     onSuccess: () => invalidateSync(queryClient),
   });
 }

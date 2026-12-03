@@ -151,21 +151,13 @@ export interface GoogleCalendarStatusDto {
   inviteByDefault: boolean;
   /** She withdrew the access in her Google account: to connect again */
   revoked: boolean;
-  /** The calendar her appointments go to (`primary`: her main one) */
-  calendarId: string | null;
-  /** She gave access to the list of her calendars (else she connects again to pick one) */
-  canChooseCalendar: boolean;
+  /**
+   * Colour of her appointments in Google Calendar: a Google event colour id ("1".."11"), null for
+   * her calendar's own. They always go to her main calendar.
+   */
+  colorId: string | null;
   /** Her appointments not in her calendar yet (Google did not answer): she sends them again */
   pendingCount: number;
-}
-
-/** GET /me/google-calendar/calendars: one she can add events to */
-export interface GoogleCalendarOption {
-  /** `primary` for her main calendar */
-  id: string;
-  name: string;
-  primary: boolean;
-  color: string | null;
 }
 
 /** POST /me/google-calendar/sync */

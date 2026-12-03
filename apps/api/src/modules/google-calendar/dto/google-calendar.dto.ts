@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+
+import { EVENT_COLOR_IDS } from '../event-mapper';
 
 export class ConnectGoogleCalendarDto {
   @ApiProperty({ description: "Code d'autorisation donné par la fenêtre de consentement Google" })
@@ -15,10 +17,13 @@ export class UpdateGoogleCalendarDto {
   @IsBoolean()
   inviteByDefault?: boolean;
 
-  @ApiPropertyOptional({ description: "Agenda des rendez-vous (`primary` : l'agenda principal)" })
+  @ApiPropertyOptional({
+    description: "Couleur des rendez-vous dans Google Agenda (couleur d'événement Google), null : celle de l'agenda",
+    enum: EVENT_COLOR_IDS,
+    nullable: true,
+  })
+  // null goes through IsOptional: back to the calendar's colour
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1024)
-  calendarId?: string;
+  @IsIn(EVENT_COLOR_IDS, { message: "Cette couleur n'existe pas dans Google Agenda." })
+  colorId?: string | null;
 }

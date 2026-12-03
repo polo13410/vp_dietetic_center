@@ -30,10 +30,22 @@ export function siretError(value: string): string | null {
   return null;
 }
 
-export function adeliRppsError(value: string): string | null {
-  return /^(\d{9}|\d{11})$/.test(digitsOnly(value))
-    ? null
-    : 'Le numéro ADELI compte 9 chiffres, le numéro RPPS 11 chiffres.';
+export function adeliError(value: string): string | null {
+  return /^\d{9}$/.test(digitsOnly(value)) ? null : 'Le numéro ADELI compte 9 chiffres.';
+}
+
+export function rppsError(value: string): string | null {
+  return /^\d{11}$/.test(digitsOnly(value)) ? null : 'Le numéro RPPS compte 11 chiffres.';
+}
+
+/** Same bound as the API: a signature image is small. */
+export const MAX_SIGNATURE_BYTES = 500 * 1024;
+
+/** Why this file cannot be her signature, or null if it can. */
+export function signatureFileError(file: { type: string; size: number }): string | null {
+  if (file.type !== 'image/png') return 'La signature doit être une image PNG.';
+  if (file.size > MAX_SIGNATURE_BYTES) return 'L’image de la signature ne doit pas dépasser 500 Ko.';
+  return null;
 }
 
 export function zipCodeError(value: string): string | null {

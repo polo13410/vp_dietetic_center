@@ -29,7 +29,7 @@ const session = {
 const activity = {
   practiceName: 'Valérie Dupont, diététicienne nutritionniste',
   siret: '91234567800011',
-  adeliRpps: '139512345',
+  adeli: '139512345',
   vatMention: 'TVA non applicable, article 261-4-1° du CGI',
   invoiceFooter: 'Merci de votre confiance.',
 };
@@ -53,7 +53,7 @@ const issued = {
   practiceZipCode: practice.zipCode,
   practiceCity: practice.city,
   siret: practice.siret,
-  adeliRpps: practice.adeliRpps,
+  adeli: practice.adeli,
   vatMention: practice.vatMention,
   invoiceFooter: practice.invoiceFooter,
   patientFirstName: 'Martine',
@@ -116,7 +116,7 @@ describe('InvoicesService', () => {
         serviceDate: session.date,
         practiceName: practice.practiceName,
         siret: practice.siret,
-        adeliRpps: practice.adeliRpps,
+        adeli: practice.adeli,
         vatMention: practice.vatMention,
         invoiceFooter: practice.invoiceFooter,
         patientFirstName: 'Martine',
@@ -152,7 +152,28 @@ describe('InvoicesService', () => {
     it('uses her name when the practice has no name yet, and never invents a VAT mention', async () => {
       mockPrisma.practitionerProfile.findUnique.mockResolvedValue(null);
       const invoice = await service.issue(user as any, 'c1', NOW);
-      expect(invoice).toMatchObject({ practiceName: 'Valérie Dupont', vatMention: null, siret: null });
+      expect(invoice).toMatchObject({ practiceName: 'Valérie Dupont', vatMention: null, siret: null, signatureId: null });
+    });
+
+    it('copies her signature, her RPPS and her phone (else the practice’s)', async () => {
+      mockPrisma.practitionerProfile.findUnique.mockResolvedValue({ ...activity, rpps: '10008112277', signatureId: 'sig-1' });
+      mockPrisma.consultation.findUnique.mockResolvedValue({ ...session, practice: { ...aix, phone: '04 42 00 00 00' } });
+      await expect(service.issue(user as any, 'c1', NOW)).resolves.toMatchObject({
+        signatureId: 'sig-1',
+        adeli: '139512345',
+        rpps: '10008112277',
+        practicePhone: '04 42 00 00 00',
+      });
+      mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ firstName: 'Valérie', lastName: 'Dupont', phone: '06 44 04 15 53' });
+      await expect(service.issue(user as any, 'c1', NOW)).resolves.toMatchObject({ practicePhone: '06 44 04 15 53' });
+    });
+
+    it('gives the signature image with the invoice to print', async () => {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+      mockPrisma.invoice.findUnique.mockResolvedValue({ ...issued, signatureId: 'sig-1', signature: { image: png } });
+      const invoice = await service.findOne(user as any, 'i1');
+      expect(invoice.signatureImage).toBe(`data:image/png;base64,${png.toString('base64')}`);
+      expect(invoice).not.toHaveProperty('signature');
     });
 
     it("prints the address of the session's practice, and its own SIRET when it has one", async () => {
@@ -168,7 +189,7 @@ describe('InvoicesService', () => {
         practiceZipCode: '13001',
         practiceCity: 'Marseille',
         siret: '73282932000074',
-        adeliRpps: activity.adeliRpps,
+        adeli: activity.adeli,
       });
       expect(mockPrisma.practice.findFirst).not.toHaveBeenCalled();
     });
@@ -429,7 +450,7 @@ describe('InvoicesService', () => {
     });
 
     it('gives one invoice to print, only to its practitioner', async () => {
-      await expect(service.findOne(user as any, 'i1')).resolves.toBe(issued);
+      await expect(service.findOne(user as any, 'i1')).resolves.toEqual({ ...issued, signatureImage: null });
       expect(mockAccess.assertOwner).toHaveBeenCalledWith(user, 'user-1');
       mockPrisma.invoice.findUnique.mockResolvedValue(null);
       await expect(service.findOne(user as any, 'nope')).rejects.toThrow(NotFoundException);

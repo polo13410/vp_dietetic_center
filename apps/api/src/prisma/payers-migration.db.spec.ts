@@ -98,7 +98,9 @@ describe.skipIf(!url)('lot 16 migration on existing data', () => {
   });
 
   it('leaves issued invoices as they were: a patient invoice, without the new copies', async () => {
-    expect(await db.invoice.findUnique({ where: { id: 'i-1' } })).toMatchObject({
+    // Only the columns of that time: later migrations added others
+    const select = { number: true, recipient: true, amountCents: true, priceCents: true, payerName: true, paidAt: true };
+    expect(await db.invoice.findUnique({ where: { id: 'i-1' }, select })).toEqual({
       number: '2026-0001',
       recipient: 'PATIENT',
       amountCents: 6000,
@@ -109,10 +111,13 @@ describe.skipIf(!url)('lot 16 migration on existing data', () => {
   });
 
   it('still guards issued invoices, new copies included', async () => {
-    await expect(db.invoice.update({ where: { id: 'i-1' }, data: { amountCents: 1 } })).rejects.toThrow(/cannot be changed/);
-    await expect(db.invoice.update({ where: { id: 'i-1' }, data: { payerName: 'Mutuelle' } })).rejects.toThrow(
+    const select = { id: true };
+    await expect(db.invoice.update({ where: { id: 'i-1' }, data: { amountCents: 1 }, select })).rejects.toThrow(
       /cannot be changed/,
     );
-    await expect(db.invoice.delete({ where: { id: 'i-1' } })).rejects.toThrow(/cannot be deleted/);
+    await expect(db.invoice.update({ where: { id: 'i-1' }, data: { payerName: 'Mutuelle' }, select })).rejects.toThrow(
+      /cannot be changed/,
+    );
+    await expect(db.invoice.delete({ where: { id: 'i-1' }, select })).rejects.toThrow(/cannot be deleted/);
   });
 });

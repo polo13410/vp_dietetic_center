@@ -247,9 +247,48 @@ describe('MeService', () => {
     expect(await service.getActivity('user-1')).toEqual({
       practiceName: null,
       siret: null,
-      adeliRpps: null,
+      adeli: null,
+      rpps: null,
       vatMention: null,
       invoiceFooter: null,
+      signature: null,
+    });
+  });
+
+  describe('signature', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+    it('adds her PNG signature and makes it the one printed from now on', async () => {
+      mockPrisma.practitionerSignature.create.mockResolvedValue({ id: 'sig-2' });
+      mockPrisma.practitionerProfile.findUnique.mockResolvedValue({ userId: 'user-1', signature: { image: png } });
+      const activity = await service.setSignature('user-1', { buffer: png, size: png.length });
+      expect(mockPrisma.practitionerSignature.create).toHaveBeenCalledWith({
+        data: { practitionerId: 'user-1', image: Uint8Array.from(png) },
+      });
+      expect(mockPrisma.practitionerProfile.upsert).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        create: { userId: 'user-1', signatureId: 'sig-2' },
+        update: { signatureId: 'sig-2' },
+      });
+      expect(activity.signature).toBe(`data:image/png;base64,${png.toString('base64')}`);
+    });
+
+    it('refuses a file that is not a PNG, or too large', async () => {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]);
+      await expect(service.setSignature('user-1', { buffer: jpeg, size: jpeg.length })).rejects.toThrow('PNG');
+      await expect(service.setSignature('user-1', { buffer: png, size: 600 * 1024 })).rejects.toThrow('500 Ko');
+      await expect(service.setSignature('user-1', undefined)).rejects.toThrow('Aucun fichier');
+      expect(mockPrisma.practitionerSignature.create).not.toHaveBeenCalled();
+    });
+
+    it('removes it from the invoices to come only', async () => {
+      mockPrisma.practitionerProfile.findUnique.mockResolvedValue({ userId: 'user-1', signature: null });
+      const activity = await service.removeSignature('user-1');
+      expect(mockPrisma.practitionerProfile.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        data: { signatureId: null },
+      });
+      expect(activity.signature).toBeNull();
     });
   });
 

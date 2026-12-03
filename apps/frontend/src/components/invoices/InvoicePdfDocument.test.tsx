@@ -65,6 +65,22 @@ describe('InvoicePdfDocument', () => {
     expect(text).not.toContain('Acquittée');
   });
 
+  it('prints her signature, both her numbers and her phone, on one page', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const { raw, text } = await render({
+      ...bilanInvoice,
+      rpps: '10008112277',
+      practicePhone: '06 44 04 15 53',
+      signatureImage: `data:image/png;base64,${png}`,
+    });
+    expect(raw.match(/\/Type \/Page\b/g)).toHaveLength(1);
+    expect(raw).toMatch(/\/Subtype \/Image/);
+    for (const mention of ['N° RPPS : 10008112277', 'N° ADELI : 139512345', 'Tél. : 06 44 04 15 53']) {
+      expect(text).toContain(mention);
+    }
+    expect((await render(bilanInvoice)).raw).not.toMatch(/\/Subtype \/Image/);
+  });
+
   it('prints a credit note in negative, with the invoice it cancels', async () => {
     const { text } = await render(creditNote);
     expect(text).toContain('Avoir');

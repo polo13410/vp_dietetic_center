@@ -32,26 +32,39 @@ export function withInvoiceLock<T>(prisma: PrismaService, practitionerId: string
   });
 }
 
-type Place = { address: string | null; zipCode: string | null; city: string | null; siret?: string | null } | null;
+type Place = {
+  address: string | null;
+  zipCode: string | null;
+  city: string | null;
+  phone?: string | null;
+  siret?: string | null;
+} | null;
 
 /**
- * What every invoice copies of its issuer: the activity (name, numbers, mentions) and the
- * address of the practice (with its own SIRET when it has one, else the activity's).
+ * What every invoice copies of its issuer: the activity (name, ADELI and RPPS numbers,
+ * mentions, signature), her phone (else the practice's) and the address of the practice (with
+ * its own SIRET when it has one, else the activity's).
  */
 export async function issuerCopy(tx: Tx, practitionerId: string, place: Place) {
   const [activity, practitioner] = await Promise.all([
     tx.practitionerProfile.findUnique({ where: { userId: practitionerId } }),
-    tx.user.findUniqueOrThrow({ where: { id: practitionerId }, select: { firstName: true, lastName: true } }),
+    tx.user.findUniqueOrThrow({
+      where: { id: practitionerId },
+      select: { firstName: true, lastName: true, phone: true },
+    }),
   ]);
   return {
     practiceName: activity?.practiceName || `${practitioner.firstName} ${practitioner.lastName}`,
     practiceAddress: place?.address ?? null,
     practiceZipCode: place?.zipCode ?? null,
     practiceCity: place?.city ?? null,
+    practicePhone: practitioner.phone || place?.phone || null,
     siret: place?.siret ?? activity?.siret ?? null,
-    adeliRpps: activity?.adeliRpps ?? null,
+    adeli: activity?.adeli ?? null,
+    rpps: activity?.rpps ?? null,
     vatMention: activity?.vatMention ?? null,
     invoiceFooter: activity?.invoiceFooter ?? null,
+    signatureId: activity?.signatureId ?? null,
   };
 }
 
@@ -79,9 +92,12 @@ const CREDIT_NOTE_COPY = [
   'practiceZipCode',
   'practiceCity',
   'siret',
-  'adeliRpps',
+  'practicePhone',
+  'adeli',
+  'rpps',
   'vatMention',
   'invoiceFooter',
+  'signatureId',
   'patientFirstName',
   'patientLastName',
   'patientAddress',

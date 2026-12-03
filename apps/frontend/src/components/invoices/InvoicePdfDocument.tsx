@@ -1,4 +1,4 @@
-import { Document, Page, pdf, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, pdf, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { InvoiceDto } from '@vp/types';
 
 import { invoiceDocumentContent } from '../../lib/invoice-document';
@@ -32,6 +32,8 @@ const styles = StyleSheet.create({
   total: { fontFamily: 'Helvetica-Bold', fontSize: 12 },
   paid: { fontFamily: 'Helvetica-Bold', color: GREEN, marginBottom: 12 },
   mention: { marginBottom: 6 },
+  signature: { alignSelf: 'flex-end', alignItems: 'center', marginTop: 24, maxWidth: 220 },
+  signatureImage: { maxWidth: 180, maxHeight: 80, objectFit: 'contain', marginBottom: 4 },
   footer: { position: 'absolute', bottom: 32, left: 48, right: 48, fontSize: 8, color: GREY, textAlign: 'center' },
 });
 
@@ -134,6 +136,13 @@ export function InvoicePdfDocument({ invoice }: { invoice: InvoiceDto }) {
 
         {c.paid && <Text style={styles.paid}>{c.paid}</Text>}
         {c.vatMention && <Text style={styles.mention}>{c.vatMention}</Text>}
+
+        {c.signature && (
+          <View style={styles.signature} wrap={false}>
+            <Image src={c.signature.image} style={styles.signatureImage} />
+            <Text style={styles.muted}>{c.signature.name}</Text>
+          </View>
+        )}
 
         {c.footer && (
           <Text style={styles.footer} fixed>

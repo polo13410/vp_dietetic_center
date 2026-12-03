@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addressLine,
-  adeliRppsError,
+  adeliError,
   centsToInput,
   durationError,
   formatDuration,
   formatEuros,
   formatTime,
   parseEuros,
+  rppsError,
+  signatureFileError,
   siretError,
 } from './settings-format';
 
@@ -31,13 +33,20 @@ describe('settings-format', () => {
     expect(formatEuros(5250).replace(/\s/g, ' ')).toBe('52,50 €');
   });
 
-  it('checks the SIRET (Luhn) and the ADELI or RPPS number like the API', () => {
+  it('checks the SIRET (Luhn), the ADELI and the RPPS numbers like the API', () => {
     expect(siretError('912 345 678 00011')).toBeNull();
     expect(siretError('91234567800012')).toMatch(/n’est pas valide/);
     expect(siretError('1234')).toBe('Le SIRET compte 14 chiffres.');
-    expect(adeliRppsError('139512345')).toBeNull();
-    expect(adeliRppsError('101 0123 4567')).toBeNull();
-    expect(adeliRppsError('1234567890')).not.toBeNull();
+    expect(adeliError('139512345')).toBeNull();
+    expect(adeliError('10101234567')).toBe('Le numéro ADELI compte 9 chiffres.');
+    expect(rppsError('101 0123 4567')).toBeNull();
+    expect(rppsError('139512345')).toBe('Le numéro RPPS compte 11 chiffres.');
+  });
+
+  it('takes a PNG of at most 500 KB as signature', () => {
+    expect(signatureFileError({ type: 'image/png', size: 40_000 })).toBeNull();
+    expect(signatureFileError({ type: 'image/jpeg', size: 40_000 })).toBe('La signature doit être une image PNG.');
+    expect(signatureFileError({ type: 'image/png', size: 600 * 1024 })).toMatch(/500 Ko/);
   });
 
   it('writes the time the French way', () => {

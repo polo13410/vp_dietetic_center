@@ -119,29 +119,38 @@ describe('CalendarSyncService', () => {
     expect(saved()).toMatchObject({ googleEventOwnerId: 'val' });
   });
 
-  it('moves the event to the calendar she picked since, without e-mails', async () => {
-    connections.authorizedClient.mockResolvedValue({ client, calendarId: 'cabinet' });
+  it('gives the event the colour she picked', async () => {
+    connections.authorizedClient.mockResolvedValue({ client, calendarId: 'primary', colorId: '7' });
+    await service.sync(APPT_ID);
+    expect(client.request.mock.calls[0][0].data).toMatchObject({ colorId: '7' });
+  });
+
+  it('moves an event still in another calendar to her main one, silently when resent from the settings', async () => {
+    const CABINET = 'cabinet@group.calendar.google.com';
     mockPrisma.appointment.findUnique.mockResolvedValue(
-      appointment({ googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: 'primary' }),
+      appointment({ googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: CABINET }),
     );
-    expect(await service.sync(APPT_ID)).toBe('SYNCED');
+    expect(await service.sync(APPT_ID, { silent: true })).toBe('SYNCED');
     const [move, patch] = client.request.mock.calls.map(([req]) => req);
     expect(move).toMatchObject({
-      url: `${EVENTS}/${EVENT_ID}/move`,
+      url: `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CABINET)}/events/${EVENT_ID}/move`,
       method: 'POST',
-      params: { destination: 'cabinet', sendUpdates: 'none' },
+      params: { destination: 'primary', sendUpdates: 'none' },
     });
-    expect(patch.url).toContain('/calendars/cabinet/events/');
-    expect(saved()).toMatchObject({ googleCalendarId: 'cabinet' });
+    expect(patch).toMatchObject({ url: `${EVENTS}/${EVENT_ID}`, method: 'PATCH', params: { sendUpdates: 'none' } });
+    expect(client.request).toHaveBeenCalledTimes(2);
+    expect(saved()).toMatchObject({ googleCalendarId: 'primary' });
   });
 
   it('deletes a cancelled event in the calendar it is in', async () => {
-    connections.authorizedClient.mockResolvedValue({ client, calendarId: 'cabinet' });
     mockPrisma.appointment.findUnique.mockResolvedValue(
-      appointment({ status: 'CANCELLED', googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: 'primary' }),
+      appointment({ status: 'CANCELLED', googleEventId: EVENT_ID, googleEventOwnerId: 'val', googleCalendarId: 'cabinet' }),
     );
     await service.sync(APPT_ID);
-    expect(calls()).toEqual([`DELETE /${EVENT_ID}`]);
+    expect(client.request.mock.calls[0][0]).toMatchObject({
+      url: `https://www.googleapis.com/calendar/v3/calendars/cabinet/events/${EVENT_ID}`,
+      method: 'DELETE',
+    });
     expect(saved()).toMatchObject({ googleEventId: null, googleCalendarId: null });
   });
 
@@ -239,11 +248,22 @@ describe('CalendarSyncService', () => {
       expect(sync).toHaveBeenCalledTimes(2);
     });
 
-    it('sends only her pending ones when asked (she picked another calendar)', async () => {
-      mockPrisma.appointment.findMany.mockResolvedValueOnce([{ id: 'moved' }]);
-      vi.spyOn(service, 'sync').mockResolvedValue('SYNCED');
-      expect(await service.resyncMine('val', { pendingOnly: true, now })).toEqual({ sent: 1, pending: 0 });
-      expect(mockPrisma.appointment.findMany).toHaveBeenCalledTimes(1);
+    it('moves her events still in another calendar to her main one without e-mails', async () => {
+      mockPrisma.appointment.findMany
+        .mockResolvedValueOnce([
+          { id: 'in-cabinet', googleCalendarId: 'cabinet@group.calendar.google.com', googleEventOwnerId: 'val' },
+          { id: 'in-primary', googleCalendarId: 'primary', googleEventOwnerId: 'val' },
+          // Moved from a colleague: her own calendar is not this one, the patient is invited anew
+          { id: 'from-jeanne', googleCalendarId: 'cabinet@group.calendar.google.com', googleEventOwnerId: 'jeanne' },
+        ])
+        .mockResolvedValueOnce([]);
+      const sync = vi.spyOn(service, 'sync').mockResolvedValue('SYNCED');
+      expect(await service.resyncMine('val', { now })).toEqual({ sent: 3, pending: 0 });
+      expect(sync.mock.calls).toEqual([
+        ['in-cabinet', { silent: true }],
+        ['in-primary', { silent: false }],
+        ['from-jeanne', { silent: false }],
+      ]);
     });
 
     it('needs a connected calendar', async () => {

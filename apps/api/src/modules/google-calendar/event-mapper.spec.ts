@@ -68,6 +68,12 @@ describe('toCalendarEvent', () => {
     expect(toCalendarEvent({ ...source, practice: noAddress }).location).toBeUndefined();
   });
 
+  it('gives the colour she picked, none for her calendar’s own', () => {
+    expect(toCalendarEvent(source, { colorId: '5' }).colorId).toBe('5');
+    expect(toCalendarEvent(source, { colorId: null })).not.toHaveProperty('colorId');
+    expect(toCalendarEvent(source)).not.toHaveProperty('colorId');
+  });
+
   it('gives a valid Google event id (base32hex, 5 to 1024 characters)', () => {
     expect(eventIdFor(source.id)).toMatch(/^[0-9a-v]{5,1024}$/);
     expect(eventIdFor(source.id.toUpperCase())).toBe(eventIdFor(source.id));

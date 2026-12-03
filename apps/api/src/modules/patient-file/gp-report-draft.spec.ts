@@ -14,7 +14,7 @@ function martine(): GpReportDraftInput {
       address: '12 rue des Oliviers',
       zipCode: '13100',
       city: 'Aix-en-Provence',
-      adeliRpps: '139512345',
+      adeli: '139512345',
     },
     practitioner: { firstName: 'Valérie', lastName: 'Dupont', phone: '06 12 34 56 78', email: 'michelle@example.fr' },
     patient: {
@@ -213,7 +213,7 @@ describe('letterhead', () => {
   });
 
   it('falls back to her name, and labels an RPPS number', () => {
-    expect(letterhead({ adeliRpps: '10001234567', city: 'Aix' }, { firstName: 'Valérie', lastName: 'Dupont' })).toEqual([
+    expect(letterhead({ rpps: '10001234567', city: 'Aix' }, { firstName: 'Valérie', lastName: 'Dupont' })).toEqual([
       'Valérie Dupont',
       'Aix',
       'N° RPPS : 10001234567',

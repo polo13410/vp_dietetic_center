@@ -11,7 +11,8 @@ export interface PracticeHeader {
   address?: string | null;
   zipCode?: string | null;
   city?: string | null;
-  adeliRpps?: string | null;
+  adeli?: string | null;
+  rpps?: string | null;
 }
 
 export interface Practitioner {
@@ -125,14 +126,14 @@ const TITLES: Record<Sex, string> = { F: 'Mme', M: 'M.' };
 /** The practice's letterhead, printed at the top of the PDF: name first, then one line each. */
 export function letterhead(practice: PracticeHeader | null, practitioner: Practitioner): string[] {
   const p = practice ?? {};
-  const adeli = p.adeliRpps?.trim();
   return [
     present(p.practiceName) ? p.practiceName.trim() : `${practitioner.firstName} ${practitioner.lastName}`,
     p.address,
     [p.zipCode, p.city].filter(present).join(' '),
     present(practitioner.phone) ? `Tél. ${practitioner.phone.trim()}` : null,
     practitioner.email,
-    adeli ? `${adeli.length === 11 ? 'N° RPPS' : 'N° ADELI'} : ${adeli}` : null,
+    present(p.rpps) ? `N° RPPS : ${p.rpps.trim()}` : null,
+    present(p.adeli) ? `N° ADELI : ${p.adeli.trim()}` : null,
   ].filter(present);
 }
 

@@ -73,12 +73,14 @@ describe('UpdateActivityDto', () => {
     expect(messages).toEqual([expect.stringContaining('SIRET n’est pas valide')]);
   });
 
-  it('accepts an ADELI or an RPPS number, refuses other lengths', () => {
-    expect(check(UpdateActivityDto, { adeliRpps: '13 95 12345' }).messages).toEqual([]);
-    expect(check(UpdateActivityDto, { adeliRpps: '10101234567' }).messages).toEqual([]);
-    expect(check(UpdateActivityDto, { adeliRpps: '1234567890' }).messages).toEqual([
-      'Le numéro ADELI compte 9 chiffres, le numéro RPPS 11 chiffres.',
-    ]);
+  it('accepts an ADELI of 9 digits and an RPPS of 11 digits, refuses other lengths', () => {
+    expect(check(UpdateActivityDto, { adeli: '13 95 12345', rpps: '101 0123 4567' }).messages).toEqual([]);
+    expect(check(UpdateActivityDto, { adeli: '10101234567' }).messages).toEqual(['Le numéro ADELI compte 9 chiffres.']);
+    expect(check(UpdateActivityDto, { rpps: '139512345' }).messages).toEqual(['Le numéro RPPS compte 11 chiffres.']);
+  });
+
+  it('does not take the signature (it has its own route)', () => {
+    expect(check(UpdateActivityDto, { signature: 'data:image/png;base64,AAAA' }).messages).toHaveLength(1);
   });
 
   it('clears a field sent empty', () => {

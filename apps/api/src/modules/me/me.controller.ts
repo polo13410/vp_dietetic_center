@@ -1,5 +1,18 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction, UserRole } from '@prisma/client';
 
 import type { AccessUser } from '../../common/access/patient-access.service';
@@ -13,6 +26,7 @@ import { CreatePracticeDto, UpdatePracticeDto } from './dto/practice.dto';
 import { FormulasService } from './formulas.service';
 import { MeService } from './me.service';
 import { PracticesService } from './practices.service';
+import { MAX_SIGNATURE_BYTES } from './signature';
 
 const uuid = new ParseUUIDPipe();
 
@@ -58,7 +72,7 @@ export class MeController {
 
   @Get('activity')
   @Roles(UserRole.PRATICIENNE)
-  @ApiOperation({ summary: 'Mon activité (nom, SIRET, ADELI/RPPS, mentions des factures)' })
+  @ApiOperation({ summary: 'Mon activité (nom, SIRET, ADELI, RPPS, signature, mentions des factures)' })
   getActivity(@CurrentUser() user: AccessUser) {
     return this.me.getActivity(user.id);
   }
@@ -69,6 +83,25 @@ export class MeController {
   @ApiOperation({ summary: 'Modifier mon activité' })
   updateActivity(@CurrentUser() user: AccessUser, @Body() dto: UpdateActivityDto) {
     return this.me.updateActivity(user.id, dto);
+  }
+
+  @Put('activity/signature')
+  @Roles(UserRole.PRATICIENNE)
+  @Audited({ action: AuditAction.UPDATE, entity: 'activity' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * MAX_SIGNATURE_BYTES, files: 1 } }))
+  @ApiOperation({ summary: 'Ma signature (PNG), imprimée sur les factures émises désormais' })
+  setSignature(@CurrentUser() user: AccessUser, @UploadedFile() file: Express.Multer.File | undefined) {
+    return this.me.setSignature(user.id, file);
+  }
+
+  @Delete('activity/signature')
+  @Roles(UserRole.PRATICIENNE)
+  @Audited({ action: AuditAction.UPDATE, entity: 'activity' })
+  @ApiOperation({ summary: 'Ne plus signer les factures émises désormais' })
+  removeSignature(@CurrentUser() user: AccessUser) {
+    return this.me.removeSignature(user.id);
   }
 
   // ─── Practices (where she consults) ──────────────────────────────────────────

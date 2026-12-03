@@ -24,7 +24,7 @@ import {
   MAX_LAYOUT_BLOCKS,
 } from '../../../common/layout/patient-layout';
 import { type SortDir, TABLE_IDS, type TableId } from '../../../common/table/table-sort';
-import { digitsOnly, IsAdeliRpps, IsSiret } from '../../../common/validation/identifiers';
+import { digitsOnly, IsAdeli, IsRpps, IsSiret } from '../../../common/validation/identifiers';
 
 /** PATCH /me/preferences/table-sort: the sort of one table. The column is checked against the table's list. */
 export class UpdateTableSortDto {
@@ -131,11 +131,17 @@ export class UpdateActivityDto {
   @IsSiret()
   siret?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, description: 'ADELI (9 chiffres) ou RPPS (11 chiffres)' })
+  @ApiPropertyOptional({ nullable: true, description: 'ADELI : 9 chiffres, espaces acceptés' })
   @Transform((params) => trimToNull({ value: digitsOnly(params.value) }))
   @nullable
-  @IsAdeliRpps()
-  adeliRpps?: string | null;
+  @IsAdeli()
+  adeli?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'RPPS : 11 chiffres, espaces acceptés' })
+  @Transform((params) => trimToNull({ value: digitsOnly(params.value) }))
+  @nullable
+  @IsRpps()
+  rpps?: string | null;
 
   @ApiPropertyOptional({ nullable: true, example: 'TVA non applicable, art. 261-4-1° du CGI' })
   @Transform(trimToNull)

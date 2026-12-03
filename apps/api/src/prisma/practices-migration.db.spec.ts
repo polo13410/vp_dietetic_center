@@ -110,7 +110,7 @@ describe.skipIf(!url)('lot 15 migration on existing data', () => {
     expect(await db.practitionerProfile.findUnique({ where: { userId: 'u-val' } })).toMatchObject({
       practiceName: 'Valérie Dupont, diététicienne',
       siret: '91234567800011',
-      adeliRpps: '139512345',
+      adeli: '139512345',
     });
   });
 

@@ -159,7 +159,7 @@ async function upsertActivity(userId: string) {
   const practice = {
     practiceName: 'Valérie Dupont, diététicienne nutritionniste',
     siret: '91234567800011',
-    adeliRpps: '139512345',
+    adeli: '139512345',
     vatMention: 'TVA non applicable, article 261-4-1° du CGI',
     invoiceFooter: 'Règlement à réception. Merci de votre confiance.',
   };

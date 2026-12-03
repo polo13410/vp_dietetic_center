@@ -4,6 +4,7 @@ import { InvoiceRecipient, InvoiceType, Prisma } from '@prisma/client';
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { defaultPractice } from '../me/default-practice';
+import { pngDataUrl } from '../me/signature';
 
 import { countsInTotals, invoiceMismatches, invoicesCsv, summarize } from './invoice-rules';
 import {
@@ -24,7 +25,7 @@ const SESSION_FOR_INVOICE = {
   patient: {
     select: { id: true, firstName: true, lastName: true, address: true, zipCode: true, city: true },
   },
-  practice: { select: { address: true, zipCode: true, city: true, siret: true } },
+  practice: { select: { address: true, zipCode: true, city: true, phone: true, siret: true } },
   payer: { select: { name: true } },
 } satisfies Prisma.ConsultationInclude;
 
@@ -74,10 +75,14 @@ export class InvoicesService {
 
   /** One invoice, to print it (with its sessions for a payer invoice). */
   async findOne(user: AccessUser, id: string) {
-    const invoice = await this.prisma.invoice.findUnique({ where: { id }, include: WITH_LINES });
-    if (!invoice) throw new NotFoundException('Facture introuvable');
-    this.access.assertOwner(user, invoice.practitionerId);
-    return invoice;
+    const found = await this.prisma.invoice.findUnique({
+      where: { id },
+      include: { ...WITH_LINES, signature: { select: { image: true } } },
+    });
+    if (!found) throw new NotFoundException('Facture introuvable');
+    this.access.assertOwner(user, found.practitionerId);
+    const { signature, ...invoice } = found;
+    return { ...invoice, signatureImage: signature ? pngDataUrl(signature.image) : null };
   }
 
   /** The patient's invoices (latest first) and what they paid. */

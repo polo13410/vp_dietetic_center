@@ -60,7 +60,7 @@ export class InvoicesService {
   async list(user: AccessUser, from: string, to: string) {
     const invoices = await this.prisma.invoice.findMany({
       where: { practitionerId: user.id, issuedAt: periodRange(from, to) },
-      orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       include: LINKS,
     });
     return { from, to, invoices, totals: summarize(invoices) };

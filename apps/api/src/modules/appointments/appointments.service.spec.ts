@@ -42,6 +42,46 @@ describe('AppointmentsService', () => {
         }),
       );
     });
+
+    it('sorts by date by default, with the id to keep pages apart', async () => {
+      mockPrisma.appointment.count.mockResolvedValue(0);
+      mockPrisma.appointment.findMany.mockResolvedValue([]);
+      await service.findAll(user as any, {});
+      expect(mockPrisma.appointment.findMany.mock.calls[0][0].orderBy).toEqual([{ startAt: 'asc' }, { id: 'asc' }]);
+    });
+
+    it('sorts by a column of the list, then by date', async () => {
+      mockPrisma.appointment.count.mockResolvedValue(0);
+      mockPrisma.appointment.findMany.mockResolvedValue([]);
+      await service.findAll(user as any, { sort: 'patient', dir: 'desc' });
+      expect(mockPrisma.appointment.findMany.mock.calls[0][0].orderBy).toEqual([
+        { patient: { lastName: 'desc' } },
+        { patient: { firstName: 'desc' } },
+        { startAt: 'asc' },
+        { id: 'asc' },
+      ]);
+    });
+
+    it('filters by patient name, formula, statuses, types and duration', async () => {
+      mockPrisma.appointment.count.mockResolvedValue(0);
+      mockPrisma.appointment.findMany.mockResolvedValue([]);
+      await service.findAll(user as any, {
+        patient: 'marie dupont',
+        formula: 'suivi',
+        statuses: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED],
+        types: ['VIDEO' as any],
+        durationMin: 30,
+      });
+      const { AND } = mockPrisma.appointment.findMany.mock.calls[0][0].where;
+      expect(AND).toEqual([
+        { patient: { OR: [{ firstName: { contains: 'marie', mode: 'insensitive' } }, { lastName: { contains: 'marie', mode: 'insensitive' } }] } },
+        { patient: { OR: [{ firstName: { contains: 'dupont', mode: 'insensitive' } }, { lastName: { contains: 'dupont', mode: 'insensitive' } }] } },
+        { formula: { label: { contains: 'suivi', mode: 'insensitive' } } },
+        { status: { in: ['SCHEDULED', 'CONFIRMED'] } },
+        { type: { in: ['VIDEO'] } },
+        { duration: { gte: 30 } },
+      ]);
+    });
   });
 
   describe('create', () => {

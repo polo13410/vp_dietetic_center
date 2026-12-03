@@ -69,3 +69,16 @@ export function formatTime(date: string | Date): string {
 export function formatNumber(value: number, digits = 2): string {
   return value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 }
+
+/**
+ * A name as typed to confirm: case, accents and spaces do not matter (same rule as the API:
+ * « marie-helene  DUPONT » is Marie-Hélène Dupont).
+ */
+export function normalizeName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}

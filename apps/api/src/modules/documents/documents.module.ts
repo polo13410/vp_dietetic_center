@@ -12,5 +12,6 @@ import { StorageService } from './storage.service';
   ],
   controllers: [DocumentsController],
   providers: [DocumentsService, StorageService],
+  exports: [StorageService],
 })
 export class DocumentsModule {}

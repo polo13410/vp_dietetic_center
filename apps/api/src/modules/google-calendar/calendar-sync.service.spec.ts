@@ -274,4 +274,42 @@ describe('CalendarSyncService', () => {
       expect(mockPrisma.appointment.findMany).not.toHaveBeenCalled();
     });
   });
+
+  describe('deleteEventSilently (permanent deletion of a patient)', () => {
+    const event = { ownerId: 'val', calendarId: null, eventId: EVENT_ID };
+
+    it('deletes the event without any e-mail, from the calendar holding it', async () => {
+      await expect(service.deleteEventSilently(event)).resolves.toBe(true);
+      expect(client.request).toHaveBeenCalledWith({
+        url: `${EVENTS}/${EVENT_ID}`,
+        method: 'DELETE',
+        params: { sendUpdates: 'none' },
+      });
+
+      await service.deleteEventSilently({ ownerId: 'jeanne', calendarId: 'cabinet@group', eventId: EVENT_ID });
+      expect(otherClient.request.mock.calls[0][0].url).toBe(
+        `https://www.googleapis.com/calendar/v3/calendars/cabinet%40group/events/${EVENT_ID}`,
+      );
+    });
+
+    it('is fine with an event already gone', async () => {
+      client.request.mockRejectedValueOnce(googleError(410));
+      await expect(service.deleteEventSilently(event)).resolves.toBe(true);
+    });
+
+    it('answers false when her calendar cannot be reached', async () => {
+      connections.authorizedClient.mockResolvedValueOnce(null).mockResolvedValueOnce('revoked');
+      await expect(service.deleteEventSilently(event)).resolves.toBe(false);
+      await expect(service.deleteEventSilently(event)).resolves.toBe(false);
+
+      client.request.mockRejectedValueOnce(googleError(400, 'invalid_grant'));
+      await expect(service.deleteEventSilently(event)).resolves.toBe(false);
+      expect(connections.markRevoked).toHaveBeenCalledWith('val');
+    });
+
+    it('throws when Google fails, to try again', async () => {
+      client.request.mockRejectedValueOnce(googleError(503));
+      await expect(service.deleteEventSilently(event)).rejects.toThrow();
+    });
+  });
 });

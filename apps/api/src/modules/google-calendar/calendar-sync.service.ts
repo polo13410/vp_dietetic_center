@@ -225,6 +225,25 @@ export class CalendarSyncService {
   }
 
   /**
+   * A patient's permanent deletion: her appointment's event leaves the practitioner's calendar,
+   * past or upcoming, without any e-mail (the patient asked to be forgotten, Google would write to
+   * her about it). False when the calendar cannot be reached (sync off, not connected, access
+   * withdrawn): the event stays there. Throws when Google fails, to try again.
+   */
+  async deleteEventSilently(event: { ownerId: string; calendarId: string | null; eventId: string }): Promise<boolean> {
+    const calendar = await this.connections.authorizedClient(event.ownerId);
+    if (!calendar || calendar === 'revoked') return false;
+    try {
+      await this.deleteEvent({ ...calendar, calendarId: event.calendarId ?? calendar.calendarId }, event.eventId, 'none');
+      return true;
+    } catch (error) {
+      if (!isRevoked(error)) throw error;
+      await this.connections.markRevoked(event.ownerId);
+      return false;
+    }
+  }
+
+  /**
    * Updates the event, or creates it. With the app's own event id an insert after a lost answer
    * gets 409 (already there, maybe cancelled), and is then an update that also restores it.
    */

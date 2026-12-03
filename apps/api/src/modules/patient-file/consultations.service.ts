@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AppointmentStatus, Consultation, MetricType, PaymentMethod, Prisma, ShareKind } from '@prisma/client';
+import { AppointmentStatus, Consultation, InvoiceType, MetricType, PaymentMethod, Prisma, ShareKind } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -11,6 +11,7 @@ import { defaultPractice } from '../me/default-practice';
 
 import { SessionInSeries, sessionSeries } from './calculations';
 import { CreateConsultationDto, UpdateConsultationDto } from './dto/consultation.dto';
+import { dayOf } from './patient-file.service';
 
 /** Everything recorded during a session, shown on the session screen. */
 const SESSION_CONTENT = {
@@ -40,6 +41,9 @@ const SESSION_WEIGHT = {
   take: 1,
   select: { value: true },
 } satisfies Prisma.Consultation$measurementsArgs;
+
+/** The measures whose last known value is offered on an empty field of the session. */
+const HINTED_METRICS = [MetricType.WEIGHT, MetricType.HEIGHT];
 
 /**
  * A session ("séance") with a patient: one row of her follow-up sheet. It is never locked:
@@ -82,7 +86,29 @@ export class ConsultationsService {
     });
     if (!session) throw new NotFoundException('Séance introuvable');
     await this.access.assertPatient(user, session.patientId);
-    return this.withFigures(session);
+    const [opened, lastKnown] = await Promise.all([this.withFigures(session), this.lastKnown(session)]);
+    return { ...opened, lastKnown };
+  }
+
+  /**
+   * The patient's last weight and height known on the session's day, taken in another session or
+   * on their own: offered, greyed, on the session's empty fields (« Reprendre »). Never saved here.
+   */
+  private async lastKnown(session: { id: string; patientId: string; date: Date }) {
+    const rows = await this.prisma.measurement.findMany({
+      where: {
+        patientId: session.patientId,
+        type: { in: HINTED_METRICS },
+        measuredAt: { lte: dayOf(session.date) },
+        OR: [{ consultationId: null }, { consultationId: { not: session.id } }],
+      },
+      distinct: ['type'],
+      orderBy: [{ type: 'asc' }, { measuredAt: 'desc' }, { createdAt: 'desc' }],
+      select: { type: true, value: true, measuredAt: true },
+    });
+    const known: Partial<Record<MetricType, { value: number; measuredAt: Date }>> = {};
+    for (const row of rows) known[row.type] = { value: Number(row.value), measuredAt: row.measuredAt };
+    return known;
   }
 
   /**
@@ -153,7 +179,10 @@ export class ConsultationsService {
 
   /**
    * Changing the formula (so the price), the date or the discount computes the split again,
-   * from the patient's coverage on the session's date.
+   * from the patient's coverage on the session's date. Moving the session to another day moves
+   * the measurements and medical file versions written in it to that day, in the same
+   * transaction (life events keep their own date). An issued invoice keeps the date of its
+   * service (it is never changed): `invoiceKeepsDate` says so, for a notice on the session.
    */
   async update(user: AccessUser, id: string, dto: UpdateConsultationDto) {
     const session = await this.ofUser(user, id);
@@ -197,10 +226,26 @@ export class ConsultationsService {
             discountValue: discount ? discount.discountValue : session.discountValue,
           })
         : {};
-    return db.consultation.update({
+    const updated = await db.consultation.update({
       where: { id },
       data: { ...texts, ...formula, ...place, ...discount, ...split, date: newDate },
     });
+    if (!moved || !newDate) return updated;
+    // The day they get when written in the session (dayOf, as the medical file)
+    const day = dayOf(newDate);
+    await db.measurement.updateMany({ where: { consultationId: id }, data: { measuredAt: day } });
+    await db.fileEntry.updateMany({ where: { consultationId: id }, data: { date: day } });
+    return { ...updated, invoiceKeepsDate: await this.hasIssuedInvoice(db, id) };
+  }
+
+  /** An invoice in force bills the session: the patient's, or a line of a payer invoice. */
+  private async hasIssuedInvoice(db: Prisma.TransactionClient, consultationId: string) {
+    const inForce = { type: InvoiceType.INVOICE, cancelledAt: null };
+    const [invoices, lines] = await Promise.all([
+      db.invoice.count({ where: { consultationId, ...inForce } }),
+      db.invoiceLine.count({ where: { consultationId, invoice: inForce } }),
+    ]);
+    return invoices + lines > 0;
   }
 
   /**

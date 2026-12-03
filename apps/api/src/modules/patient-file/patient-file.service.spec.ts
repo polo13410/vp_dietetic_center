@@ -283,9 +283,8 @@ describe('PatientFileService', () => {
         consultationId: 'c1',
       });
 
-      expect(mockPrisma.measurement.create.mock.calls[0][0].data.measuredAt).toEqual(
-        d('2026-11-20T10:00:00Z'),
-      );
+      // The session's day, as for the medical file
+      expect(mockPrisma.measurement.create.mock.calls[0][0].data.measuredAt).toEqual(d('2026-11-20'));
       expect(result.value).toBe(72.5);
     });
 

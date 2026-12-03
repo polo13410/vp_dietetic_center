@@ -439,6 +439,13 @@ export interface ConsultationDto {
   weightChange: { sincePrevious: number | null; sinceFirst: number | null };
   /** Advice given at the previous session */
   previousAdvice: string | null;
+  /**
+   * Opened session only: the patient's last weight and height known on its day, from another
+   * session or taken on their own (offered on its empty fields, never saved without her)
+   */
+  lastKnown?: Partial<Record<'WEIGHT' | 'HEIGHT', { value: number; measuredAt: string }>>;
+  /** After moving the session to another day: an issued invoice keeps the date of the service */
+  invoiceKeepsDate?: boolean;
 }
 
 export interface UpdateConsultationDto {

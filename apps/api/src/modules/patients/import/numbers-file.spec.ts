@@ -78,6 +78,7 @@ describe('draftFromTables', () => {
       {
         label: 'Bilan',
         date: '2025-03-04',
+        rawDate: null,
         priceCents: 6000,
         paymentMethod: 'CHECK',
         weightKg: 80,
@@ -104,11 +105,11 @@ describe('draftFromTables', () => {
       ),
     );
     expect(warnings).toEqual([
-      'Suivi 2 : moyen de paiement « Bitcoin » non reconnu.',
-      'Suivi 2 : date dans le futur (06/01/2027).',
-      'Bilan (18/08/2026) est après Suivi 1 (10/09/2025) : vérifiez les dates.',
-      'Un seul mot pour le nom : vérifiez le prénom et le nom.',
-      'Téléphone incomplet : « 06 ».',
+      { message: 'Suivi 2 : moyen de paiement « Bitcoin » non reconnu.', sessionIndex: 2 },
+      { message: 'Suivi 2 : date dans le futur (06/01/2027).', sessionIndex: 2 },
+      { message: 'Bilan (18/08/2026) est après Suivi 1 (10/09/2025) : vérifiez les dates.', sessionIndex: 0 },
+      { message: 'Un seul mot pour le nom : vérifiez le prénom et le nom.' },
+      { message: 'Téléphone incomplet : « 06 ».' },
     ]);
     expect(draft).toMatchObject({ firstName: '', lastName: 'Polo' });
     expect(draft.sessions.map((s) => s.paymentMethod)).toEqual(['NONE', 'NONE', 'NONE']);
@@ -135,13 +136,57 @@ describe('draftFromTables', () => {
     ]);
   });
 
-  it('skips a session without a date, and says so when it holds something', () => {
-    const { draft, warnings } = parse(follow(session('Suivi 3', null, 50, null, 70, 'Notes'), session('Suivi 4', '31/02/2025', 50, null, 70)));
-    expect(draft.sessions).toEqual([]);
+  it('reads dates typed every which way, day first', () => {
+    const { draft, warnings } = parse(
+      follow(
+        session('Bilan', 'lundi 3 mars 2025', 60, null, 80),
+        session('Suivi 1', '1er avr. 25', 50, null, 79),
+        session('Suivi 2', '2025-05-02T09:30:00', 50, null, 78),
+        session('Suivi 3', 45_838, 50, null, 77), // an Excel serial number: 30/06/2025
+        session('Suivi 4', '  15.07.2025 ', 50, null, 76),
+      ),
+    );
+    expect(warnings).toEqual([]);
+    expect(draft.sessions.map((s) => s.date)).toEqual(['2025-03-03', '2025-04-01', '2025-05-02', '2025-06-30', '2025-07-15']);
+    expect(draft.ageOn).toBeNull();
+  });
+
+  it('keeps a date whose weekday is not the one written, and says so by the row', () => {
+    const { draft, warnings } = parse(follow(session('Bilan', 'mardi 3 mars 2025', 60, null, 80)));
+    expect(draft.sessions[0].date).toBe('2025-03-03');
     expect(warnings).toEqual([
-      "Suivi 3 : pas de date lisible, la séance n'est pas importée.",
-      "Suivi 4 : pas de date lisible, la séance n'est pas importée.",
+      { message: 'Bilan : le 03/03/2025 est un lundi, pas un mardi : vérifiez la date.', sessionIndex: 0 },
     ]);
+  });
+
+  it('keeps a session without a readable date, with what the cell holds, for her to correct', () => {
+    const { draft, warnings } = parse(
+      follow(
+        session('Bilan', utc(2025, 3, 4), 60, null, 80),
+        session('Suivi 1', null, 50, null, 70, 'Notes'),
+        session('Suivi 2', '31/02/2025', 50, null, 70),
+        session('Suivi 3', utc(2025, 2, 1), 50, null, 69),
+      ),
+    );
+    expect(draft.sessions.map((s) => [s.label, s.date, s.rawDate])).toEqual([
+      ['Bilan', '2025-03-04', null],
+      ['Suivi 1', null, null],
+      ['Suivi 2', null, '31/02/2025'],
+      ['Suivi 3', '2025-02-01', null],
+    ]);
+    expect(draft.sessions[1]).toMatchObject({ priceCents: 5000, weightKg: 70, habits: 'Notes' });
+    expect(warnings).toEqual([
+      { message: 'Suivi 1 : pas de date, indiquez-la ou retirez la séance.', sessionIndex: 1 },
+      { message: 'Suivi 2 : date « 31/02/2025 » illisible, corrigez-la ou retirez la séance.', sessionIndex: 2 },
+      // The rows without a date are passed over: the Bilan is compared with Suivi 3
+      { message: 'Bilan (04/03/2025) est après Suivi 3 (01/02/2025) : vérifiez les dates.', sessionIndex: 0 },
+    ]);
+  });
+
+  it('dates the age by the earliest readable session', () => {
+    const { draft } = parse(medical([57, 'M']), follow(session('Bilan', 'à voir', 60, null, 80), session('Suivi 1', '10/09/2025', 50, null, 79)));
+    expect(draft.ageOn).toBe('2025-09-10');
+    expect(parse(medical([57, 'M']), follow(session('Bilan', 'à voir', 60, null, 80))).draft.ageOn).toBe('2026-11-27');
   });
 
   it('flags values it cannot read and columns it does not know', () => {
@@ -154,10 +199,10 @@ describe('draftFromTables', () => {
     );
     expect(draft).toMatchObject({ age: null, sex: null, heightCm: null, ageOn: null });
     expect(warnings).toEqual([
-      'Bilan : formule « Forfait » sans prix lisible.',
-      'Âge illisible : « ? ».',
-      'Sexe illisible : « X ».',
-      'Taille illisible : « grand ».',
+      { message: 'Bilan : formule « Forfait » sans prix lisible.', sessionIndex: 0 },
+      { message: 'Âge illisible : « ? ».' },
+      { message: 'Sexe illisible : « X ».' },
+      { message: 'Taille illisible : « grand ».' },
     ]);
     expect(ignored).toEqual(['Colonne « Tour de taille »']);
   });
@@ -165,7 +210,7 @@ describe('draftFromTables', () => {
   it('takes the name from the file name when the file has none, and checks the e-mail', () => {
     const { draft, warnings } = parse(admin([null, null, 'pas-un-mail']));
     expect(draft).toMatchObject({ firstName: 'Marie', lastName: 'Durand', email: 'pas-un-mail' });
-    expect(warnings).toContain('E-mail invalide : « pas-un-mail ».');
+    expect(warnings).toContainEqual({ message: 'E-mail invalide : « pas-un-mail ».' });
   });
 
   it('refuses a file without any of her tables', () => {

@@ -1,13 +1,29 @@
-import type { PatientImportDraftDto, PatientImportPreviewDto, PatientImportSessionDto } from '@vp/types';
+import type {
+  PatientImportDraftDto,
+  PatientImportPreviewDto,
+  PatientImportSessionDto,
+  PatientImportWarningDto,
+} from '@vp/types';
 
-export type { PatientImportDraftDto, PatientImportPreviewDto, PatientImportSessionDto };
+export type { PatientImportDraftDto, PatientImportPreviewDto, PatientImportSessionDto, PatientImportWarningDto };
+
+/** The rows of her follow-up she left out of the import, by their index in the preview. */
+export type RemovedSessions = ReadonlySet<number>;
+const NONE: RemovedSessions = new Set();
+
+/** The draft without the rows she left out. */
+export const keptDraft = (draft: PatientImportDraftDto, removed: RemovedSessions = NONE): PatientImportDraftDto =>
+  removed.size ? { ...draft, sessions: draft.sessions.filter((_, i) => !removed.has(i)) } : draft;
 
 /** The files she can import: her Numbers files, or an Excel export of one. */
 export const IMPORT_ACCEPT = '.numbers,.xlsx';
 export const isImportFile = (name: string) => /\.(numbers|xlsx)$/i.test(name);
 
-/** What must be corrected before importing; an empty object when nothing. */
-export function importErrors(draft: PatientImportDraftDto): Record<string, string> {
+/**
+ * What must be corrected before importing; an empty object when nothing. A session's error is
+ * keyed by its row in the preview (`session-2`); the rows she left out are not checked.
+ */
+export function importErrors(draft: PatientImportDraftDto, removed: RemovedSessions = NONE): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!draft.firstName.trim()) errors.firstName = 'Indiquez le prénom.';
   if (!draft.lastName.trim()) errors.lastName = 'Indiquez le nom.';
@@ -15,16 +31,20 @@ export function importErrors(draft: PatientImportDraftDto): Record<string, strin
     errors.age = 'Un âge entre 0 et 120 ans.';
   }
   draft.sessions.forEach((s, i) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) errors[`session-${i}`] = `${s.label} : indiquez la date.`;
+    if (!removed.has(i) && !/^\d{4}-\d{2}-\d{2}$/.test(s.date ?? '')) errors[`session-${i}`] = `${s.label} : indiquez la date.`;
   });
   return errors;
 }
 
-/** The draft as the API takes it, trimmed. */
-export function importPayload(draft: PatientImportDraftDto, allowDuplicate: boolean) {
+/**
+ * The draft as the API takes it: trimmed, without the rows she left out, nor what the file held
+ * for the dates it could not read. Every date is set: `importErrors` holds the import until then.
+ */
+export function importPayload(draft: PatientImportDraftDto, allowDuplicate: boolean, removed: RemovedSessions = NONE) {
   const clean = (value: string | null) => (value?.trim() ? value.trim() : null);
   return {
     ...draft,
+    sessions: keptDraft(draft, removed).sessions.map(({ rawDate: _raw, ...session }) => ({ ...session, date: session.date ?? '' })),
     firstName: draft.firstName.trim(),
     lastName: draft.lastName.trim(),
     phone: clean(draft.phone),
@@ -37,14 +57,19 @@ export function importPayload(draft: PatientImportDraftDto, allowDuplicate: bool
  * The sessions in date order, with the ones whose date breaks her row order: a « Bilan » dated
  * after « Suivi 1 » is most likely a typo she corrects here.
  */
-export function outOfOrder(sessions: PatientImportSessionDto[]): Set<number> {
+export function outOfOrder(sessions: PatientImportSessionDto[], removed: RemovedSessions = NONE): Set<number> {
   const flagged = new Set<number>();
-  for (let i = 1; i < sessions.length; i++) {
-    if (sessions[i].date && sessions[i - 1].date && sessions[i].date < sessions[i - 1].date) {
-      flagged.add(i - 1);
+  // The rows without a date, or left out, are passed over: their neighbours are compared
+  let last: number | null = null;
+  sessions.forEach((s, i) => {
+    if (!s.date || removed.has(i)) return;
+    const before = last === null ? null : sessions[last].date;
+    if (last !== null && before && s.date < before) {
+      flagged.add(last);
       flagged.add(i);
     }
-  }
+    last = i;
+  });
   return flagged;
 }
 

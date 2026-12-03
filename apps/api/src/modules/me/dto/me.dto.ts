@@ -1,7 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Theme } from '@prisma/client';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsNotEmpty,
@@ -10,8 +13,16 @@ import {
   Matches,
   MaxLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
+import {
+  LAYOUT_SIZES,
+  LAYOUT_TABS,
+  type LayoutSize,
+  type LayoutTab,
+  MAX_LAYOUT_BLOCKS,
+} from '../../../common/layout/patient-layout';
 import { type SortDir, TABLE_IDS, type TableId } from '../../../common/table/table-sort';
 import { digitsOnly, IsAdeliRpps, IsSiret } from '../../../common/validation/identifiers';
 
@@ -29,6 +40,40 @@ export class UpdateTableSortDto {
   @ApiProperty({ enum: ['asc', 'desc', 'none'], description: 'none : revenir à l’ordre par défaut' })
   @IsIn(['asc', 'desc', 'none'])
   dir!: SortDir | 'none';
+}
+
+/** One block of a tab as she arranged it. Which blocks a tab has is checked by the service. */
+export class LayoutBlockDto {
+  @ApiProperty({ description: 'Bloc, parmi ceux de l’onglet' })
+  @IsString()
+  @MaxLength(60)
+  id!: string;
+
+  @ApiProperty({ enum: LAYOUT_SIZES })
+  @IsIn(LAYOUT_SIZES)
+  size!: LayoutSize;
+
+  @ApiProperty()
+  @IsBoolean()
+  hidden!: boolean;
+}
+
+/**
+ * PATCH /me/preferences/layout: her layout of one tab of the patient's file, blocks in her order;
+ * null brings back the default one. Display preferences only, nothing about a patient.
+ */
+export class UpdateLayoutDto {
+  @ApiProperty({ enum: LAYOUT_TABS })
+  @IsIn(LAYOUT_TABS, { message: 'Cet onglet ne peut pas être personnalisé.' })
+  tab!: LayoutTab;
+
+  @ApiProperty({ type: [LayoutBlockDto], nullable: true, description: 'null : revenir à la disposition par défaut' })
+  @ValidateIf((_, value) => value !== null)
+  @IsArray()
+  @ArrayMaxSize(MAX_LAYOUT_BLOCKS)
+  @ValidateNested({ each: true })
+  @Type(() => LayoutBlockDto)
+  blocks!: LayoutBlockDto[] | null;
 }
 
 /** Trims a text; an empty one means "no value" (null). */

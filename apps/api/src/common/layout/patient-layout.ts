@@ -1,0 +1,115 @@
+/**
+ * The customisable tabs of the patient's file and their blocks: the whitelist of every layout the
+ * API accepts in her saved preferences. A copy of PATIENT_LAYOUTS in packages/types (the API
+ * cannot import that package at run time); patient-layout.spec.ts checks the two stay the same.
+ * A layout is a display preference only: block ids, widths and whether a block is hidden, never
+ * anything about a patient.
+ */
+export const LAYOUT_SIZES = ['S', 'M', 'L', 'full'] as const;
+export type LayoutSize = (typeof LAYOUT_SIZES)[number];
+
+export interface LayoutBlockDef {
+  id: string;
+  title: string;
+  sizes: readonly LayoutSize[];
+  size: LayoutSize;
+  hidden: boolean;
+  hideable: boolean;
+}
+
+export interface LayoutBlock {
+  id: string;
+  size: LayoutSize;
+  hidden: boolean;
+}
+
+const ANY_SIZE = ['S', 'M', 'L', 'full'] as const;
+const NOT_SMALL = ['M', 'L', 'full'] as const;
+
+export const PATIENT_LAYOUTS = {
+  recapitulatif: [
+    { id: 'allergies', title: 'Allergies', sizes: ['full'], size: 'full', hidden: false, hideable: false },
+    { id: 'identity', title: 'Patient', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'keyFigures', title: 'Chiffres clés', sizes: NOT_SMALL, size: 'L', hidden: false, hideable: true },
+    { id: 'lastSession', title: 'Dernière séance', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'aversions', title: 'Aversions et goûts', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'todo', title: 'À faire et prise en charge', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'gpReports', title: 'Compte rendu au médecin', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+  dossier: [
+    { id: 'identity', title: 'Patient', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'baseMeasures', title: 'Mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'file:HEALTH', title: 'Santé, maladies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:FAMILY_HISTORY', title: 'Antécédents familiaux', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PSYCHOLOGY', title: 'Psy', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PHYSICAL_ACTIVITY', title: 'Activité physique et sportive', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:WEIGHT_HISTORY', title: 'Histoire du poids et régimes', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:ALLERGIES', title: 'Allergies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: false },
+    { id: 'file:BLOOD_GLUCOSE', title: 'Glycémie', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:CHOLESTEROL_TRIGLYCERIDES', title: 'Cholestérol et triglycérides', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:AVERSIONS', title: 'Aversions', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:TASTES', title: 'Goûts', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+  ],
+  mesures: [
+    { id: 'weight', title: 'Poids', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'corpulence', title: 'Courbe de corpulence', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'height', title: 'Taille', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+} as const satisfies Record<string, readonly LayoutBlockDef[]>;
+
+export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
+
+export const LAYOUT_TABS = Object.keys(PATIENT_LAYOUTS) as LayoutTab[];
+/** More than any tab has blocks: bounds what a request may hold */
+export const MAX_LAYOUT_BLOCKS = 40;
+
+export function isLayoutTab(value: unknown): value is LayoutTab {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PATIENT_LAYOUTS, value);
+}
+
+export function layoutBlockDef(tab: LayoutTab, id: unknown): LayoutBlockDef | undefined {
+  return (PATIENT_LAYOUTS[tab] as readonly LayoutBlockDef[]).find((b) => b.id === id);
+}
+
+/**
+ * Why a layout sent for a tab is refused, or null when it is valid: every block must be one of the
+ * tab's, once, at a width it takes, and a block that cannot be hidden must be shown.
+ */
+export function layoutError(tab: LayoutTab, blocks: readonly LayoutBlock[]): string | null {
+  const seen = new Set<string>();
+  for (const block of blocks) {
+    const def = layoutBlockDef(tab, block.id);
+    if (!def) return 'Ce bloc n’existe pas dans cet onglet.';
+    if (seen.has(def.id)) return 'Un bloc ne peut apparaître qu’une fois.';
+    seen.add(def.id);
+    if (!def.sizes.includes(block.size)) return `Cette largeur n’est pas possible pour « ${def.title} ».`;
+    if (block.hidden && !def.hideable) return `« ${def.title} » ne peut pas être masqué.`;
+  }
+  return null;
+}
+
+/**
+ * A saved layout of a tab with only what is still valid (a block may have gone since it was
+ * saved). Null when nothing usable is saved. The same rules as readLayout in packages/types.
+ */
+export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null {
+  const blocks = value && typeof value === 'object' ? (value as { blocks?: unknown }).blocks : undefined;
+  if (!Array.isArray(blocks)) return null;
+  const seen = new Set<string>();
+  const result: LayoutBlock[] = [];
+  for (const raw of blocks) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const def = layoutBlockDef(tab, id);
+    if (!def || seen.has(def.id)) continue;
+    seen.add(def.id);
+    result.push({
+      id: def.id,
+      size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size,
+      hidden: def.hideable ? (typeof hidden === 'boolean' ? hidden : def.hidden) : false,
+    });
+  }
+  return result.length > 0 ? result : null;
+}

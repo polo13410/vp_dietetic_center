@@ -37,7 +37,7 @@ describe('MeService', () => {
       twoFactorEnabledAt: null,
       theme: 'SYSTEM',
       recoveryCodesLeft: 2,
-      ui: { tables: {} },
+      ui: { tables: {}, layouts: {} },
     });
   });
 
@@ -67,9 +67,9 @@ describe('MeService', () => {
 
     it('reads a damaged value as no preference', async () => {
       stored(['not', 'an', 'object']);
-      expect((await service.getProfile('user-1')).ui).toEqual({ tables: {} });
+      expect((await service.getProfile('user-1')).ui).toEqual({ tables: {}, layouts: {} });
       stored({ tables: 'nope' });
-      expect((await service.getProfile('user-1')).ui).toEqual({ tables: {} });
+      expect((await service.getProfile('user-1')).ui).toEqual({ tables: {}, layouts: {} });
     });
 
     it('merges one table’s sort with the others and keeps unknown keys', async () => {
@@ -121,6 +121,104 @@ describe('MeService', () => {
       await expect(
         service.updateTableSort('user-1', { tableId: 'users', key: 'role', dir: 'asc' }),
       ).rejects.toThrow('trop volumineuses');
+      expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('patient file layouts', () => {
+    const stored = (ui: unknown) =>
+      mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ ...user, preferences: { theme: 'SYSTEM', ui } });
+    const blocks = [
+      { id: 'keyFigures', size: 'full' as const, hidden: false },
+      { id: 'identity', size: 'M' as const, hidden: true },
+    ];
+
+    it('gives the saved layouts with only what is still valid, other keys as they are', async () => {
+      stored({
+        layouts: {
+          recapitulatif: {
+            blocks: [
+              { id: 'keyFigures', size: 'full', hidden: false },
+              { id: 'gone', size: 'M', hidden: false },
+              { id: 'keyFigures', size: 'S', hidden: true },
+              { id: 'allergies', size: 'M', hidden: true },
+            ],
+          },
+          mesures: { blocks: 'nope' },
+          dashboard: ['a'],
+        },
+      });
+      const { ui } = await service.getProfile('user-1');
+      expect(ui.layouts).toEqual({
+        recapitulatif: {
+          blocks: [
+            { id: 'keyFigures', size: 'full', hidden: false },
+            // The allergies are always shown, at a width they take
+            { id: 'allergies', size: 'full', hidden: false },
+          ],
+        },
+        dashboard: ['a'],
+      });
+    });
+
+    it('saves one tab’s layout and keeps the sorts, the other tabs and unknown keys', async () => {
+      const tables = { audit: { key: 'user', dir: 'asc' } };
+      const mesures = { blocks: [{ id: 'timeline', size: 'full', hidden: false }] };
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ ui: { tables, layouts: { mesures }, other: 1 } });
+      await service.updateLayout('user-1', { tab: 'recapitulatif', blocks });
+      const ui = { tables, layouts: { mesures, recapitulatif: { blocks } }, other: 1 };
+      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        create: { userId: 'user-1', ui },
+        update: { ui },
+      });
+    });
+
+    it('stores only the id, width and visibility of each block', async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
+      await service.updateLayout('user-1', {
+        tab: 'mesures',
+        blocks: [{ id: 'weight', size: 'M', hidden: false, note: 'Mme X' } as never],
+      });
+      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: { userId: 'user-1', ui: { layouts: { mesures: { blocks: [{ id: 'weight', size: 'M', hidden: false }] } } } },
+        }),
+      );
+    });
+
+    it('goes back to the default layout with null', async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({
+        ui: { tables: {}, layouts: { recapitulatif: { blocks }, dossier: { blocks: [] } } },
+      });
+      await service.updateLayout('user-1', { tab: 'recapitulatif', blocks: null });
+      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ update: { ui: { tables: {}, layouts: { dossier: { blocks: [] } } } } }),
+      );
+    });
+
+    it('refuses a block of another tab, twice the same, a width it does not take, hidden allergies', async () => {
+      const refused = async (tab: 'recapitulatif' | 'dossier' | 'mesures', list: unknown[], message: string) =>
+        expect(service.updateLayout('user-1', { tab, blocks: list as never })).rejects.toThrow(message);
+      await refused('recapitulatif', [{ id: 'timeline', size: 'full', hidden: false }], 'n’existe pas');
+      await refused('recapitulatif', [{ id: '__proto__', size: 'full', hidden: false }], 'n’existe pas');
+      await refused(
+        'mesures',
+        [
+          { id: 'weight', size: 'full', hidden: false },
+          { id: 'weight', size: 'M', hidden: false },
+        ],
+        'qu’une fois',
+      );
+      await refused('mesures', [{ id: 'weight', size: 'S', hidden: false }], 'largeur');
+      await refused('recapitulatif', [{ id: 'allergies', size: 'full', hidden: true }], 'ne peut pas être masqué');
+      await refused('dossier', [{ id: 'file:ALLERGIES', size: 'M', hidden: true }], 'ne peut pas être masqué');
+      expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses to grow her preferences past their bound', async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ ui: { big: 'x'.repeat(70 * 1024) } });
+      await expect(service.updateLayout('user-1', { tab: 'mesures', blocks: [] })).rejects.toThrow('trop volumineuses');
       expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
     });
   });

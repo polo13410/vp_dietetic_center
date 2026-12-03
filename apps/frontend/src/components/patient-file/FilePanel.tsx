@@ -20,6 +20,7 @@ import {
 } from '../../lib/patient-file';
 import { formatLongDate } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { CustomizableGrid, type GridBlock } from '../shared/CustomizableGrid';
 import { DatePicker } from '../shared/DatePicker';
 import { Field } from '../shared/Field';
 import { SaveIndicator } from '../shared/SaveIndicator';
@@ -40,20 +41,31 @@ export function FilePanel({ patientId }: { patientId: string }) {
   const { data: patient } = usePatient(patientId);
   const byField = new Map(sections.map((s) => [s.field as FileField, s]));
 
+  const fileBlocks = Object.fromEntries(
+    FILE_FIELD_TYPES.map((field) => [
+      `file:${field}`,
+      { render: () => <FileSectionCard patientId={patientId} field={field} section={byField.get(field)} /> },
+    ]),
+  ) as Record<`file:${FileField}`, GridBlock>;
+
   return (
-    <div className="space-y-4">
-      {patient && (
-        <Section size="compact" icon={UserRound} area="patients" title="Patient" id={FILE_ANCHORS.identity}>
-          <PatientIdentityForm patient={patient} />
-        </Section>
-      )}
-      <BaseMeasures patientId={patientId} />
-      <div className="grid gap-4 md:grid-cols-2">
-        {FILE_FIELD_TYPES.map((field) => (
-          <FileSectionCard key={field} patientId={patientId} field={field} section={byField.get(field)} />
-        ))}
-      </div>
-    </div>
+    <CustomizableGrid
+      tab="dossier"
+      profile="md"
+      blocks={{
+        identity: {
+          available: !!patient,
+          render: () =>
+            patient && (
+              <Section size="compact" icon={UserRound} area="patients" title="Patient" id={FILE_ANCHORS.identity}>
+                <PatientIdentityForm patient={patient} />
+              </Section>
+            ),
+        },
+        baseMeasures: { render: () => <BaseMeasures patientId={patientId} /> },
+        ...fileBlocks,
+      }}
+    />
   );
 }
 

@@ -9,6 +9,12 @@ import { PatientRecap } from './PatientRecap';
 vi.mock('../../lib/api', () => ({ default: { get: vi.fn(), patch: vi.fn() } }));
 const get = vi.mocked(api.get);
 
+/** The blocks of the tab as laid out, in order, with their grid classes */
+const layoutBlocks = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-layout-block]'))
+    .filter((el) => el.childNodes.length > 0)
+    .map((el) => [el.dataset.layoutBlock, Array.from(el.classList).filter((c) => c.includes('col-span')).join(' ')]);
+
 describe('PatientRecap', () => {
   beforeEach(() => {
     get.mockReset();
@@ -174,5 +180,31 @@ describe('PatientRecap', () => {
     expect(screen.queryByRole('link', { name: /^Modifier/ })).not.toBeInTheDocument();
     const figures = screen.getByRole('heading', { name: 'Chiffres clés' }).closest('section')!;
     expect(within(figures).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps its former layout by default, with « Personnaliser » in the patient file only', async () => {
+    renderWithProviders(
+      <PatientRecap patientId={PATIENT_ID} links>
+        <section>Comptes rendus</section>
+      </PatientRecap>,
+    );
+    await screen.findByText('76,5 kg');
+    expect(layoutBlocks()).toEqual([
+      ['allergies', 'col-span-12 md:col-span-12 lg:col-span-12'],
+      ['identity', 'col-span-12 md:col-span-6 lg:col-span-4'],
+      ['keyFigures', 'col-span-12 md:col-span-6 lg:col-span-8'],
+      ['lastSession', 'col-span-12 md:col-span-6 lg:col-span-4'],
+      ['aversions', 'col-span-12 md:col-span-6 lg:col-span-4'],
+      ['todo', 'col-span-12 md:col-span-12 lg:col-span-4'],
+      ['gpReports', 'col-span-12 md:col-span-12 lg:col-span-12'],
+    ]);
+    expect(screen.getByRole('button', { name: 'Personnaliser' })).toBeInTheDocument();
+  });
+
+  it('offers no « Personnaliser » outside the patient file', async () => {
+    renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
+    await screen.findByText('76,5 kg');
+    expect(screen.queryByRole('button', { name: 'Personnaliser' })).not.toBeInTheDocument();
+    expect(layoutBlocks().map(([id]) => id)).toEqual(['allergies', 'identity', 'keyFigures', 'lastSession', 'aversions', 'todo']);
   });
 });

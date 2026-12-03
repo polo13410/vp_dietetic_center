@@ -36,6 +36,7 @@ import {
   usePatientBrief,
 } from '../../lib/patient-file';
 import { cn, formatLongDate, formatNumber, formatTime } from '../../lib/utils';
+import { CustomizableGrid } from '../shared/CustomizableGrid';
 import { Section } from '../shared/Section';
 import { StatusBadge } from '../shared/StatusBadge';
 import { Button } from '../ui/button';
@@ -81,32 +82,45 @@ export function PatientRecap({ patientId, size = 'page', links, children, before
     ? (tab, anchor, label) => <EditLinkButton to={patientTabLink(patientId, tab, anchor)} label={label} />
     : undefined;
 
+  if (page) {
+    // Her layout (see PATIENT_LAYOUTS): by default the key figures take two columns, so the weight
+    // curve is wide enough to read
+    return (
+      <div data-size={size}>
+        <CustomizableGrid
+          tab="recapitulatif"
+          profile="md"
+          customizable={!!links}
+          blocks={{
+            allergies: { render: () => <Allergies brief={brief} edit={edit} />, available: !!fileText(brief, 'ALLERGIES') },
+            identity: { render: () => <IdentityCard brief={brief} edit={edit} /> },
+            keyFigures: { render: () => <KeyFigures brief={brief} edit={edit} size={size} /> },
+            lastSession: { render: () => <LastSession brief={brief} size={size} /> },
+            aversions: { render: () => <AversionsAndTastes brief={brief} edit={edit} /> },
+            todo: {
+              render: () => (
+                <div className="space-y-4">
+                  <ToDo brief={brief} edit={edit} />
+                  {edit && <Coverage patientId={patientId} edit={edit} />}
+                </div>
+              ),
+            },
+            gpReports: children ? { render: () => children } : undefined,
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4" data-size={size}>
       <Allergies brief={brief} edit={edit} />
-      {page ? (
-        // The key figures take two columns, so the weight curve is wide enough to read
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <IdentityCard brief={brief} edit={edit} />
-          <div className="md:col-span-1 lg:col-span-2">
-            <KeyFigures brief={brief} edit={edit} size={size} />
-          </div>
-          <LastSession brief={brief} size={size} />
-          <AversionsAndTastes brief={brief} edit={edit} />
-          <div className="space-y-4 md:col-span-2 lg:col-span-1">
-            <ToDo brief={brief} edit={edit} />
-            {edit && <Coverage patientId={patientId} edit={edit} />}
-          </div>
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          <IdentityCard brief={brief} edit={edit} />
-          <KeyFigures brief={brief} edit={edit} size={size} />
-          <LastSession brief={brief} size={size} />
-          <AversionsAndTastes brief={brief} edit={edit} />
-        </div>
-      )}
-      {page && children}
+      <div className="grid gap-4">
+        <IdentityCard brief={brief} edit={edit} />
+        <KeyFigures brief={brief} edit={edit} size={size} />
+        <LastSession brief={brief} size={size} />
+        <AversionsAndTastes brief={brief} edit={edit} />
+      </div>
     </div>
   );
 }

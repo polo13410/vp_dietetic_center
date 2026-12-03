@@ -10,13 +10,17 @@
 > - toute la synchro est coupée tant que `CALENDAR_SYNC_ENABLED` n'est pas `true` (variable Terraform `calendar_sync_enabled`).
 >
 > Ajouts après la recette du 2026-11-29 (titre et lieu de l'événement : voir § 3) :
-> - **choix de l'agenda** : Paramètres › Google Agenda liste ses agendas où elle peut écrire (droit `calendar.calendarlist.readonly`, demandé avec `calendar.events`). Changer d'agenda y déplace ses événements à venir (`events.move`, sans e-mail) ; chaque rendez-vous retient l'agenda de son événement (`googleCalendarId`). Connectée avant cet ajout, elle reconnecte une fois pour donner la liste ;
+> - ~~**choix de l'agenda**~~ : retiré le 2026-12-03, voir plus bas ;
 > - **reconnexion** : ses rendez-vous à venir en échec repassent en attente, à renvoyer depuis les Paramètres.
 >
 > Changement du 2026-12-01 : **plus de Cloud Scheduler**. Appelé toutes les 10 min, moins que les ~15 min après lesquelles Cloud Run éteint une instance inactive, il gardait l'API allumée en permanence, pour un usage de quelques rendez-vous par jour. Ce que Google n'a pas pris reste `PENDING` (sans limite d'essais : `FAILED` ne veut plus dire qu'un accès retiré) et se renvoie à la main :
 > - sur la fiche du rendez-vous, bouton **Renvoyer vers Google Agenda** (`POST /appointments/:id/calendar-sync`, praticienne ou assistante) ;
-> - dans Paramètres › Google Agenda, bouton **Synchroniser mes rendez-vous** (`POST /me/google-calendar/sync`), qui remplace « Ajouter mes rendez-vous à venir » : ses rendez-vous en attente (avec les e-mails au patient, comme à l'enregistrement), puis ses rendez-vous à venir jamais envoyés (sans e-mail), dans la limite d'une minute. La section dit combien sont en attente (`pendingCount`) ;
-> - changer d'agenda appelle aussitôt `POST /me/google-calendar/sync?only=pending` pour y déplacer ses événements à venir.
+> - dans Paramètres › Google Agenda, bouton **Synchroniser mes rendez-vous** (`POST /me/google-calendar/sync`), qui remplace « Ajouter mes rendez-vous à venir » : ses rendez-vous en attente (avec les e-mails au patient, comme à l'enregistrement), puis ses rendez-vous à venir jamais envoyés (sans e-mail), dans la limite d'une minute. La section dit combien sont en attente (`pendingCount`).
+>
+> Changement du 2026-12-03 : **toujours l'agenda principal, et une couleur au choix**. Dans un agenda secondaire, Google fait de l'agenda lui-même l'organisateur : le patient recevait une invitation de `xxx@group.calendar.google.com`, peu rassurante. Désormais :
+> - les rendez-vous vont toujours dans l'agenda principal (`calendarId = 'primary'`) : l'invitation vient de l'adresse Gmail de la praticienne. Plus de liste des agendas : la route `GET /me/google-calendar/calendars` et le droit `calendar.calendarlist.readonly` sont retirés (une connexion faite avec ce droit en plus continue de marcher) ;
+> - à la place, Paramètres › Google Agenda propose la **couleur des rendez-vous** : une des 11 couleurs d'événement de Google (Lavande, Sauge, Raisin, Flamant rose, Banane, Mandarine, Paon, Graphite, Myrtille, Basilic, Tomate), ou celle de l'agenda. `PATCH /me/google-calendar { colorId: "1".."11" | null }`, gardée dans `GoogleCalendarConnection.colorId` et envoyée comme `colorId` de l'événement. Elle vaut pour les rendez-vous envoyés ensuite (créés ou modifiés) : les événements déjà dans Google ne sont pas renvoyés pour une couleur, ce qui pourrait écrire aux patients ;
+> - migration `20261203100000_calendar_primary_color` : `calendar_id = 'primary'` partout, et les rendez-vous à venir (non annulés) dont l'événement est dans un autre agenda repassent `PENDING`. « Synchroniser mes rendez-vous » les déplace dans l'agenda principal (`events.move` puis mise à jour, **les deux avec `sendUpdates: 'none'`** : le patient a déjà son invitation). Les rendez-vous passés restent où ils sont ; un événement passé annulé est supprimé dans l'agenda qui le porte (`googleCalendarId`).
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
 
 ---
@@ -58,6 +62,7 @@
 | `attendees`                   | `[{ email: patient.email }]` si invitation, sinon vide                                                     |
 | `extendedProperties.private`  | `{ appointmentId }` : visible seulement dans l'agenda de la praticienne                                     |
 | `reminders`                   | réglages par défaut de l'agenda                                                                             |
+| `colorId`                     | couleur choisie dans les Paramètres (`"1"`..`"11"`), absent : couleur de l'agenda                           |
 | `guestsCanModify` / `guestsCanInviteOthers` | `false`                                                                                       |
 
 RGPD : l'événement passe par Google, comme les e-mails de la praticienne. À ajouter au registre des traitements et à l'information patient. Rien de médical ne sort de l'app.
@@ -70,7 +75,10 @@ model GoogleCalendarConnection {
   id                    String    @id @default(uuid())
   userId                String    @unique @map("user_id")
   googleEmail           String    @map("google_email")
+  /// Toujours "primary" depuis le 2026-12-03
   calendarId            String    @default("primary") @map("calendar_id")
+  /// Couleur des événements ("1".."11"), null : celle de l'agenda (2026-12-03)
+  colorId               String?   @map("color_id")
   /// Refresh token chiffré (AES-256-GCM : iv.tag.ciphertext en base64)
   refreshTokenEncrypted String    @map("refresh_token_encrypted")
   scopes                String[]
@@ -135,9 +143,9 @@ apps/api/src/modules/google-calendar/
 
 | Méthode  | Route                                   | Qui                 | Rôle                                                                 |
 | -------- | --------------------------------------- | ------------------- | -------------------------------------------------------------------- |
-| `GET`    | `/me/google-calendar`                   | praticienne         | `{ connected, googleEmail, inviteByDefault, revoked }`               |
+| `GET`    | `/me/google-calendar`                   | praticienne         | `{ connected, googleEmail, inviteByDefault, revoked, colorId, pendingCount }` |
 | `POST`   | `/me/google-calendar/connect`           | praticienne         | `{ code }` → échange, vérifie l'adresse, chiffre, enregistre          |
-| `PATCH`  | `/me/google-calendar`                   | praticienne         | `{ inviteByDefault }`                                                |
+| `PATCH`  | `/me/google-calendar`                   | praticienne         | `{ inviteByDefault?, colorId?: "1".."11" \| null }`                  |
 | `DELETE` | `/me/google-calendar`                   | praticienne         | révoque le jeton chez Google, supprime la connexion                  |
 | `POST`   | `/me/google-calendar/sync`              | praticienne         | renvoie ses `PENDING`, puis ajoute ses rendez-vous futurs jamais envoyés (sans invitation) |
 | `POST`   | `/appointments/:id/calendar-sync`       | praticienne, assistante | renvoie un rendez-vous `PENDING`                                 |
@@ -220,5 +228,5 @@ Recette sur staging avec un vrai compte : créer, déplacer, changer de cabinet,
 
 - **App non validée par Google** : l'écran d'avertissement à la connexion de l'agenda peut inquiéter. Il faut prévenir Valérie et mettre une phrase dans la section Paramètres. Si Google change sa tolérance pour l'usage personnel, il faudra demander la validation.
 - Le patient peut **répondre « non »** à l'invitation. Lire sa réponse (`responseStatus`) serait utile, mais demande soit un webhook Google (`events.watch`), soit de relire régulièrement l'agenda. À faire plus tard.
-- Le patient voit l'adresse e-mail Google de la praticienne (c'est elle qui organise). Si elle préfère une adresse « cabinet », il faut un agenda dédié (`calendarId` est déjà prévu).
+- Le patient voit l'adresse e-mail Google de la praticienne (c'est elle qui organise). Un agenda secondaire « cabinet » ne convient pas : Google en fait l'organisateur et l'invitation vient alors de `xxx@group.calendar.google.com` (essayé puis retiré le 2026-12-03). Une adresse « cabinet » demanderait un vrai compte Google du cabinet.
 - Visio : ajouter `conferenceData.createRequest` (Google Meet) quand `type == VIDEO`. Petit ajout au mapper, à décider avec Valérie.

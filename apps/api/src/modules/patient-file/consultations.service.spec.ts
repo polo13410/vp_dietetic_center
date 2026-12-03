@@ -20,6 +20,7 @@ describe('ConsultationsService', () => {
     practitionerId: 'user-1',
     appointmentId: 'a1',
     formulaId: null,
+    date: d('2026-10-01T10:00:00Z'),
   };
   const formula = { id: 'f1', practitionerId: 'user-1', label: 'Suivi', priceCents: 5000, archivedAt: null };
 
@@ -484,6 +485,89 @@ describe('ConsultationsService', () => {
         formulaLabel: null,
         priceCents: null,
       });
+    });
+
+    describe('moving the session to another day', () => {
+      const dated = { ...session, date: d('2026-11-20T09:00:00Z'), priceCents: null, discountKind: null, discountValue: null, discountReason: null };
+      beforeEach(() => mockPrisma.consultation.findUnique.mockResolvedValue(dated));
+
+      it('moves its measurements and medical file versions to the new day, not its life events', async () => {
+        const result = await service.update(user as any, 'c1', { date: '2026-11-24T09:00:00.000Z' });
+
+        expect(mockPrisma.consultation.update.mock.calls[0][0].data.date).toEqual(d('2026-11-24T09:00:00Z'));
+        expect(mockPrisma.measurement.updateMany).toHaveBeenCalledWith({
+          where: { consultationId: 'c1' },
+          data: { measuredAt: d('2026-11-24') },
+        });
+        expect(mockPrisma.fileEntry.updateMany).toHaveBeenCalledWith({
+          where: { consultationId: 'c1' },
+          data: { date: d('2026-11-24') },
+        });
+        expect(mockPrisma.lifeEvent.update).not.toHaveBeenCalled();
+        // In the transaction that holds the invoice lock
+        expect(mockPrisma.$transaction).toHaveBeenCalled();
+        expect(result).toMatchObject({ invoiceKeepsDate: false });
+      });
+
+      it('says an issued invoice keeps the date of the service', async () => {
+        mockPrisma.invoice.count.mockResolvedValueOnce(1);
+        const result = await service.update(user as any, 'c1', { date: '2026-11-24T09:00:00.000Z' });
+        expect(result).toMatchObject({ invoiceKeepsDate: true });
+        expect(mockPrisma.invoice.count).toHaveBeenCalledWith({
+          where: { consultationId: 'c1', type: 'INVOICE', cancelledAt: null },
+        });
+        // Nothing written to the invoice
+        expect(mockPrisma.invoice.update).not.toHaveBeenCalled();
+      });
+
+      it('also for a line of a payer invoice in force', async () => {
+        mockPrisma.invoiceLine.count.mockResolvedValueOnce(1);
+        const result = await service.update(user as any, 'c1', { date: '2026-11-24T09:00:00.000Z' });
+        expect(result).toMatchObject({ invoiceKeepsDate: true });
+        expect(mockPrisma.invoiceLine.count).toHaveBeenCalledWith({
+          where: { consultationId: 'c1', invoice: { type: 'INVOICE', cancelledAt: null } },
+        });
+      });
+
+      it('leaves them as they are when the date does not change', async () => {
+        mockPrisma.consultation.update.mockResolvedValueOnce({ id: 'c1' });
+        const result = await service.update(user as any, 'c1', { date: '2026-11-20T09:00:00.000Z', advice: 'Continuer' });
+        expect(mockPrisma.measurement.updateMany).not.toHaveBeenCalled();
+        expect(mockPrisma.fileEntry.updateMany).not.toHaveBeenCalled();
+        expect(result).not.toHaveProperty('invoiceKeepsDate');
+      });
+    });
+  });
+
+  describe('last known weight and height (« Reprendre »)', () => {
+    it('gives the latest of each, on or before the session day, from elsewhere than the session', async () => {
+      mockPrisma.consultation.findUnique.mockResolvedValue({ ...session, date: d('2026-11-20T09:00:00Z') });
+      mockPrisma.consultation.findMany.mockResolvedValue([
+        { id: 'c1', date: d('2026-11-20T09:00:00Z'), advice: null, measurements: [] },
+      ]);
+      mockPrisma.measurement.findMany.mockImplementation(async (args: any) =>
+        args.distinct
+          ? [
+              { type: 'HEIGHT', value: new Prisma.Decimal(159), measuredAt: d('2026-09-01') },
+              { type: 'WEIGHT', value: new Prisma.Decimal(78.2), measuredAt: d('2026-10-01') },
+            ]
+          : [{ value: new Prisma.Decimal(159), measuredAt: d('2026-09-01') }],
+      );
+
+      const result = await service.findOne(user as any, 'c1');
+
+      expect(result.lastKnown).toEqual({
+        HEIGHT: { value: 159, measuredAt: d('2026-09-01') },
+        WEIGHT: { value: 78.2, measuredAt: d('2026-10-01') },
+      });
+      const query = mockPrisma.measurement.findMany.mock.calls.find(([args]: any[]) => args.distinct)![0];
+      expect(query.where).toEqual({
+        patientId: 'p1',
+        type: { in: ['WEIGHT', 'HEIGHT'] },
+        measuredAt: { lte: d('2026-11-20') },
+        OR: [{ consultationId: null }, { consultationId: { not: 'c1' } }],
+      });
+      expect(mockAccess.assertPatient).toHaveBeenCalledWith(user, 'p1');
     });
   });
 

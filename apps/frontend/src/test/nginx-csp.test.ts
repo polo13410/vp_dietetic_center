@@ -24,6 +24,11 @@ describe('nginx Content-Security-Policy', () => {
     expect(scriptSrc).not.toContain("'unsafe-eval'");
   });
 
+  it('lets the PDF renderer decode a PNG signature in a worker', () => {
+    // png-js inflates with fflate in a blob: worker; without it, a signed invoice never renders
+    expect(cspDirectives().get('worker-src')).toEqual(["'self'", 'blob:']);
+  });
+
   it('lets documents be previewed from memory', () => {
     expect(cspDirectives().get('frame-src')).toContain('blob:');
   });

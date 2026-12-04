@@ -38,8 +38,8 @@ export class UsersController {
   @Audited({ action: AuditAction.UPDATE, entity: 'user' })
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Mettre à jour un utilisateur (ADMIN)' })
-  update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.usersService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateUserDto, @CurrentUser() user: { id: string }) {
+    return this.usersService.update(id, dto, user.id);
   }
 
   @Post(':id/two-factor/reset')
@@ -54,7 +54,7 @@ export class UsersController {
   @Audited({ action: AuditAction.DELETE, entity: 'user' })
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Désactiver un utilisateur (ADMIN)' })
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.usersService.remove(id, user.id);
   }
 }

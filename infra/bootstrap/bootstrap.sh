@@ -102,7 +102,7 @@ ensure_secret() { # name, readers...
 has_version() { [ -n "$(gcloud secrets versions list "$1" --project "$PROJECT" --filter='state=ENABLED' --format='value(name)' --limit 1)" ]; }
 # hex: safe inside a connection URL. Strip CR too: openssl on Windows ends lines with CRLF.
 random() { openssl rand -hex 32 | tr -d '\r\n'; }
-# 32 bytes in base64: the AES-256 key of the Google Calendar refresh tokens
+# 32 bytes in base64: the AES-256 key of the 2FA secrets and Google Calendar refresh tokens
 random_key() { openssl rand -base64 32 | tr -d '\r\n'; }
 read_secret() { gcloud secrets versions access latest --secret "$1" --project "$PROJECT" | tr -d '\r\n'; }
 
@@ -115,7 +115,7 @@ for env in $ENVS; do
   ensure_secret "$env-jwt-secret" "$api"
   # Shared by the frontend's nginx and the API: the API refuses requests without it
   ensure_secret "$env-proxy-token" "$api" "$frontend"
-  # Encrypts the practitioners' Google Calendar refresh tokens in the database
+  # Encrypts the secrets of the authenticator apps and the Google Calendar refresh tokens in the database
   ensure_secret "$env-token-encryption-key" "$api"
   # One OAuth client per environment (sign-in and Google Calendar): staging's stays in « Testing »
   # in this project, prod's lives in its own project, published and verified by Google
@@ -125,7 +125,7 @@ for env in $ENVS; do
   # Values are piped straight into Secret Manager and never printed
   has_version "$env-jwt-secret" || random | gcloud secrets versions add "$env-jwt-secret" --data-file=- --project "$PROJECT" >/dev/null
   has_version "$env-proxy-token" || random | gcloud secrets versions add "$env-proxy-token" --data-file=- --project "$PROJECT" >/dev/null
-  # Never rotated by re-running: the stored tokens could no longer be read
+  # Never rotated by re-running: the stored secrets and tokens could no longer be read
   has_version "$env-token-encryption-key" ||
     random_key | gcloud secrets versions add "$env-token-encryption-key" --data-file=- --project "$PROJECT" >/dev/null
   if ! has_version "$env-db-password"; then

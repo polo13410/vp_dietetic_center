@@ -24,14 +24,14 @@ locals {
   # using it (instead of the service's uri) avoids a frontend <-> API dependency loop.
   api_url = "https://${var.env}-api-${data.google_project.this.number}.${var.region}.run.app"
 
-  # Google Calendar (lot 17): the API's settings when the sync is on. No background job: what
+  # Google Calendar (lot 17): the API's settings when the sync is on (its encryption key is always
+  # mounted: it encrypts the 2FA secrets too). No background job: what
   # Google did not take is sent again from the app (docs/AGENDA_GOOGLE.md), so nothing wakes the API.
   calendar_env = var.calendar_sync_enabled ? {
     CALENDAR_SYNC_ENABLED = "true"
   } : {}
   calendar_secrets = var.calendar_sync_enabled ? {
     GOOGLE_CLIENT_SECRET = "${var.env}-google-oauth-client-secret"
-    TOKEN_ENCRYPTION_KEY = "${var.env}-token-encryption-key"
   } : {}
 
   # Public "hello" image so the services can be created before the first real image exists.
@@ -262,6 +262,17 @@ resource "google_cloud_run_v2_service" "api" {
         value_source {
           secret_key_ref {
             secret  = "${var.env}-proxy-token"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        # Encrypts the secrets of the authenticator apps, and Google Calendar tokens when the sync
+        # is on: the API refuses to start without it
+        name = "TOKEN_ENCRYPTION_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = "${var.env}-token-encryption-key"
             version = "latest"
           }
         }

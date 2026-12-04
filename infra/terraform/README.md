@@ -82,14 +82,14 @@ patient ([docs/AGENDA_GOOGLE.md](../../docs/AGENDA_GOOGLE.md)). Off by default
    Audience check that the app is
    **In production** (in « Testing », refresh tokens expire after 7 days). It stays unverified:
    practitioners see Google's « unverified app » screen once, when they connect their calendar.
-2. Re-run bootstrap (Calendar API, `<env>-token-encryption-key`), then give `<env>-google-oauth-client-secret` the client secret of the
+2. Re-run bootstrap (Calendar API), then give `<env>-google-oauth-client-secret` the client secret of the
    same OAuth client as sign-in (bootstrap prints the command).
-3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret
-   and the encryption key. There is no background job (it kept the API awake around the clock):
+3. `terraform apply -var="env=$ENV" -var="calendar_sync_enabled=true"`: the API gets the secret. There is no background job (it kept the API awake around the clock):
    what Google did not take is sent again from the app, by the practitioner.
 
-Never rotate `<env>-token-encryption-key`: the stored refresh tokens could no longer be read and
-every practitioner would have to connect her calendar again.
+Never rotate `<env>-token-encryption-key`: the API always reads it (it encrypts the secrets of the
+authenticator apps too). The stored secrets and refresh tokens could no longer be read: everyone would
+have to set up her app again (an admin resets it) and every practitioner connect her calendar again.
 
 ## Database access
 
@@ -102,6 +102,14 @@ For a local admin session use the [Cloud SQL Auth Proxy](https://cloud.google.co
 
 Prerequisites: Terraform >= 1.7, `gcloud auth login` and `gcloud auth application-default login`
 as the project owner, bootstrap already run for the environment.
+
+The API always reads `<env>-token-encryption-key` (it encrypts the secrets of the authenticator
+apps). Check it has a version before applying, or the new revision cannot start; if the list is
+empty, re-run bootstrap, which creates it:
+
+```sh
+gcloud secrets versions list "$ENV-token-encryption-key" --project vp-dietetic-center --filter="state=ENABLED"
+```
 
 ```sh
 cd infra/terraform

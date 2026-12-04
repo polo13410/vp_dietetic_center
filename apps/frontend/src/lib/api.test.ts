@@ -1,0 +1,84 @@
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useAuthStore } from '../stores/authStore';
+
+import { api } from './api';
+
+/** Every call the API received: its URL and the access token it carried. */
+let calls: { url: string; token: string | undefined }[];
+let refreshOk: boolean;
+
+const reply = (config: InternalAxiosRequestConfig, status: number, data: unknown = {}): AxiosResponse => ({
+  data,
+  status,
+  statusText: String(status),
+  headers: {},
+  config,
+});
+
+/** A fake server: the access token « fresh » is valid, anything else is expired (401). */
+const adapter = async (config: InternalAxiosRequestConfig) => {
+  const url = config.url ?? '';
+  calls.push({ url, token: config.headers.Authorization as string | undefined });
+  if (url === '/auth/refresh') {
+    if (refreshOk) return reply(config, 200, { accessToken: 'fresh' });
+    // As axios rejects it: with its request, so the interceptor sees a 401 on /auth/refresh
+    throw new AxiosError('Session expirée', 'ERR_BAD_REQUEST', config, null, reply(config, 401));
+  }
+  if (config.headers.Authorization === 'Bearer fresh') return reply(config, 200, { url });
+  throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, reply(config, 401));
+};
+
+describe('api: renewing an expired access token', () => {
+  const logout = vi.fn();
+  const original = api.defaults.adapter;
+
+  beforeEach(() => {
+    calls = [];
+    logout.mockReset();
+    api.defaults.adapter = adapter;
+    useAuthStore.setState({ accessToken: 'expired', logout });
+  });
+
+  afterEach(() => {
+    api.defaults.adapter = original;
+  });
+
+  it('refreshes once for requests that fail together, then replays each with the new token', async () => {
+    refreshOk = true;
+
+    const [a, b] = await Promise.all([api.get('/patients'), api.get('/appointments')]);
+
+    expect(a.data).toEqual({ url: '/patients' });
+    expect(b.data).toEqual({ url: '/appointments' });
+    expect(calls.filter((c) => c.url === '/auth/refresh')).toHaveLength(1);
+    expect(calls.filter((c) => c.token === 'Bearer fresh').map((c) => c.url).sort()).toEqual([
+      '/appointments',
+      '/patients',
+    ]);
+    expect(useAuthStore.getState().accessToken).toBe('fresh');
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it('signs out and rejects every waiting request when the session is over', async () => {
+    refreshOk = false;
+
+    const results = await Promise.allSettled([api.get('/patients'), api.get('/appointments')]);
+
+    // Rejected with the refused refresh itself, not a crash of the interceptor
+    for (const result of results) {
+      expect(result.status).toBe('rejected');
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(AxiosError);
+      expect((result as PromiseRejectedResult).reason.response?.status).toBe(401);
+      expect((result as PromiseRejectedResult).reason.config?.url).toBe('/auth/refresh');
+    }
+    expect(calls.filter((c) => c.url === '/auth/refresh')).toHaveLength(1);
+    expect(logout).toHaveBeenCalled();
+
+    // The next expiry refreshes again: nothing stays stuck waiting
+    refreshOk = true;
+    useAuthStore.setState({ accessToken: 'expired' });
+    await expect(api.get('/patients')).resolves.toMatchObject({ data: { url: '/patients' } });
+  });
+});

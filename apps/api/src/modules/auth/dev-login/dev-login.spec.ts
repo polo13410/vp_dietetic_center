@@ -13,7 +13,7 @@ import { DevLoginModule, devLoginImport } from './dev-login.module';
 
 const env = { ...process.env };
 const setEnv = (values: Record<string, string | undefined>) => {
-  process.env = { ...env, JWT_SECRET: 'x'.repeat(64), ...values };
+  process.env = { ...env, JWT_SECRET: 'x'.repeat(64), TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), ...values };
   for (const [key, value] of Object.entries(values)) if (value === undefined) delete process.env[key];
 };
 

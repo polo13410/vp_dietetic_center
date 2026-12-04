@@ -269,6 +269,6 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 
 ## 8. Variables d'environnement
 
-Les modèles commentés sont dans `apps/api/.env.example` et `apps/frontend/.env.example`. En staging/prod, Terraform les fournit aux services Cloud Run, et les valeurs sensibles viennent de Secret Manager : `DATABASE_URL`, `JWT_SECRET`, `PROXY_TOKEN`, `GOOGLE_CLIENT_ID`, et pour Google Agenda `GOOGLE_CLIENT_SECRET` et `TOKEN_ENCRYPTION_KEY`. Google Agenda ajoute aussi `CALENDAR_SYNC_ENABLED` (avec la variable Terraform `calendar_sync_enabled`). Le frontend ne lit que `VITE_GOOGLE_CLIENT_ID`, fourni au build par la CD.
+Les modèles commentés sont dans `apps/api/.env.example` et `apps/frontend/.env.example`. En staging/prod, Terraform les fournit aux services Cloud Run, et les valeurs sensibles viennent de Secret Manager : `DATABASE_URL`, `JWT_SECRET`, `PROXY_TOKEN`, `GOOGLE_CLIENT_ID`, `TOKEN_ENCRYPTION_KEY` (chiffre les secrets de double authentification et les jetons Google Agenda ; obligatoire en production), et pour Google Agenda `GOOGLE_CLIENT_SECRET`. Google Agenda ajoute aussi `CALENDAR_SYNC_ENABLED` (avec la variable Terraform `calendar_sync_enabled`). Le frontend ne lit que `VITE_GOOGLE_CLIENT_ID`, fourni au build par la CD.
 
 Tests : `TEST_DATABASE_URL` (tests de l'API sur une vraie base, migrée, dédiée aux tests ; sans elle, ces tests sont sautés) et `E2E_DATABASE_URL` (tests de bout en bout, base reconstruite à chaque lancement ; par défaut `vp_e2e` en local).

@@ -82,14 +82,19 @@ export class UsersService {
     });
   }
 
-  async update(id: string, dto: UpdateUserDto) {
+  /** Never one’s own role: the only admin could otherwise leave nobody to manage the accounts. */
+  async update(id: string, dto: UpdateUserDto, byUserId: string) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
+    if (id === byUserId && dto.role !== undefined && dto.role !== user.role) {
+      throw new BadRequestException('Vous ne pouvez pas changer votre propre rôle.');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
-        data: dto,
+        // A new address is a new Google account: its first sign-in binds it again
+        data: { ...dto, ...(dto.email !== undefined && dto.email !== user.email && { googleId: null }) },
         select: {
           id: true,
           email: true,
@@ -109,7 +114,9 @@ export class UsersService {
     });
   }
 
-  async remove(id: string) {
+  /** Never oneself, for the same reason. */
+  async remove(id: string, byUserId: string) {
+    if (id === byUserId) throw new BadRequestException('Vous ne pouvez pas désactiver votre propre compte.');
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
     return this.prisma.user.update({

@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -108,13 +107,5 @@ export class PatientsController {
   @ApiOperation({ summary: 'Supprimer définitivement un patient archivé (ses factures émises restent)' })
   purge(@Param('id') id: string, @Body() dto: PurgePatientDto, @CurrentUser() user: any) {
     return this.purgeService.purge(id, dto.confirmName, user);
-  }
-
-  @Delete(':id')
-  @Audited({ action: AuditAction.DELETE, entity: 'patient', patientId: 'param:id' })
-  @Roles(UserRole.PRATICIENNE)
-  @ApiOperation({ summary: 'Supprimer un patient (suppression logique)' })
-  remove(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.patientsService.remove(id, user);
   }
 }

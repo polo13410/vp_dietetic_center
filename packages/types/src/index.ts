@@ -587,7 +587,6 @@ export interface CreateTaskDto {
   description?: string;
   patientId?: string;
   appointmentId?: string;
-  assignedToId?: string;
   priority?: TaskPriority;
   dueAt?: string;
 }

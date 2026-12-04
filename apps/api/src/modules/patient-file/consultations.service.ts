@@ -167,14 +167,23 @@ export class ConsultationsService {
       })),
     };
     if (!dto.appointmentId) return this.prisma.consultation.create({ data });
-    const [session] = await this.prisma.$transaction([
-      this.prisma.consultation.create({ data }),
-      this.prisma.appointment.update({
-        where: { id: dto.appointmentId },
-        data: { status: AppointmentStatus.COMPLETED },
-      }),
-    ]);
-    return session;
+    try {
+      const [session] = await this.prisma.$transaction([
+        this.prisma.consultation.create({ data }),
+        this.prisma.appointment.update({
+          where: { id: dto.appointmentId },
+          data: { status: AppointmentStatus.COMPLETED },
+        }),
+      ]);
+      return session;
+    } catch (error) {
+      // Started twice at once (double tap): the other request created it, the unique index refused this one
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existing = await this.prisma.consultation.findUnique({ where: { appointmentId: dto.appointmentId } });
+        if (existing) return existing;
+      }
+      throw error;
+    }
   }
 
   /**

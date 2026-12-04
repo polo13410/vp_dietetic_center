@@ -1,5 +1,6 @@
 import { devLoginEnabled } from '../modules/auth/dev-login/dev-login-enabled';
 import { googleCalendarConfig } from '../modules/google-calendar/google-calendar-config';
+import { parseTokenKey } from '../modules/google-calendar/token-crypto';
 
 /**
  * The JWT signing secret. A known default is only acceptable in development: in production a
@@ -11,6 +12,20 @@ function jwtSecret(): string {
     throw new Error('JWT_SECRET must be set (at least 32 characters) in production');
   }
   return secret ?? 'dev-secret-change-in-prod';
+}
+
+/**
+ * The key encrypting the secrets of the authenticator apps (and Google’s refresh tokens) in the
+ * database, so a dump alone never gives anyone’s second step. Required in production; a fixed
+ * key elsewhere, so development and tests need nothing.
+ */
+function twoFactorKey(): Buffer {
+  const key = process.env.TOKEN_ENCRYPTION_KEY?.trim();
+  if (key) return parseTokenKey(key);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (openssl rand -base64 32)');
+  }
+  return Buffer.alloc(32, 'dev-two-factor-key');
 }
 
 export const configuration = () => ({
@@ -26,6 +41,10 @@ export const configuration = () => ({
     expiresIn: process.env.JWT_EXPIRES_IN ?? '15m',
     // Length of a session (a working day). Counted from sign-in: refreshing does not extend it.
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '10h',
+  },
+
+  twoFactor: {
+    key: twoFactorKey(),
   },
 
   google: {

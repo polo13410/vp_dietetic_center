@@ -4,18 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configuration } from '../../config/configuration';
 import { createMockUser, mockPrisma } from '../../test/setup';
+import { decryptToken, encryptToken } from '../google-calendar/token-crypto';
 
 import { ACCOUNT_DISABLED, AuthService, CHALLENGE_EXPIRED, NOT_REGISTERED, WRONG_CODE } from './auth.service';
 import { codeAt, hashRecoveryCode, stepAt } from './two-factor/totp';
 
-const settings: Record<string, string> = {
+const KEY = Buffer.alloc(32, 7);
+const settings: Record<string, unknown> = {
+  'twoFactor.key': KEY,
   'jwt.secret': 'test-jwt-secret',
   'jwt.expiresIn': '15m',
   'jwt.refreshExpiresIn': '10h',
   'google.clientId': 'client-id',
 };
 const config = {
-  get: vi.fn((key: string, fallback?: string) => settings[key] ?? fallback),
+  get: vi.fn((key: string, fallback?: unknown) => settings[key] ?? fallback),
   getOrThrow: vi.fn((key: string) => settings[key]),
 };
 
@@ -119,8 +122,11 @@ describe('AuthService Google sign-in', () => {
       where: { id: googleUser.id },
       data: { googleId: 'google-sub', avatarUrl: null },
     });
-    const secret = mockPrisma.user.update.mock.calls[1][0].data.twoFactorSecret;
+    // Stored encrypted: a database dump does not give the secret of her app
+    const stored = mockPrisma.user.update.mock.calls[1][0].data.twoFactorSecret;
+    const secret = decryptToken(stored, KEY);
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(stored).not.toContain(secret);
     expect(result).toEqual({
       twoFactor: 'setup',
       challengeToken: expect.any(String),
@@ -130,10 +136,22 @@ describe('AuthService Google sign-in', () => {
   });
 
   it('keeps the secret not yet confirmed, so what she already scanned still works', async () => {
-    findByEmail.mockResolvedValue({ ...googleUser, googleId: 'google-sub', twoFactorSecret: 'PENDINGSECRET' });
+    findByEmail.mockResolvedValue({
+      ...googleUser,
+      googleId: 'google-sub',
+      twoFactorSecret: encryptToken('PENDINGSECRET', KEY),
+    });
     const result = await service.validateGoogleToken('id-token');
     expect(mockPrisma.user.update).not.toHaveBeenCalled();
     expect(result.setup?.secret).toBe('PENDINGSECRET');
+  });
+
+  it('gives a new secret when the unconfirmed one cannot be read (saved in clear by an older version)', async () => {
+    findByEmail.mockResolvedValue({ ...googleUser, googleId: 'google-sub', twoFactorSecret: 'PENDINGSECRET' });
+    const result = await service.validateGoogleToken('id-token');
+    const stored = mockPrisma.user.update.mock.calls[0][0].data.twoFactorSecret;
+    expect(decryptToken(stored, KEY)).toBe(result.setup?.secret);
+    expect(result.setup?.secret).not.toBe('PENDINGSECRET');
   });
 
   it('asks for the code of her app once it is set up', async () => {
@@ -146,6 +164,15 @@ describe('AuthService Google sign-in', () => {
     const result = await service.validateGoogleToken('id-token');
     expect(result).toEqual({ twoFactor: 'verify', challengeToken: expect.any(String) });
     expect(mockPrisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses another Google account with her address once hers is bound', async () => {
+    findByEmail.mockResolvedValue({ ...googleUser, googleId: 'her-google-sub' });
+    await expect(service.validateGoogleToken('id-token')).rejects.toThrow(
+      new UnauthorizedException(NOT_REGISTERED),
+    );
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(jwt.sign).not.toHaveBeenCalled();
   });
 
   it('refuses an address nobody registered, without creating an account', async () => {
@@ -186,7 +213,7 @@ describe('AuthService two-step verification', () => {
   const secret = 'JBSWY3DPEHPK3PXP';
   const now = new Date('2026-11-20T08:00:00Z');
   const enrolled = createMockUser({
-    twoFactorSecret: secret,
+    twoFactorSecret: encryptToken(secret, KEY),
     twoFactorEnabledAt: new Date('2026-11-01T08:00:00Z'),
     twoFactorLastStep: null as number | null,
     twoFactorRecoveryCodes: [hashRecoveryCode('AAAA-BBBB'), hashRecoveryCode('CCCC-DDDD')],
@@ -292,6 +319,18 @@ describe('AuthService two-step verification', () => {
     expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
   });
 
+  it('refuses app codes for a secret it cannot decrypt, but still takes a recovery code', async () => {
+    const token = await challengeFor(enrolled);
+    for (const unreadable of [encryptToken(secret, Buffer.alloc(32, 8)), secret]) {
+      mockPrisma.user.findUnique.mockResolvedValue({ ...enrolled, twoFactorSecret: unreadable });
+      await expect(service.completeTwoFactor(token, codeAt(secret, stepAt()))).rejects.toThrow(WRONG_CODE);
+    }
+    expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
+
+    await service.completeTwoFactor(token, 'AAAA-BBBB');
+    expect(mockPrisma.refreshToken.create).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a user deactivated between the two steps', async () => {
     const token = await challengeFor(enrolled);
     mockPrisma.user.findUnique.mockResolvedValue({ ...enrolled, isActive: false });
@@ -337,6 +376,19 @@ describe('configuration', () => {
     process.env.JWT_SECRET = 'too-short';
     expect(() => configuration()).toThrow(/JWT_SECRET/);
     process.env.JWT_SECRET = 'x'.repeat(64);
+    process.env.TOKEN_ENCRYPTION_KEY = KEY.toString('base64');
     expect(configuration().jwt.secret).toHaveLength(64);
+  });
+
+  it('refuses to start in production without the key of the 2FA secrets, not elsewhere', () => {
+    process.env.JWT_SECRET = 'x'.repeat(64);
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    process.env.NODE_ENV = 'production';
+    expect(() => configuration()).toThrow(/TOKEN_ENCRYPTION_KEY/);
+    process.env.TOKEN_ENCRYPTION_KEY = KEY.toString('base64');
+    expect(configuration().twoFactor.key).toEqual(KEY);
+    process.env.NODE_ENV = 'development';
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    expect(configuration().twoFactor.key).toHaveLength(32);
   });
 });

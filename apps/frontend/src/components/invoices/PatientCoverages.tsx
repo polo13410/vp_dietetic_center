@@ -1,4 +1,5 @@
 import type { CreateCoverageDto } from '@vp/types';
+import { format } from 'date-fns';
 import { HandCoins, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
@@ -124,7 +125,7 @@ export function CoverageSummary({ coverage }: { coverage: PatientCoverageDto }) 
       ? `${coverage.coveredSessions} séance${coverage.coveredSessions > 1 ? 's' : ''} sur ${coverage.maxSessions} prise${coverage.maxSessions > 1 ? 's' : ''} en charge`
       : `${coverage.coveredSessions} séance${coverage.coveredSessions > 1 ? 's' : ''} prise${coverage.coveredSessions > 1 ? 's' : ''} en charge`;
   const over = coverage.maxSessions !== null && coverage.coveredSessions >= coverage.maxSessions;
-  const ended = !!coverage.endDate && coverage.endDate.slice(0, 10) < new Date().toISOString().slice(0, 10);
+  const ended = !!coverage.endDate && coverage.endDate.slice(0, 10) < format(new Date(), 'yyyy-MM-dd'); // today in Paris, not in UTC
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="flex flex-wrap items-center gap-2 text-base font-medium">

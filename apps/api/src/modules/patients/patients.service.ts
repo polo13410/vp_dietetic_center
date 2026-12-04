@@ -308,16 +308,6 @@ export class PatientsService {
     });
   }
 
-  async remove(id: string, user: User) {
-    const patient = await this.findOneRaw(id);
-    this.access.assertOwner(user, patient.practitionerId);
-
-    return this.prisma.patient.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
-  }
-
   /** The audit trail of one patient's file, for their practitioner. */
   async accessLog(id: string, user: AccessUser) {
     await this.access.assertPatient(user, id);

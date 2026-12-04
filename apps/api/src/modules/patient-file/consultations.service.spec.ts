@@ -251,6 +251,27 @@ describe('ConsultationsService', () => {
       expect(mockPrisma.consultation.create).not.toHaveBeenCalled();
     });
 
+    it('returns the session created by a simultaneous start, not an error', async () => {
+      mockPrisma.consultation.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(session);
+      mockPrisma.appointment.findUniqueOrThrow.mockResolvedValue({ startAt: new Date(), status: 'CONFIRMED' });
+      mockPrisma.$transaction.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: '6' }),
+      );
+      await expect(service.create(user as any, 'p1', { appointmentId: 'a1' })).resolves.toBe(session);
+    });
+
+    it('re-throws any other database error, and a duplicate with no session to return', async () => {
+      mockPrisma.appointment.findUniqueOrThrow.mockResolvedValue({ startAt: new Date(), status: 'CONFIRMED' });
+      const other = new Prisma.PrismaClientKnownRequestError('Foreign key', { code: 'P2003', clientVersion: '6' });
+      mockPrisma.consultation.findUnique.mockResolvedValue(null);
+      mockPrisma.$transaction.mockRejectedValueOnce(other);
+      await expect(service.create(user as any, 'p1', { appointmentId: 'a1' })).rejects.toBe(other);
+
+      const duplicate = new Prisma.PrismaClientKnownRequestError('Unique', { code: 'P2002', clientVersion: '6' });
+      mockPrisma.$transaction.mockRejectedValueOnce(duplicate);
+      await expect(service.create(user as any, 'p1', { appointmentId: 'a1' })).rejects.toBe(duplicate);
+    });
+
     it('refuses a cancelled appointment', async () => {
       mockPrisma.consultation.findUnique.mockResolvedValue(null);
       mockPrisma.appointment.findUniqueOrThrow.mockResolvedValue({ startAt: new Date(), status: 'CANCELLED' });

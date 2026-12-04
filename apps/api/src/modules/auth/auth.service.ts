@@ -7,6 +7,7 @@ import { User } from '@prisma/client';
 import { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { decryptToken, encryptToken } from '../google-calendar/token-crypto';
 import { UsersService } from '../users/users.service';
 
 import {
@@ -42,6 +43,8 @@ export interface TwoFactorChallenge {
 @Injectable()
 export class AuthService {
   private readonly googleClient: OAuth2Client;
+  /** Encrypts the secrets of the authenticator apps stored in the database */
+  private readonly secretKey: Buffer;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -50,6 +53,7 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {
     this.googleClient = new OAuth2Client(this.config.get<string>('google.clientId'));
+    this.secretKey = this.config.getOrThrow<Buffer>('twoFactor.key');
   }
 
   /**
@@ -143,7 +147,8 @@ export class AuthService {
 
     const user = await this.findRegisteredUser(payload.email);
 
-    // Binds the Google account to the user on her first Google sign-in
+    // Bound at her first Google sign-in: another Google account with this address is refused
+    if (user.googleId && user.googleId !== payload.sub) throw new UnauthorizedException(NOT_REGISTERED);
     if (!user.googleId) {
       await this.prisma.user.update({
         where: { id: user.id },
@@ -166,7 +171,9 @@ export class AuthService {
     if (!user.twoFactorSecret) throw new UnauthorizedException(CHALLENGE_EXPIRED);
 
     const enrolling = !user.twoFactorEnabledAt;
-    const step = verifyCode(user.twoFactorSecret, code, user.twoFactorLastStep);
+    // An unreadable secret matches no code of her app, but her recovery codes still work
+    const secret = this.readSecret(user.twoFactorSecret);
+    const step = secret === null ? null : verifyCode(secret, code, user.twoFactorLastStep);
     let recoveryCodes: string[] | undefined;
 
     if (step !== null) {
@@ -227,11 +234,15 @@ export class AuthService {
     );
     if (user.twoFactorEnabledAt && user.twoFactorSecret) return { twoFactor: 'verify', challengeToken };
 
-    // The same secret until she confirms it, so a second try works with what she already scanned
-    let secret = user.twoFactorSecret;
+    // The same secret until she confirms it, so a second try works with what she already scanned.
+    // Unreadable (written by an older version, another key): never confirmed, so a new one is safe.
+    let secret = user.twoFactorSecret ? this.readSecret(user.twoFactorSecret) : null;
     if (!secret) {
       secret = generateSecret();
-      await this.prisma.user.update({ where: { id: user.id }, data: { twoFactorSecret: secret } });
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { twoFactorSecret: encryptToken(secret, this.secretKey) },
+      });
     }
     return { twoFactor: 'setup', challengeToken, setup: { secret, otpauthUrl: otpauthUrl(secret, user.email) } };
   }
@@ -245,6 +256,15 @@ export class AuthService {
       return payload.sub;
     } catch {
       throw new UnauthorizedException(CHALLENGE_EXPIRED);
+    }
+  }
+
+  /** The stored secret of her app, decrypted; null when unreadable (other key, altered, in clear). */
+  private readSecret(stored: string): string | null {
+    try {
+      return decryptToken(stored, this.secretKey);
+    } catch {
+      return null;
     }
   }
 

@@ -331,20 +331,6 @@ describe('PatientsService', () => {
     });
   });
 
-  describe('remove', () => {
-    it('soft deletes by setting deletedAt', async () => {
-      mockPrisma.patient.findUnique.mockResolvedValue({ id: 'p1', practitionerId: user.id });
-      mockPrisma.patient.update.mockResolvedValue({});
-
-      await service.remove('p1', user as any);
-
-      expect(mockPrisma.patient.update).toHaveBeenCalledWith({
-        where: { id: 'p1' },
-        data: { deletedAt: expect.any(Date) },
-      });
-    });
-  });
-
   describe('assistant (record-only access)', () => {
     const assistant = createMockUser({ id: 'assist-1', role: UserRole.ASSISTANTE });
     const patientRow = {
@@ -389,7 +375,6 @@ describe('PatientsService', () => {
       await expect(service.update('p1', { firstName: 'X' }, assistant as any)).rejects.toThrow(
         ForbiddenException,
       );
-      await expect(service.remove('p1', assistant as any)).rejects.toThrow(ForbiddenException);
       await expect(service.setArchived('p1', true, assistant as any)).rejects.toThrow(
         ForbiddenException,
       );

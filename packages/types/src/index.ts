@@ -1296,3 +1296,81 @@ export interface AppointmentSearchDto {
   durationMin?: number;
   durationMax?: number;
 }
+
+// ─── Patient export (right of access) ───────────────────────────────────────────
+
+/**
+ * GET /patients/:id/export: everything stored about a patient (RGPD art. 15, nLPD art. 25),
+ * clinical texts in clear, oldest records first. Dates are ISO strings; amounts in cents.
+ */
+export interface PatientExportDto {
+  firstName: string;
+  lastName: string;
+  sex: `${Sex}` | null;
+  dateOfBirth: string | null;
+  birthDateEstimated: boolean;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  zipCode: string | null;
+  city: string | null;
+  familySituation: string | null;
+  profession: string | null;
+  gpName: string | null;
+  consultationReason: string | null;
+  referralSource: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  practitioner: { firstName: string; lastName: string; practice: { practiceName: string | null } | null };
+  consents: { type: string; version: string; givenAt: string; revokedAt: string | null; evidence: string | null }[];
+  appointments: {
+    startAt: string;
+    duration: number;
+    type: `${AppointmentType}`;
+    status: `${AppointmentStatus}`;
+    reason: string | null;
+    cancelReason: string | null;
+  }[];
+  consultations: {
+    date: string;
+    formulaLabel: string | null;
+    habits: string | null;
+    sessionWork: string | null;
+    advice: string | null;
+    priceCents: number | null;
+    discountCents: number | null;
+    discountReason: string | null;
+    payerCents: number | null;
+    patientCents: number | null;
+    paymentMethod: `${PaymentMethod}`;
+    payer: { name: string } | null;
+    invoiceLines: { amountCents: number; invoice: { number: string; issuedAt: string; currency: Currency } }[];
+  }[];
+  measurements: { measuredAt: string; type: string; value: number; note: string | null }[];
+  fileEntries: { date: string; field: `${FileField}`; content: string }[];
+  lifeEvents: { date: string; category: string | null; title: string }[];
+  gpReports: { date: string; status: `${GpReportStatus}`; sentAt: string | null; content: string }[];
+  documents: { createdAt: string; name: string; type: `${DocumentType}`; description: string | null }[];
+  tasks: { createdAt: string; title: string; description: string | null; status: `${TaskStatus}`; dueAt: string | null }[];
+  coverages: {
+    payer: { name: string };
+    kind: ShareKind;
+    value: number;
+    maxSessions: number | null;
+    startDate: string | null;
+    endDate: string | null;
+    coverageNumber: string | null;
+  }[];
+  invoices: {
+    number: string;
+    type: `${InvoiceType}`;
+    issuedAt: string;
+    serviceLabel: string;
+    serviceDate: string;
+    amountCents: number;
+    currency: Currency;
+    paymentMethod: `${PaymentMethod}`;
+    cancelledAt: string | null;
+  }[];
+}

@@ -47,6 +47,9 @@ const STATUS_CONFIG: Record<string, { label: string; tone: BadgeTone }> = {
   DEFAULT: { label: 'Par défaut', tone: 'success' },
 };
 
+/** « Planifié », « Ordonnance »… (the code itself when unknown) */
+export const statusLabel = (status: string) => STATUS_CONFIG[status]?.label ?? status;
+
 interface StatusBadgeProps {
   status: string;
   /** Overrides the label (e.g. a status the table does not know yet) */

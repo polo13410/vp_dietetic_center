@@ -195,7 +195,7 @@ function PatientHeader({
             <Button variant="outline" onClick={() => setBooking(true)}>
               <CalendarPlus aria-hidden /> Prendre rendez-vous
             </Button>
-            {!isAssistant && <MoreMenu patient={patient} appointments={appointments} />}
+            {!isAssistant && <MoreMenu patient={patient} />}
           </>
         }
       />
@@ -208,9 +208,8 @@ function PatientHeader({
  * Secondary actions: the access history, the PDF export, archive or unarchive (confirmed), and for
  * an archived patient the permanent deletion.
  */
-function MoreMenu({ patient, appointments }: { patient: Patient; appointments: PatientAppointment[] }) {
+function MoreMenu({ patient }: { patient: Patient }) {
   const queryClient = useQueryClient();
-  const { data: sessions = [] } = useConsultations(patient.id);
   const [confirm, setConfirm] = useState(false);
   const [accessLog, setAccessLog] = useState(false);
   const [purging, setPurging] = useState(false);
@@ -232,7 +231,7 @@ function MoreMenu({ patient, appointments }: { patient: Patient; appointments: P
     setExporting(true);
     try {
       const { exportPatientPdf } = await import('../../lib/pdf-export');
-      await exportPatientPdf(patient, appointments, sessions);
+      await exportPatientPdf(patient.id);
     } catch {
       toast({ title: 'Le PDF n’a pas pu être créé. Réessayez.', variant: 'destructive' });
     } finally {

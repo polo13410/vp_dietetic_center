@@ -2,9 +2,11 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -13,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction } from '@prisma/client';
 import { UserRole } from '@prisma/client';
 
+import type { AccessUser } from '../../common/access/patient-access.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
@@ -54,6 +57,15 @@ export class PatientsController {
   @ApiOperation({ summary: 'Fiche patient complète' })
   findOne(@Param('id') id: string, @CurrentUser() user: any) {
     return this.patientsService.findOne(id, user);
+  }
+
+  @Get(':id/export')
+  @Header('Cache-Control', 'private, no-store')
+  @Audited({ action: AuditAction.EXPORT, entity: 'patient', patientId: 'param:id' })
+  @Roles(UserRole.PRATICIENNE)
+  @ApiOperation({ summary: 'Toutes les données du patient (droit d’accès), pour le PDF du dossier' })
+  exportAll(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: AccessUser) {
+    return this.patientsService.exportAll(id, user);
   }
 
   @Get(':id/access-log')

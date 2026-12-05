@@ -117,8 +117,8 @@ for env in $ENVS; do
   ensure_secret "$env-proxy-token" "$api" "$frontend"
   # Encrypts the secrets of the authenticator apps and the Google Calendar refresh tokens in the database
   ensure_secret "$env-token-encryption-key" "$api"
-  # One OAuth client per environment (sign-in and Google Calendar): staging's stays in « Testing »
-  # in this project, prod's lives in its own project, published and verified by Google
+  # One OAuth client per environment (sign-in and Google Calendar), both in this project and
+  # sharing its consent screen (infra/terraform/README.md)
   ensure_secret "$env-google-oauth-client-id" "$api"
   ensure_secret "$env-google-oauth-client-secret" "$api"
 
@@ -139,7 +139,7 @@ for env in $ENVS; do
       gcloud secrets versions add "$env-db-url" --data-file=- --project "$PROJECT" >/dev/null
   fi
   # Once: staging keeps the client it had when both environments shared one (google-oauth-*).
-  # Prod never takes it: its client is the one of the prod OAuth project.
+  # Prod never takes it: it has a client of its own.
   if [ "$env" = staging ]; then
     for part in id secret; do
       if ! has_version "staging-google-oauth-client-$part" && has_version "google-oauth-client-$part" 2>/dev/null; then

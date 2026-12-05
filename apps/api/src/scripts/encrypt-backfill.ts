@@ -22,17 +22,25 @@ export async function encryptBackfill(base: PrismaClient): Promise<number> {
   let encrypted = 0;
   for (const [model, fields] of Object.entries(ENCRYPTED_FIELDS)) {
     const table = modelOf(model).dbName ?? model;
-    for (const field of fields) {
-      const column = columnOf(model, field);
-      // Raw SQL: the encrypting client refuses a filter on an encrypted column
-      const rows = await base.$queryRawUnsafe<{ id: string; value: string }[]>(
-        `SELECT "id", "${column}" AS value FROM "${table}" WHERE "${column}" NOT LIKE '${ENCRYPTED_PREFIX}%'`,
+    const columns = fields.map((field) => columnOf(model, field));
+    const inClear = (column: string) => `"${column}" NOT LIKE '${ENCRYPTED_PREFIX}%'`;
+    // Raw SQL: the encrypting client refuses a filter on an encrypted column
+    const rows = await base.$queryRawUnsafe<Record<string, string | null>[]>(
+      `SELECT "id", ${fields.map((f, i) => `"${columns[i]}" AS "${f}"`).join(', ')} FROM "${table}"
+       WHERE ${columns.map(inClear).join(' OR ')}`,
+    );
+    const delegate = (db as unknown as Record<string, { update(args: object): Promise<unknown> }>)[
+      model[0].toLowerCase() + model.slice(1)
+    ];
+    // All the row's texts in one update: the constraints check the whole new row
+    for (const row of rows) {
+      const data = Object.fromEntries(
+        fields.filter((f) => row[f] !== null && !row[f]!.startsWith(ENCRYPTED_PREFIX)).map((f) => [f, row[f]]),
       );
-      const delegate = (db as unknown as Record<string, { update(args: object): Promise<unknown> }>)[
-        model[0].toLowerCase() + model.slice(1)
-      ];
-      for (const row of rows) await delegate.update({ where: { id: row.id }, data: { [field]: row.value } });
-      encrypted += rows.length;
+      await delegate.update({ where: { id: row.id }, data });
+      encrypted += Object.keys(data).length;
+    }
+    for (const column of columns) {
       await base.$executeRawUnsafe(`ALTER TABLE "${table}" VALIDATE CONSTRAINT "${table}_${column}_encrypted"`);
     }
   }

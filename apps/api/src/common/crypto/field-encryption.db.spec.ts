@@ -60,10 +60,10 @@ describe.skipIf(!url)('field encryption on a real database', () => {
     const run = (sql: string) => raw.$executeRawUnsafe(sql);
     await run(`INSERT INTO "user" (id, email, first_name, last_name, role, updated_at)
       VALUES ('u-1', 'praticienne@test.local', 'Valérie', 'Dupont', 'PRATICIENNE', now())`);
-    await run(`INSERT INTO patient (id, practitioner_id, first_name, last_name, consultation_reason, updated_at)
-      VALUES ('p-1', 'u-1', 'Martine', 'Roux', 'Perte de poids', now())`);
-    await run(`INSERT INTO consultation (id, patient_id, practitioner_id, date, habits, updated_at)
-      VALUES ('c-old', 'p-1', 'u-1', '2026-11-24 09:00', 'Grignote le soir', now())`);
+    await run(`INSERT INTO patient (id, practitioner_id, first_name, last_name, consultation_reason, family_situation, updated_at)
+      VALUES ('p-1', 'u-1', 'Martine', 'Roux', 'Perte de poids', 'Mariée', now())`);
+    await run(`INSERT INTO consultation (id, patient_id, practitioner_id, date, habits, advice, updated_at)
+      VALUES ('c-old', 'p-1', 'u-1', '2026-11-24 09:00', 'Grignote le soir', 'Fruits', now())`);
 
     copyMigration(MIGRATION);
     deploy();
@@ -87,8 +87,9 @@ describe.skipIf(!url)('field encryption on a real database', () => {
     ).rejects.toThrow(/file_entry_content_encrypted/);
   });
 
+  // Several texts on a row: one update for the row, the constraints checking the whole new row
   it('encrypts the texts written before, then validates the constraints; a second run does nothing', async () => {
-    expect(await encryptBackfill(raw)).toBe(2);
+    expect(await encryptBackfill(raw)).toBe(4);
     expect(await stored('consultation', 'habits', 'c-old')).toMatch(/^enc1\./);
     expect(await stored('patient', 'consultation_reason', 'p-1')).toMatch(/^enc1\./);
     const unvalidated = await raw.$queryRawUnsafe<unknown[]>(
@@ -99,6 +100,8 @@ describe.skipIf(!url)('field encryption on a real database', () => {
 
     const patient = await db.patient.findUniqueOrThrow({ where: { id: 'p-1' }, include: { consultations: true } });
     expect(patient.consultationReason).toBe('Perte de poids');
+    expect(patient.familySituation).toBe('Mariée');
+    expect(patient.consultations[0].advice).toBe('Fruits');
     expect(patient.consultations[0].habits).toBe('Grignote le soir');
   });
 

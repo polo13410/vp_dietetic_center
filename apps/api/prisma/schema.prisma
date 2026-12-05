@@ -9,6 +9,12 @@ datasource db {
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
+/// Where the practitioner works: sets her identifiers (SIRET/ADELI/RPPS or GLN/RCC) and her currency
+enum Country {
+  FR
+  CH
+}
+
 enum UserRole {
   ADMIN
   PRATICIENNE
@@ -228,12 +234,18 @@ model PractitionerProfile {
   userId        String   @unique @map("user_id")
   /// Name printed on the invoices ("Valérie Pera, diététicienne")
   practiceName  String?  @map("practice_name")
+  /// FR: euros, SIRET/ADELI/RPPS. CH: francs, GLN/RCC.
+  country       Country  @default(FR)
   /// 14 digits, Luhn checked. A practice may have its own (Practice.siret).
   siret         String?
   /// ADELI: 9 digits
   adeli         String?
   /// RPPS: 11 digits
   rpps          String?
+  /// CH: GLN, 13 digits (GS1 check digit)
+  gln           String?
+  /// CH: RCC/ZSR number of SASIS, a letter and 6 digits ("H123456")
+  rcc           String?
   /// VAT mention, typed by the practitioner (e.g. "TVA non applicable, art. 261-4-1° du CGI")
   vatMention    String?  @map("vat_mention") @db.Text
   /// Free text at the bottom of the invoices
@@ -361,7 +373,6 @@ model Patient {
   archivedAt DateTime? @map("archived_at")
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
 
   // Relations
   practitioner  User              @relation("PractitionerPatients", fields: [practitionerId], references: [id])
@@ -691,6 +702,8 @@ model Invoice {
   issuedAt       DateTime         @map("issued_at")
   /// Negative for a credit note. Patient invoices: the patient part of the session.
   amountCents    Int              @map("amount_cents")
+  /// ISO 4217, from her country at issue: EUR or CHF
+  currency       String           @default("EUR") @db.Char(3)
   /// Payer invoices: NONE (their payment is followed with paidAt)
   paymentMethod  PaymentMethod    @map("payment_method")
 
@@ -729,6 +742,8 @@ model Invoice {
   siret           String?
   adeli           String?
   rpps            String?
+  gln             String?
+  rcc             String?
   vatMention      String? @map("vat_mention") @db.Text
   invoiceFooter   String? @map("invoice_footer") @db.Text
   /// Her signature at issue (null: none, or issued before signatures)

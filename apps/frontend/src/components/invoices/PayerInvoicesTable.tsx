@@ -17,6 +17,7 @@ import {
   useCorrectInvoice,
   useSetPayerInvoicePaid,
 } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
 import { cn, formatLongDate, todayISO } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -60,7 +61,13 @@ const FILTERS: Record<Column, ColumnFilterDef> = {
   issuedAt: { type: 'date' },
   payer: { type: 'text' },
   period: { type: 'date' },
-  amount: { type: 'number', unit: '€' },
+  // a getter: the currency is known once /me is loaded
+  amount: {
+    type: 'number',
+    get unit() {
+      return currencySymbol();
+    },
+  },
   status: { type: 'enum', options: STATUSES },
 };
 
@@ -163,7 +170,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
-                    <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents)}</span>
+                    <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents, invoice.currency)}</span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <InvoiceStatusBadge invoice={invoice} />
@@ -243,7 +250,7 @@ function PaidDialog({ invoice, onClose }: { invoice: PayerInvoiceListItemDto; on
         <DialogHeader>
           <DialogTitle>Règlement de la facture n° {invoice.number}</DialogTitle>
           <DialogDescription>
-            {invoice.payerName} · {formatAmount(invoice.amountCents)}
+            {invoice.payerName} · {formatAmount(invoice.amountCents, invoice.currency)}
           </DialogDescription>
         </DialogHeader>
         <Field label="Réglée le">

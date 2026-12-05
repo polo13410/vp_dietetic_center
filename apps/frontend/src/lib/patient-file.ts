@@ -19,6 +19,7 @@ import type {
 import type { BadgeTone } from '../components/shared/StatusBadge';
 
 import api from './api';
+import { currencySymbol } from './money';
 
 // ─── Types (as returned by the API) ──────────────────────────────────────────
 
@@ -283,7 +284,7 @@ export function missingMessage(missing: MissingData[], figure: 'bmi' | 'bmr'): s
 
 /** A price in cents as « 50 € ». */
 export function formatPrice(cents: number): string {
-  return `${(cents / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`;
+  return `${(cents / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${currencySymbol()}`;
 }
 
 export function formatMetric(type: MetricType, value: number): string {

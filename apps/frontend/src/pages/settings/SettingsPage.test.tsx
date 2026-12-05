@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ActivityDto, FormulaDto, MeDto, PracticeDto } from '@vp/types';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,14 +28,18 @@ const practitioner: MeDto = {
   theme: 'SYSTEM',
   twoFactorEnabledAt: '2026-11-26T09:00:00.000Z',
   recoveryCodesLeft: 9,
+  currency: 'EUR',
   ui: { tables: {} },
 };
 
-const activity: ActivityDto = {
+const frenchActivity: ActivityDto = {
   practiceName: 'Valérie Dupont, diététicienne',
   siret: '91234567800011',
+  country: 'FR',
   adeli: '139512345',
   rpps: null,
+  gln: null,
+  rcc: null,
   signature: null,
   vatMention: 'TVA non applicable, article 261-4-1° du CGI',
   invoiceFooter: null,
@@ -60,6 +64,7 @@ const place = (over: Partial<PracticeDto>): PracticeDto => ({
   ...over,
 });
 let practices: PracticeDto[] = [place({})];
+let activity = frenchActivity;
 
 function serve(me: MeDto) {
   api.get.mockImplementation((url: string) =>
@@ -113,6 +118,7 @@ function edit(field: HTMLElement, value: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   practices = [place({})];
+  activity = frenchActivity;
   document.documentElement.classList.remove('dark');
   useThemeStore.setState({ theme: 'SYSTEM' });
 });
@@ -205,7 +211,7 @@ describe('SettingsPage', () => {
       expect(api.patch).toHaveBeenCalledWith('/me/formulas/f2', { priceCents: 5250 }),
     );
     edit(prices[0], 'soixante');
-    expect(await screen.findByText(/Indiquez un prix en euros/)).toBeInTheDocument();
+    expect(await screen.findByText(/Indiquez un prix, par exemple/)).toBeInTheDocument();
   });
 
   it('changes the order of the formulas', async () => {
@@ -255,6 +261,20 @@ describe('SettingsPage', () => {
       expect(aix.getByText('Par défaut')).toBeInTheDocument();
       expect(aix.queryByRole('button', { name: /Archiver/ })).not.toBeInTheDocument();
       expect(aix.getByDisplayValue('12 rue des Oliviers')).toBeInTheDocument();
+    });
+
+    it('offers its own SIRET in France only, and takes a Swiss postcode', async () => {
+      renderPage();
+      const aix = within(await screen.findByRole('listitem', { name: 'Cabinet d’Aix' }));
+      expect(aix.getByLabelText(/SIRET de ce cabinet/)).toBeInTheDocument();
+      edit(aix.getByLabelText('Code postal'), '1204');
+      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me/practices/pr1', { zipCode: '1204' }));
+      cleanup();
+
+      activity = { ...frenchActivity, country: 'CH', siret: null, adeli: null };
+      renderPage();
+      const geneva = within(await screen.findByRole('listitem', { name: 'Cabinet d’Aix' }));
+      expect(geneva.queryByLabelText(/SIRET de ce cabinet/)).not.toBeInTheDocument();
     });
 
     it('chooses another default practice, and archives one after confirmation', async () => {

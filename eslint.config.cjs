@@ -25,7 +25,7 @@ module.exports = [
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-empty-function': 'off',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'import/order': [
         'error',
         {
@@ -56,7 +56,7 @@ module.exports = [
     rules: {
       ...tsPlugin.configs.recommended.rules,
       '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'import/order': [
         'error',
         {
@@ -67,5 +67,15 @@ module.exports = [
       ],
       'no-console': 'warn',
     },
+  },
+  {
+    // Tests cast their mocks (mockPrisma as any)
+    files: ['apps/*/src/**/*.{spec,test}.{ts,tsx}', 'apps/frontend/src/test/**/*.{ts,tsx}'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
+    // The CLI scripts report on the console
+    files: ['apps/api/src/scripts/**/*.ts'],
+    rules: { 'no-console': 'off' },
   },
 ];

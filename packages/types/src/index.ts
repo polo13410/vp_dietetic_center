@@ -121,6 +121,12 @@ export interface UpdateUserDto {
 /** Appearance: LIGHT, DARK, or SYSTEM (follows the device). */
 export type Theme = 'LIGHT' | 'DARK' | 'SYSTEM';
 
+/** EUR (France) or CHF (Switzerland), from the practitioner's country */
+export type Currency = 'EUR' | 'CHF';
+
+/** Where the practitioner works: her identifiers and her currency */
+export type Country = 'FR' | 'CH';
+
 /** GET /me */
 export interface MeDto {
   id: string;
@@ -134,6 +140,8 @@ export interface MeDto {
   twoFactorEnabledAt: string | null;
   /** Unused recovery codes */
   recoveryCodesLeft: number;
+  /** Her currency (EUR for an admin or a practitioner who has not filled in her activity) */
+  currency: Currency;
   /** Her display preferences: the sort of each table (see UiPreferences) */
   ui: UiPreferences;
 }
@@ -195,12 +203,17 @@ export interface UpdateMeDto {
 export interface ActivityDto {
   /** Name printed on the invoices */
   practiceName: string | null;
+  country: Country;
   /** 14 digits */
   siret: string | null;
   /** 9 digits */
   adeli: string | null;
   /** 11 digits */
   rpps: string | null;
+  /** CH: 13 digits */
+  gln: string | null;
+  /** CH: « H123456 » */
+  rcc: string | null;
   vatMention: string | null;
   invoiceFooter: string | null;
   /** Her signature (PNG data URL), printed on the invoices; changed with PUT/DELETE /me/activity/signature */
@@ -708,6 +721,10 @@ export interface InvoiceDto {
   siret: string | null;
   adeli: string | null;
   rpps: string | null;
+  gln: string | null;
+  rcc: string | null;
+  /** EUR or CHF, from her country at issue */
+  currency: Currency;
   vatMention: string | null;
   invoiceFooter: string | null;
   /** Her signature at issue (null: none, or issued before signatures) */
@@ -1278,4 +1295,82 @@ export interface AppointmentSearchDto {
   formula?: string;
   durationMin?: number;
   durationMax?: number;
+}
+
+// ─── Patient export (right of access) ───────────────────────────────────────────
+
+/**
+ * GET /patients/:id/export: everything stored about a patient (RGPD art. 15, nLPD art. 25),
+ * clinical texts in clear, oldest records first. Dates are ISO strings; amounts in cents.
+ */
+export interface PatientExportDto {
+  firstName: string;
+  lastName: string;
+  sex: `${Sex}` | null;
+  dateOfBirth: string | null;
+  birthDateEstimated: boolean;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  zipCode: string | null;
+  city: string | null;
+  familySituation: string | null;
+  profession: string | null;
+  gpName: string | null;
+  consultationReason: string | null;
+  referralSource: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  practitioner: { firstName: string; lastName: string; practice: { practiceName: string | null } | null };
+  consents: { type: string; version: string; givenAt: string; revokedAt: string | null; evidence: string | null }[];
+  appointments: {
+    startAt: string;
+    duration: number;
+    type: `${AppointmentType}`;
+    status: `${AppointmentStatus}`;
+    reason: string | null;
+    cancelReason: string | null;
+  }[];
+  consultations: {
+    date: string;
+    formulaLabel: string | null;
+    habits: string | null;
+    sessionWork: string | null;
+    advice: string | null;
+    priceCents: number | null;
+    discountCents: number | null;
+    discountReason: string | null;
+    payerCents: number | null;
+    patientCents: number | null;
+    paymentMethod: `${PaymentMethod}`;
+    payer: { name: string } | null;
+    invoiceLines: { amountCents: number; invoice: { number: string; issuedAt: string; currency: Currency } }[];
+  }[];
+  measurements: { measuredAt: string; type: string; value: number; note: string | null }[];
+  fileEntries: { date: string; field: `${FileField}`; content: string }[];
+  lifeEvents: { date: string; category: string | null; title: string }[];
+  gpReports: { date: string; status: `${GpReportStatus}`; sentAt: string | null; content: string }[];
+  documents: { createdAt: string; name: string; type: `${DocumentType}`; description: string | null }[];
+  tasks: { createdAt: string; title: string; description: string | null; status: `${TaskStatus}`; dueAt: string | null }[];
+  coverages: {
+    payer: { name: string };
+    kind: ShareKind;
+    value: number;
+    maxSessions: number | null;
+    startDate: string | null;
+    endDate: string | null;
+    coverageNumber: string | null;
+  }[];
+  invoices: {
+    number: string;
+    type: `${InvoiceType}`;
+    issuedAt: string;
+    serviceLabel: string;
+    serviceDate: string;
+    amountCents: number;
+    currency: Currency;
+    paymentMethod: `${PaymentMethod}`;
+    cancelledAt: string | null;
+  }[];
 }

@@ -21,6 +21,7 @@ const me = (tables: MeDto['ui']['tables'] = {}): MeDto => ({
   theme: 'SYSTEM',
   twoFactorEnabledAt: null,
   recoveryCodesLeft: 10,
+  currency: 'EUR',
   ui: { tables, layouts: { dashboard: ['x'] } },
 });
 

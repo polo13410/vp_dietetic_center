@@ -36,6 +36,79 @@ const PATIENT_SELECT = {
   updatedAt: true,
 } satisfies Prisma.PatientSelect;
 
+const byDate = { date: 'asc' } as const;
+
+/** What the right-of-access export holds (PatientsService.exportAll), oldest records first. */
+const PATIENT_EXPORT_SELECT = {
+  ...PATIENT_SELECT,
+  id: false,
+  practitionerId: false,
+  practitioner: { select: { firstName: true, lastName: true, practice: { select: { practiceName: true } } } },
+  consents: { select: { type: true, version: true, givenAt: true, revokedAt: true, evidence: true }, orderBy: { givenAt: 'asc' } },
+  appointments: {
+    select: { startAt: true, duration: true, type: true, status: true, reason: true, cancelReason: true },
+    orderBy: { startAt: 'asc' },
+  },
+  consultations: {
+    select: {
+      date: true,
+      formulaLabel: true,
+      habits: true,
+      sessionWork: true,
+      advice: true,
+      priceCents: true,
+      discountCents: true,
+      discountReason: true,
+      payerCents: true,
+      patientCents: true,
+      paymentMethod: true,
+      payer: { select: { name: true } },
+      // The payer invoices that list this session (her name is on them)
+      invoiceLines: { select: { amountCents: true, invoice: { select: { number: true, issuedAt: true, currency: true } } } },
+    },
+    orderBy: byDate,
+  },
+  measurements: { select: { measuredAt: true, type: true, value: true, note: true }, orderBy: { measuredAt: 'asc' } },
+  fileEntries: { select: { date: true, field: true, content: true }, orderBy: byDate },
+  lifeEvents: { select: { date: true, category: true, title: true }, orderBy: byDate },
+  gpReports: { select: { date: true, status: true, sentAt: true, content: true }, orderBy: byDate },
+  documents: {
+    where: { deletedAt: null },
+    select: { createdAt: true, name: true, type: true, description: true },
+    orderBy: { createdAt: 'asc' },
+  },
+  tasks: {
+    select: { createdAt: true, title: true, description: true, status: true, dueAt: true },
+    orderBy: { createdAt: 'asc' },
+  },
+  coverages: {
+    select: {
+      payer: { select: { name: true } },
+      kind: true,
+      value: true,
+      maxSessions: true,
+      startDate: true,
+      endDate: true,
+      coverageNumber: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+  invoices: {
+    select: {
+      number: true,
+      type: true,
+      issuedAt: true,
+      serviceLabel: true,
+      serviceDate: true,
+      amountCents: true,
+      currency: true,
+      paymentMethod: true,
+      cancelledAt: true,
+    },
+    orderBy: { issuedAt: 'asc' },
+  },
+} satisfies Prisma.PatientSelect;
+
 /** Profile fields that are health data, hidden from record-only access. */
 const CLINICAL_FIELDS = ['consultationReason', 'bmi'] as const;
 
@@ -155,7 +228,6 @@ export class PatientsService {
     if (archivedOn) and.push({ archivedAt: archivedOn });
 
     return {
-      deletedAt: null,
       archivedAt: archived ? { not: null } : null,
       ...this.access.patientScope(user, 'record'),
       ...(search
@@ -252,7 +324,7 @@ export class PatientsService {
 
   async findOne(id: string, user: User) {
     const patient = await this.prisma.patient.findUnique({
-      where: { id, deletedAt: null },
+      where: { id },
       select: {
         ...PATIENT_SELECT,
         consents: { orderBy: { givenAt: 'desc' } },
@@ -309,6 +381,17 @@ export class PatientsService {
   }
 
   /** The audit trail of one patient's file, for their practitioner. */
+  /**
+   * Everything stored about a patient, for her right of access (RGPD art. 15, nLPD art. 25):
+   * her file and every related record, clinical texts decrypted. Whitelisted fields: no
+   * internal ids, storage paths or calendar sync state. Document files are listed, not included.
+   */
+  async exportAll(id: string, user: AccessUser) {
+    await this.access.assertPatient(user, id);
+    const patient = await this.prisma.patient.findUniqueOrThrow({ where: { id }, select: PATIENT_EXPORT_SELECT });
+    return { ...patient, measurements: patient.measurements.map((m) => ({ ...m, value: Number(m.value) })) };
+  }
+
   async accessLog(id: string, user: AccessUser) {
     await this.access.assertPatient(user, id);
     return this.audit.forPatient(id);
@@ -316,7 +399,7 @@ export class PatientsService {
 
   private async findOneRaw(id: string) {
     const patient = await this.prisma.patient.findUnique({
-      where: { id, deletedAt: null },
+      where: { id },
     });
     if (!patient) throw new NotFoundException('Patient introuvable');
     return patient;

@@ -52,7 +52,6 @@ describe('DashboardService', () => {
     expect(mockPrisma.patient.findMany.mock.calls[0][0].where).toMatchObject({
       practitionerId: user.id,
       archivedAt: null,
-      deletedAt: null,
     });
   });
 

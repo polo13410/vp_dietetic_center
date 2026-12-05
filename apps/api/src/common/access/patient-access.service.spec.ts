@@ -68,7 +68,7 @@ describe('PatientAccessService', () => {
         practitionerId: user.id,
       });
       expect(mockPrisma.patient.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'p1', deletedAt: null } }),
+        expect.objectContaining({ where: { id: 'p1' } }),
       );
     });
 

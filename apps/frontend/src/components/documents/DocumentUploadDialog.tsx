@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { AxiosError } from 'axios';
 import { Loader2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -86,8 +87,8 @@ export function DocumentUploadDialog({
       setSelectedFile(null);
       onOpenChange(false);
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message;
+    onError: (error) => {
+      const message = (error as AxiosError<{ message?: string | string[] }>).response?.data?.message;
       setFileError(Array.isArray(message) ? message.join(', ') : (message ?? 'Envoi impossible, réessayez.'));
     },
   });

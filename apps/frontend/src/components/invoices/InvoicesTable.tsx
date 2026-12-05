@@ -14,6 +14,7 @@ import {
   linksText,
   recipientName,
 } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import { PAYMENT_METHODS } from '../../lib/patient-file';
 import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
 import { cn, formatLongDate } from '../../lib/utils';
@@ -41,7 +42,13 @@ const FILTERS: Record<Column, ColumnFilterDef> = {
   issuedAt: { type: 'date' },
   patient: { type: 'text' },
   service: { type: 'text' },
-  amount: { type: 'number', unit: '€' },
+  // a getter: the currency is known once /me is loaded
+  amount: {
+    type: 'number',
+    get unit() {
+      return currencySymbol();
+    },
+  },
   status: { type: 'enum', options: STATUSES },
 };
 
@@ -160,11 +167,11 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
-                    <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents)}</span>
+                    <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents, invoice.currency)}</span>
                     <span className="block text-sm text-muted-foreground">{PAYMENT_METHODS[invoice.paymentMethod]}</span>
                     {!!invoice.payerCents && invoice.payerCents > 0 && (
                       <span className="block min-w-[9rem] whitespace-normal text-sm text-muted-foreground">
-                        + {formatAmount(invoice.payerCents)} {invoice.payerName ?? 'organisme'}
+                        + {formatAmount(invoice.payerCents, invoice.currency)} {invoice.payerName ?? 'organisme'}
                       </span>
                     )}
                   </td>

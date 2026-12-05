@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction } from '@prisma/client';
-import { UserRole } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -23,7 +23,7 @@ export class AppointmentsController {
 
   @Get()
   @ApiOperation({ summary: 'Lister les rendez-vous' })
-  findAll(@CurrentUser() user: any, @Query() query: AppointmentQueryDto) {
+  findAll(@CurrentUser() user: User, @Query() query: AppointmentQueryDto) {
     return this.service.findAll(user, query);
   }
 
@@ -31,7 +31,7 @@ export class AppointmentsController {
   @Post('search')
   @HttpCode(200)
   @ApiOperation({ summary: 'Rechercher des rendez-vous (liste triée et filtrée par colonne)' })
-  search(@CurrentUser() user: any, @Body() query: AppointmentSearchDto) {
+  search(@CurrentUser() user: User, @Body() query: AppointmentSearchDto) {
     return this.service.findAll(user, query);
   }
 
@@ -39,27 +39,27 @@ export class AppointmentsController {
   @Header('Cache-Control', 'private, no-store')
   @Audited({ action: AuditAction.READ, entity: 'appointment', patientId: 'query:patientId' })
   @ApiOperation({ summary: 'Types de rendez-vous (formules, avec leur durée) et cabinets proposés' })
-  options(@CurrentUser() user: any, @Query() query: BookingOptionsQueryDto) {
+  options(@CurrentUser() user: User, @Query() query: BookingOptionsQueryDto) {
     return this.service.options(user, query.patientId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: "Detail d'un rendez-vous" })
-  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+  findOne(@Param('id') id: string, @CurrentUser() user: User) {
     return this.service.findOne(id, user);
   }
 
   @Post()
   @Audited({ action: AuditAction.CREATE, entity: 'appointment', patientId: 'result:patientId', entityId: 'result:id' })
   @ApiOperation({ summary: 'Créer un rendez-vous' })
-  create(@Body() dto: CreateAppointmentDto, @CurrentUser() user: any) {
+  create(@Body() dto: CreateAppointmentDto, @CurrentUser() user: User) {
     return this.service.create(dto, user);
   }
 
   @Patch(':id')
   @Audited({ action: AuditAction.UPDATE, entity: 'appointment', patientId: 'result:patientId' })
   @ApiOperation({ summary: 'Modifier un rendez-vous' })
-  update(@Param('id') id: string, @Body() dto: UpdateAppointmentDto, @CurrentUser() user: any) {
+  update(@Param('id') id: string, @Body() dto: UpdateAppointmentDto, @CurrentUser() user: User) {
     return this.service.update(id, dto, user);
   }
 
@@ -67,14 +67,14 @@ export class AppointmentsController {
   @HttpCode(200)
   @Audited({ action: AuditAction.UPDATE, entity: 'appointment', patientId: 'result:patientId' })
   @ApiOperation({ summary: "Renvoyer vers Google Agenda un rendez-vous qui n'y est pas encore" })
-  resendToCalendar(@Param('id') id: string, @CurrentUser() user: any) {
+  resendToCalendar(@Param('id') id: string, @CurrentUser() user: User) {
     return this.service.resendToCalendar(id, user);
   }
 
   @Delete(':id')
   @Audited({ action: AuditAction.DELETE, entity: 'appointment', patientId: 'result:patientId' })
   @ApiOperation({ summary: 'Annuler un rendez-vous' })
-  remove(@Param('id') id: string, @CurrentUser() user: any) {
+  remove(@Param('id') id: string, @CurrentUser() user: User) {
     return this.service.remove(id, user);
   }
 }

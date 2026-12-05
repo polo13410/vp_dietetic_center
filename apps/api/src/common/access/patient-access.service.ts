@@ -46,7 +46,7 @@ export class PatientAccessService {
   }
 
   /**
-   * Ensures the patient exists, is not deleted, and is accessible by the user at `level`.
+   * Ensures the patient exists and is accessible by the user at `level`.
    * Returns the patient's practitioner.
    */
   async assertPatient(
@@ -55,7 +55,7 @@ export class PatientAccessService {
     level: PatientAccessLevel = 'full',
   ): Promise<{ practitionerId: string }> {
     const patient = await this.prisma.patient.findUnique({
-      where: { id: patientId, deletedAt: null },
+      where: { id: patientId },
       select: { practitionerId: true },
     });
     if (!patient) throw new NotFoundException('Patient introuvable');

@@ -13,6 +13,7 @@ export interface PracticeHeader {
   city?: string | null;
   adeli?: string | null;
   rpps?: string | null;
+  gln?: string | null;
 }
 
 export interface Practitioner {
@@ -134,6 +135,7 @@ export function letterhead(practice: PracticeHeader | null, practitioner: Practi
     practitioner.email,
     present(p.rpps) ? `N° RPPS : ${p.rpps.trim()}` : null,
     present(p.adeli) ? `N° ADELI : ${p.adeli.trim()}` : null,
+    present(p.gln) ? `GLN : ${p.gln.trim()}` : null,
   ].filter(present);
 }
 

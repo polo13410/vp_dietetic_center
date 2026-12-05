@@ -63,7 +63,6 @@ export class DashboardService {
     const threshold = new Date(now.getTime() - FOLLOW_UP_AFTER_DAYS * DAY);
     const where: Prisma.PatientWhereInput = {
       ...this.access.patientScope(user),
-      deletedAt: null,
       archivedAt: null,
       createdAt: { lt: threshold },
       consultations: { none: { date: { gte: threshold } } },

@@ -15,6 +15,7 @@ import type {
 import { useEffect } from 'react';
 
 import api from '../lib/api';
+import { setCurrency } from '../lib/money';
 import { useAuthStore } from '../stores/authStore';
 import { useThemeStore } from '../stores/themeStore';
 
@@ -39,7 +40,11 @@ export function useMe() {
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   return useQuery<MeDto>({
     queryKey: ME,
-    queryFn: async () => (await api.get<MeDto>('/me')).data,
+    queryFn: async () => {
+      const me = (await api.get<MeDto>('/me')).data;
+      setCurrency(me.currency);
+      return me;
+    },
     enabled: signedIn,
   });
 }
@@ -97,7 +102,11 @@ export function useUpdateActivity() {
   return useMutation({
     mutationFn: async (dto: Partial<ActivityDto>) =>
       (await api.patch<ActivityDto>('/me/activity', dto)).data,
-    onSuccess: (activity) => queryClient.setQueryData(ACTIVITY, activity),
+    onSuccess: (activity, dto) => {
+      queryClient.setQueryData(ACTIVITY, activity);
+      // Her country sets the currency shown everywhere
+      if (dto.country) void queryClient.invalidateQueries({ queryKey: ME, exact: true });
+    },
   });
 }
 

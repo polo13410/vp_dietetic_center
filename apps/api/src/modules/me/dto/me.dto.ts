@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Theme } from '@prisma/client';
+import { Country, Theme } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -24,7 +24,7 @@ import {
   MAX_LAYOUT_BLOCKS,
 } from '../../../common/layout/patient-layout';
 import { type SortDir, TABLE_IDS, type TableId } from '../../../common/table/table-sort';
-import { digitsOnly, IsAdeli, IsRpps, IsSiret } from '../../../common/validation/identifiers';
+import { digitsOnly, IsAdeli, IsGln, IsRcc, IsRpps, IsSiret, rccOnly } from '../../../common/validation/identifiers';
 
 /** PATCH /me/preferences/table-sort: the sort of one table. The column is checked against the table's list. */
 export class UpdateTableSortDto {
@@ -125,6 +125,11 @@ export class UpdateActivityDto {
   @MaxLength(200)
   practiceName?: string | null;
 
+  @ApiPropertyOptional({ enum: Country, description: 'FR : euros, SIRET/ADELI/RPPS. CH : francs, GLN/RCC.' })
+  @IsOptional()
+  @IsEnum(Country)
+  country?: Country;
+
   @ApiPropertyOptional({ nullable: true, description: '14 chiffres, espaces acceptés' })
   @Transform((params) => trimToNull({ value: digitsOnly(params.value) }))
   @nullable
@@ -142,6 +147,18 @@ export class UpdateActivityDto {
   @nullable
   @IsRpps()
   rpps?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'GLN : 13 chiffres, espaces acceptés' })
+  @Transform((params) => trimToNull({ value: digitsOnly(params.value) }))
+  @nullable
+  @IsGln()
+  gln?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'RCC/ZSR : une lettre et 6 chiffres' })
+  @Transform((params) => trimToNull({ value: rccOnly(params.value) }))
+  @nullable
+  @IsRcc()
+  rcc?: string | null;
 
   @ApiPropertyOptional({ nullable: true, example: 'TVA non applicable, art. 261-4-1° du CGI' })
   @Transform(trimToNull)

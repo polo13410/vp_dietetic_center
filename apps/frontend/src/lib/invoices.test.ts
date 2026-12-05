@@ -74,6 +74,21 @@ describe('periods', () => {
   });
 });
 
+describe('invoiceDocumentContent of a Swiss practitioner', () => {
+  it('prints her GLN and RCC and the amounts in francs, whatever the current currency', () => {
+    const c = invoiceDocumentContent({
+      ...bilanInvoice,
+      siret: null,
+      adeli: null,
+      gln: '7601003000016',
+      rcc: 'H123456',
+      currency: 'CHF',
+    });
+    expect(c.identifiers).toEqual(['GLN : 7601003000016', 'N° RCC : H123456']);
+    expect(c.total).toBe('60.00 CHF');
+  });
+});
+
 describe('invoiceDocumentContent (the test patient of § 3.1)', () => {
   it('prints the mentions of the practice, the patient, the service and « Acquittée »', () => {
     const c = invoiceDocumentContent(bilanInvoice);

@@ -140,6 +140,6 @@ describe('PatientPurgeService', () => {
   it('reports an unknown or already deleted patient', async () => {
     mockPrisma.patient.findUnique.mockResolvedValue(null);
     await expect(purge()).rejects.toThrow(NotFoundException);
-    expect(mockPrisma.patient.findUnique.mock.calls[0][0].where).toEqual({ id: ID, deletedAt: null });
+    expect(mockPrisma.patient.findUnique.mock.calls[0][0].where).toEqual({ id: ID });
   });
 });

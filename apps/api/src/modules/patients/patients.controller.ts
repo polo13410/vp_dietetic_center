@@ -2,17 +2,20 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditAction } from '@prisma/client';
-import { UserRole } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 
+import type { AccessUser } from '../../common/access/patient-access.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
@@ -37,7 +40,7 @@ export class PatientsController {
 
   @Get()
   @ApiOperation({ summary: 'Lister les patients (paginé, archivés à part)' })
-  findAll(@CurrentUser() user: any, @Query() query: PatientListQueryDto) {
+  findAll(@CurrentUser() user: User, @Query() query: PatientListQueryDto) {
     return this.patientsService.findAll(user, query);
   }
 
@@ -45,20 +48,29 @@ export class PatientsController {
   @Post('search')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rechercher des patients (paginé, archivés à part)' })
-  search(@CurrentUser() user: any, @Body() query: PatientQueryDto) {
+  search(@CurrentUser() user: User, @Body() query: PatientQueryDto) {
     return this.patientsService.findAll(user, query);
   }
 
   @Get(':id')
   @Audited({ action: AuditAction.READ, entity: 'patient', patientId: 'param:id' })
   @ApiOperation({ summary: 'Fiche patient complète' })
-  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+  findOne(@Param('id') id: string, @CurrentUser() user: User) {
     return this.patientsService.findOne(id, user);
+  }
+
+  @Get(':id/export')
+  @Header('Cache-Control', 'private, no-store')
+  @Audited({ action: AuditAction.EXPORT, entity: 'patient', patientId: 'param:id' })
+  @Roles(UserRole.PRATICIENNE)
+  @ApiOperation({ summary: 'Toutes les données du patient (droit d’accès), pour le PDF du dossier' })
+  exportAll(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: AccessUser) {
+    return this.patientsService.exportAll(id, user);
   }
 
   @Get(':id/access-log')
   @ApiOperation({ summary: 'Qui a consulté ou modifié ce dossier, et quand' })
-  accessLog(@Param('id') id: string, @CurrentUser() user: any) {
+  accessLog(@Param('id') id: string, @CurrentUser() user: User) {
     return this.patientsService.accessLog(id, user);
   }
 
@@ -66,7 +78,7 @@ export class PatientsController {
   @Audited({ action: AuditAction.CREATE, entity: 'patient', patientId: 'result:id', entityId: 'result:id' })
   @Roles(UserRole.PRATICIENNE)
   @ApiOperation({ summary: 'Créer un patient' })
-  create(@Body() dto: CreatePatientDto, @CurrentUser() user: any) {
+  create(@Body() dto: CreatePatientDto, @CurrentUser() user: User) {
     return this.patientsService.create(dto, user);
   }
 
@@ -74,7 +86,7 @@ export class PatientsController {
   @Audited({ action: AuditAction.UPDATE, entity: 'patient', patientId: 'param:id' })
   @Roles(UserRole.PRATICIENNE)
   @ApiOperation({ summary: 'Mettre à jour un patient' })
-  update(@Param('id') id: string, @Body() dto: UpdatePatientDto, @CurrentUser() user: any) {
+  update(@Param('id') id: string, @Body() dto: UpdatePatientDto, @CurrentUser() user: User) {
     return this.patientsService.update(id, dto, user);
   }
 
@@ -83,7 +95,7 @@ export class PatientsController {
   @Roles(UserRole.PRATICIENNE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Archiver un patient (il sort des listes, son dossier reste intact)' })
-  archive(@Param('id') id: string, @CurrentUser() user: any) {
+  archive(@Param('id') id: string, @CurrentUser() user: User) {
     return this.patientsService.setArchived(id, true, user);
   }
 
@@ -92,7 +104,7 @@ export class PatientsController {
   @Roles(UserRole.PRATICIENNE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Désarchiver un patient' })
-  unarchive(@Param('id') id: string, @CurrentUser() user: any) {
+  unarchive(@Param('id') id: string, @CurrentUser() user: User) {
     return this.patientsService.setArchived(id, false, user);
   }
 
@@ -105,7 +117,7 @@ export class PatientsController {
   @Roles(UserRole.PRATICIENNE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Supprimer définitivement un patient archivé (ses factures émises restent)' })
-  purge(@Param('id') id: string, @Body() dto: PurgePatientDto, @CurrentUser() user: any) {
+  purge(@Param('id') id: string, @Body() dto: PurgePatientDto, @CurrentUser() user: User) {
     return this.purgeService.purge(id, dto.confirmName, user);
   }
 }

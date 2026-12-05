@@ -30,7 +30,7 @@ describe('DocumentsService', () => {
           where: {
             deletedAt: null,
             patientId: 'p1',
-            patient: { deletedAt: null, practitionerId: user.id },
+            patient: { practitionerId: user.id },
           },
         }),
       );
@@ -41,7 +41,7 @@ describe('DocumentsService', () => {
       await service.findAll(admin as any);
       expect(mockPrisma.document.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { deletedAt: null, patient: { deletedAt: null, id: { in: [] } } },
+          where: { deletedAt: null, patient: { id: { in: [] } } },
         }),
       );
     });

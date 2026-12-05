@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 
+import { apiErrorMessage } from '../../hooks/useMe';
 import api from '../../lib/api';
 import { type Consultation, useInvalidatePatientFile } from '../../lib/patient-file';
 import type { SessionRouteState } from '../consultations/session-route';
@@ -20,10 +21,10 @@ export function useStartSession(patientId: string) {
       invalidate(patientId);
       navigate(`/consultations/${session.id}`, { state: { startedSession: session.id } satisfies SessionRouteState });
     },
-    onError: (error: any) =>
+    onError: (error) =>
       toast({
         title: 'Impossible de démarrer la séance',
-        description: error?.response?.data?.message,
+        description: apiErrorMessage(error, '') || undefined,
         variant: 'destructive',
       }),
   });

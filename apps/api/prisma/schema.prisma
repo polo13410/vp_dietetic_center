@@ -849,6 +849,18 @@ model Task {
   @@map("task")
 }
 
+// ─── Field encryption ─────────────────────────────────────────────────────────
+
+/// A data key encrypting the clinical texts (src/common/crypto). Kept only wrapped by the Cloud
+/// KMS key: a dump of the database alone decrypts nothing. The newest one encrypts new values.
+model DataKey {
+  id         String   @id @default(uuid())
+  wrappedKey String   @map("wrapped_key")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("data_key")
+}
+
 // ─── Audit ────────────────────────────────────────────────────────────────────
 
 model AuditLog {

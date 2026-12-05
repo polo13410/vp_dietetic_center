@@ -10,6 +10,7 @@ import { PaymentMethod, PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PatientAccessService } from '../../common/access/patient-access.service';
+import { withFieldEncryption } from '../../common/crypto/field-encryption.extension';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PayerInvoicesService } from '../invoices/payer-invoices.service';
 
@@ -27,7 +28,8 @@ describe.skipIf(!url)('moving a session on a real database', () => {
   const practitioners: string[] = [];
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    // As in the app: clinical texts are encrypted (the database refuses them in clear)
+    prisma = withFieldEncryption(new PrismaClient({ datasourceUrl: url })) as unknown as PrismaClient;
     const access = new PatientAccessService(prisma as any);
     invoices = new InvoicesService(prisma as any, access, new PayerInvoicesService(prisma as any, access));
     sessions = new ConsultationsService(prisma as any, access, invoices);

@@ -39,6 +39,7 @@ import {
 } from '@prisma/client';
 
 import { PatientAccessService } from '../src/common/access/patient-access.service';
+import { withFieldEncryption } from '../src/common/crypto/field-encryption.extension';
 import { InvoicesService } from '../src/modules/invoices/invoices.service';
 import { parisDay } from '../src/modules/invoices/numbering';
 import { PayerInvoicesService } from '../src/modules/invoices/payer-invoices.service';
@@ -47,7 +48,11 @@ import { PayersService } from '../src/modules/invoices/payers.service';
 import { splitColumns } from '../src/modules/invoices/session-split';
 import { GpReportsService } from '../src/modules/patient-file/gp-reports.service';
 
-const prisma = new PrismaClient();
+// A data key made with the development key would be unreadable by the staging API
+if (process.env.SEED_PRACTITIONER_EMAIL && !process.env.KMS_KEY_NAME) {
+  throw new Error('Seeding staging needs KMS_KEY_NAME (the environment’s Cloud KMS key)');
+}
+const prisma = withFieldEncryption(new PrismaClient());
 
 const DAY = 24 * 3600 * 1000;
 const today = new Date();

@@ -169,6 +169,45 @@ resource "google_storage_bucket_iam_member" "api_documents" {
   member = "serviceAccount:${local.api_sa}"
 }
 
+# ─── Field encryption key (Cloud KMS) ────────────────────────────────────────
+# Wraps the data keys that encrypt the clinical texts in the database (apps/api/src/common/crypto).
+# The key never leaves KMS: a database dump or backup alone decrypts nothing. Rotated every 90
+# days; older versions stay usable for decryption, so rotation needs nothing from the app.
+
+resource "google_kms_key_ring" "data" {
+  project  = var.project_id
+  name     = "${var.env}-data"
+  location = var.region
+}
+
+resource "google_kms_crypto_key" "data" {
+  name            = "field-encryption"
+  key_ring        = google_kms_key_ring.data.id
+  rotation_period = "7776000s"
+
+  # Destroying it makes every encrypted note unreadable, backups included
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_kms_crypto_key_iam_member" "api_data_key" {
+  crypto_key_id = google_kms_crypto_key.data.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:${local.api_sa}"
+}
+
+# Every use of the key is logged: a decryption by anyone but the API shows up in Cloud Logging.
+# Few entries: the API unwraps its data keys once per instance start.
+resource "google_project_iam_audit_config" "kms" {
+  count   = local.is_staging ? 1 : 0 # once per project, with the staging state
+  project = var.project_id
+  service = "cloudkms.googleapis.com"
+  audit_log_config {
+    log_type = "DATA_READ"
+  }
+}
+
 # ─── Cloud Run — API ─────────────────────────────────────────────────────────
 
 resource "google_cloud_run_v2_service" "api" {
@@ -305,10 +344,15 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      env {
+        # Wraps the data keys of the field encryption: the API refuses to start without it
+        name  = "KMS_KEY_NAME"
+        value = google_kms_crypto_key.data.id
+      }
     }
   }
 
-  depends_on = [google_sql_database.db, google_sql_user.user]
+  depends_on = [google_sql_database.db, google_sql_user.user, google_kms_crypto_key_iam_member.api_data_key]
 
   lifecycle {
     ignore_changes = [template[0].containers[0].image, client, client_version]
@@ -346,9 +390,11 @@ resource "google_cloud_run_v2_job" "api_migrate" {
       }
 
       containers {
-        image   = local.placeholder_image
-        command = ["npx"]
-        args    = ["prisma", "migrate", "deploy"]
+        image = local.placeholder_image
+        # Then encrypts the clinical texts still in clear and validates the constraints refusing
+        # them (apps/api/src/scripts/encrypt-backfill.ts); does nothing once all are encrypted
+        command = ["sh"]
+        args    = ["-c", "npx prisma migrate deploy && node dist/scripts/encrypt-backfill.js"]
 
         resources {
           limits = {
@@ -371,11 +417,15 @@ resource "google_cloud_run_v2_job" "api_migrate" {
             }
           }
         }
+        env {
+          name  = "KMS_KEY_NAME"
+          value = google_kms_crypto_key.data.id
+        }
       }
     }
   }
 
-  depends_on = [google_sql_database.db, google_sql_user.user]
+  depends_on = [google_sql_database.db, google_sql_user.user, google_kms_crypto_key_iam_member.api_data_key]
 
   lifecycle {
     ignore_changes = [template[0].template[0].containers[0].image, client, client_version]

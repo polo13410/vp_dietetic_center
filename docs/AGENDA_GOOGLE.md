@@ -21,6 +21,7 @@
 > - les rendez-vous vont toujours dans l'agenda principal (`calendarId = 'primary'`) : l'invitation vient de l'adresse Gmail de la praticienne. Plus de liste des agendas : la route `GET /me/google-calendar/calendars` et le droit `calendar.calendarlist.readonly` sont retirés (une connexion faite avec ce droit en plus continue de marcher) ;
 > - à la place, Paramètres › Google Agenda propose la **couleur des rendez-vous** : une des 11 couleurs d'événement de Google (Lavande, Sauge, Raisin, Flamant rose, Banane, Mandarine, Paon, Graphite, Myrtille, Basilic, Tomate), ou celle de l'agenda. `PATCH /me/google-calendar { colorId: "1".."11" | null }`, gardée dans `GoogleCalendarConnection.colorId` et envoyée comme `colorId` de l'événement. Elle vaut pour les rendez-vous envoyés ensuite (créés ou modifiés) : les événements déjà dans Google ne sont pas renvoyés pour une couleur, ce qui pourrait écrire aux patients ;
 > - migration `20261203100000_calendar_primary_color` : `calendar_id = 'primary'` partout, et les rendez-vous à venir (non annulés) dont l'événement est dans un autre agenda repassent `PENDING`. « Synchroniser mes rendez-vous » les déplace dans l'agenda principal (`events.move` puis mise à jour, **les deux avec `sendUpdates: 'none'`** : le patient a déjà son invitation). Les rendez-vous passés restent où ils sont ; un événement passé annulé est supprimé dans l'agenda qui le porte (`googleCalendarId`).
+> Changement du 2026-12-05 : **autorisation `calendar.events.owned` au lieu de `calendar.events`**. Elle se limite aux événements des agendas dont la praticienne est propriétaire, agenda principal compris : création, modification, suppression et déplacement (`events.insert`, `patch`, `delete`, `move`), avec l'invitation au patient. Elle ne donne plus accès aux agendas partagés avec elle, dont l'app n'a pas besoin. C'est l'autorisation la plus étroite qui garde l'agenda principal (`calendar.app.created` ne donne que les agendas secondaires créés par l'app, écartés le 2026-12-03). Une connexion faite avant avec `calendar.events` continue de marcher : l'autorisation n'est vérifiée qu'à la connexion, et `calendar.events` couvre `calendar.events.owned`.
 > Objectif : chaque rendez-vous saisi dans l'app (par la praticienne ou l'assistante) apparaît dans le Google Agenda de la praticienne (le compte Google avec lequel elle se connecte), et le patient reçoit l'invitation par e-mail.
 
 ---
@@ -44,7 +45,7 @@
 
 ## 2. Décisions à valider avant de coder
 
-1. **Comptes Gmail perso (décidé le 2026-11-29)**, donc écran de consentement **External**. `calendar.events` est une autorisation **sensible** :
+1. **Comptes Gmail perso (décidé le 2026-11-29)**, donc écran de consentement **External**. `calendar.events.owned` (avant le 2026-12-05 : `calendar.events`) est une autorisation **sensible** :
    - en mode « Testing », le refresh token **expire au bout de 7 jours** : à exclure ;
    - **retenu** : passer l'app en **« In production » sans validation**. Google tolère une app non validée tant qu'elle sert un usage personnel : moins de 100 utilisateurs, tous connus de nous. Les jetons n'expirent pas. En contrepartie, chaque praticienne voit **une fois** l'écran « Google n'a pas validé cette application » quand elle connecte son agenda (« Paramètres avancés » → « Continuer »). La connexion à l'app (openid/email) n'est pas touchée : l'autorisation de l'agenda est demandée à part, dans Paramètres ;
    - plus tard, si l'app s'ouvre à d'autres cabinets : demander la validation Google (page de confidentialité publique sur un domaine vérifié, vidéo de démo, quelques jours à quelques semaines). Rien à changer dans le code.
@@ -155,7 +156,7 @@ apps/api/src/modules/google-calendar/
 
 1. `OAuth2Client(clientId, clientSecret, 'postmessage').getToken(code)`.
 2. Vérifier que l'id_token renvoyé a `email == user.email` : on veut **le** compte avec lequel elle se connecte, pas un autre.
-3. Vérifier que `scope` contient `https://www.googleapis.com/auth/calendar.events`. Sinon, 400 « Autorisez l'accès à l'agenda ».
+3. Vérifier que `scope` contient `https://www.googleapis.com/auth/calendar.events.owned`. Sinon, 400 « Autorisez l'accès à l'agenda ».
 4. Pas de `refresh_token` (déjà accordé avant) → 400 et le front relance avec `prompt: 'consent'`.
 5. Chiffrer et faire un upsert, `revokedAt = null`. Enregistrer l'action dans le journal d'audit (`audit` existe déjà).
 
@@ -197,7 +198,7 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 
 - **Paramètres → nouvelle section « Google Agenda »** (`components/settings/GoogleCalendarSection.tsx`, praticienne seulement) :
   - non connecté : texte court (ce qui est envoyé, ce qui ne l'est jamais) et bouton **Connecter mon Google Agenda** ;
-  - `useGoogleLogin({ flow: 'auth-code', scope: 'https://www.googleapis.com/auth/calendar.events', hint: user.email })` de `@react-oauth/google`, qui est déjà utilisé pour la connexion ; puis `POST /me/google-calendar/connect` ;
+  - `useGoogleLogin({ flow: 'auth-code', scope: 'https://www.googleapis.com/auth/calendar.events.owned', hint: user.email })` de `@react-oauth/google`, qui est déjà utilisé pour la connexion ; puis `POST /me/google-calendar/connect` ;
   - connecté : adresse, interrupteur « Inviter le patient par défaut », bouton « Ajouter mes rendez-vous à venir », bouton **Déconnecter** ;
   - révoqué : bandeau « Reconnectez votre Google Agenda » (affiché aussi sur l'Agenda).
 - **Formulaire de rendez-vous** (`components/appointments`) : case « Envoyer l'invitation à {email} ». Elle est désactivée avec « pas d'e-mail » si le patient n'en a pas, et cachée si la praticienne n'est pas connectée. Elle est aussi proposée à l'assistante : c'est l'agenda de la praticienne qui est utilisé.
@@ -206,7 +207,7 @@ invalid_grant                  → connexion.revokedAt = now, FAILED
 
 ## 7. Infra
 
-- Google Cloud Console : activer **Google Calendar API**. Écran de consentement : ajouter l'autorisation `calendar.events` et vérifier que l'app est en **« In production »**, pas en « Testing » (décision 2.1). Client OAuth web : vérifier les origines JavaScript autorisées (le flux popup `postmessage` n'a pas besoin d'URI de redirection).
+- Google Cloud Console : activer **Google Calendar API**. Écran de consentement : ajouter l'autorisation `calendar.events.owned` et vérifier que l'app est en **« In production »**, pas en « Testing » (décision 2.1). Client OAuth web : vérifier les origines JavaScript autorisées (le flux popup `postmessage` n'a pas besoin d'URI de redirection).
 - `infra/bootstrap` : secrets `${env}-google-oauth-client-id`, `${env}-google-oauth-client-secret` et `${env}-token-encryption-key`.
 - `infra/terraform` : variables d'environnement Cloud Run (`secret_key_ref`), `CALENDAR_SYNC_ENABLED`. (Le job Cloud Scheduler prévu ici a été retiré le 2026-12-01.)
 - `docs/PLAN.md` § 8 : nouvelles variables d'environnement.

@@ -1,12 +1,15 @@
 /**
  * Run by the migration job after `prisma migrate deploy`: encrypts the clinical texts still in
  * clear (written before the field encryption), then validates the CHECK constraints that refuse
- * them (migration 20261205120000_field_encryption). Does nothing once everything is encrypted.
+ * them (migration 20261205120000_field_encryption), and the document files stored in clear.
+ * Does nothing once everything is encrypted.
  */
 import { Prisma, PrismaClient } from '@prisma/client';
 
+import { DataKeys, wrapperFromEnv } from '../common/crypto/data-keys';
 import { ENCRYPTED_PREFIX } from '../common/crypto/field-crypto';
 import { ENCRYPTED_FIELDS, withFieldEncryption } from '../common/crypto/field-encryption.extension';
+import { StorageService } from '../modules/documents/storage.service';
 
 const modelOf = (name: string) => Prisma.dmmf.datamodel.models.find((m) => m.name === name)!;
 const columnOf = (model: string, field: string) => {
@@ -44,10 +47,28 @@ export async function encryptBackfill(base: PrismaClient): Promise<number> {
   return encrypted;
 }
 
+/** Every document's file, soft-deleted ones included (their file is still stored). */
+export async function encryptDocumentFiles(base: PrismaClient, storage: StorageService): Promise<number> {
+  let encrypted = 0;
+  for (const { gcsPath } of await base.document.findMany({ select: { gcsPath: true } })) {
+    if (await storage.encryptStored(gcsPath)) encrypted++;
+  }
+  return encrypted;
+}
+
 if (require.main === module) {
   const base = new PrismaClient();
-  encryptBackfill(base)
-    .then((count) => console.log(`Field encryption: ${count} value(s) encrypted, constraints validated`))
+  // The API's storage settings: the bucket, required in production (NODE_ENV)
+  const env: Record<string, string | undefined> = {
+    'gcs.bucketName': process.env.GCS_BUCKET_NAME,
+    nodeEnv: process.env.NODE_ENV,
+    UPLOAD_DIR: process.env.UPLOAD_DIR,
+  };
+  const storage = new StorageService({ get: (key: string) => env[key] } as never, new DataKeys(base, wrapperFromEnv()));
+  Promise.all([encryptBackfill(base), encryptDocumentFiles(base, storage)])
+    .then(([values, files]) =>
+      console.log(`Field encryption: ${values} value(s) and ${files} file(s) encrypted, constraints validated`),
+    )
     .finally(() => base.$disconnect())
     .catch((error) => {
       console.error('Field encryption backfill failed', error instanceof Error ? error.message : error);

@@ -1,11 +1,14 @@
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Readable } from 'stream';
+import { Readable } from 'stream';
 
 import { Storage } from '@google-cloud/storage';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+
+import { DataKeys } from '../../common/crypto/data-keys';
+import { dataKeyIdOfFile, decryptFile, encryptFile, isEncryptedFile } from '../../common/crypto/field-crypto';
 
 export interface StoredFile {
   storagePath: string;
@@ -18,6 +21,9 @@ export interface StoredFile {
  * set (deployed environments; access through the API's service account), else a local folder
  * (development). Containers lose their disk on restart, so deployed environments must use the
  * bucket.
+ *
+ * Files are encrypted by the API before they are stored (src/common/crypto), with the same data
+ * keys as the clinical texts: the bucket alone shows nothing of a document.
  */
 @Injectable()
 export class StorageService {
@@ -25,7 +31,10 @@ export class StorageService {
   private readonly bucket;
   private readonly localDir: string;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly keys: DataKeys,
+  ) {
     const bucketName = config.get<string>('gcs.bucketName');
     this.bucket = bucketName ? new Storage().bucket(bucketName) : null;
     this.localDir = config.get<string>('UPLOAD_DIR') || path.join(process.cwd(), '.uploads');
@@ -41,30 +50,51 @@ export class StorageService {
   async upload(file: Express.Multer.File, patientId: string): Promise<StoredFile> {
     // Random name: nothing about the patient or the file is guessable from the path
     const storagePath = `patients/${patientId}/${randomUUID()}${path.extname(file.originalname).toLowerCase()}`;
-    if (this.bucket) {
-      await this.bucket.file(storagePath).save(file.buffer, {
-        contentType: file.mimetype,
-        resumable: false,
-      });
-    } else {
-      const target = this.localPath(storagePath);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, file.buffer);
-    }
+    await this.write(storagePath, encryptFile(file.buffer, await this.keys.forWriting(), storagePath));
     return { storagePath, sizeBytes: file.size, mimeType: file.mimetype };
   }
 
-  /** The file's content, to stream to the client. */
+  /** The file's content, decrypted, to stream to the client. */
   async read(storagePath: string): Promise<Readable> {
+    const stored = await this.readStored(storagePath);
+    return Readable.from([decryptFile(stored, await this.keys.byId(dataKeyIdOfFile(stored)), storagePath)]);
+  }
+
+  /**
+   * Encrypts a file stored in clear before the documents were encrypted (encrypt-backfill.ts).
+   * Returns false when it already was. A file missing from the storage is left to the purge.
+   */
+  async encryptStored(storagePath: string): Promise<boolean> {
+    const stored = await this.readStored(storagePath).catch((error) => {
+      if (error instanceof NotFoundException) return null;
+      throw error;
+    });
+    if (!stored || isEncryptedFile(stored)) return false;
+    await this.write(storagePath, encryptFile(stored, await this.keys.forWriting(), storagePath));
+    return true;
+  }
+
+  private async readStored(storagePath: string): Promise<Buffer> {
     if (this.bucket) {
       const object = this.bucket.file(storagePath);
       const [exists] = await object.exists();
       if (!exists) throw new NotFoundException('Fichier introuvable sur le stockage');
-      return object.createReadStream();
+      return (await object.download())[0];
     }
     const target = this.localPath(storagePath);
     if (!fs.existsSync(target)) throw new NotFoundException('Fichier introuvable sur le stockage');
-    return fs.createReadStream(target);
+    return fs.readFileSync(target);
+  }
+
+  /** Encrypted bytes only: their type is not the document's. */
+  private async write(storagePath: string, content: Buffer): Promise<void> {
+    if (this.bucket) {
+      await this.bucket.file(storagePath).save(content, { contentType: 'application/octet-stream', resumable: false });
+      return;
+    }
+    const target = this.localPath(storagePath);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
   }
 
   /**

@@ -19,7 +19,7 @@ export function useOpenSession() {
   const { setAuth } = useAuthStore();
   const navigate = useNavigate();
   return (data: LoginResponse) => {
-    setAuth(data.user as any, data.accessToken);
+    setAuth(data.user, data.accessToken);
     navigate(homePathFor(data.user.role));
   };
 }

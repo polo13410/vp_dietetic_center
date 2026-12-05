@@ -19,6 +19,15 @@ interface GlobalSearchDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+type Person = { firstName: string; lastName: string };
+
+/** POST /search */
+interface SearchResults {
+  patients: (Person & { id: string; email: string | null })[];
+  appointments: { id: string; reason: string | null; patient: Person | null; formula: { label: string } | null }[];
+  consultations: { id: string; date: string; patient: Person | null }[];
+}
+
 export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogProps) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -32,7 +41,7 @@ export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogPro
     queryKey: ['search', query],
     queryFn: async () => {
       // POST: the term stays out of URLs, which every layer logs
-      const { data } = await api.post('/search', { q: query });
+      const { data } = await api.post<SearchResults>('/search', { q: query });
       return data;
     },
     enabled: open && query.length >= 2,
@@ -80,7 +89,7 @@ export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogPro
           <>
             {patients.length > 0 && (
               <CommandGroup heading="Patients">
-                {patients.map((p: any) => (
+                {patients.map((p) => (
                   <CommandItem key={p.id} onSelect={() => go(`/patients/${p.id}`)}>
                     <User className="mr-2 h-4 w-4 text-muted-foreground" />
                     <span className="font-medium">{p.lastName} {p.firstName}</span>
@@ -96,7 +105,7 @@ export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogPro
               <>
                 <CommandSeparator />
                 <CommandGroup heading="Rendez-vous">
-                  {appointments.map((a: any) => (
+                  {appointments.map((a) => (
                     <CommandItem key={a.id} onSelect={() => go(`/appointments/${a.id}`)}>
                       <Calendar className="mr-2 h-4 w-4 text-muted-foreground" />
                       <span>
@@ -117,7 +126,7 @@ export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogPro
               <>
                 <CommandSeparator />
                 <CommandGroup heading="Séances">
-                  {sessions.map((s: any) => (
+                  {sessions.map((s) => (
                     <CommandItem key={s.id} onSelect={() => go(`/consultations/${s.id}`)}>
                       <FileText className="mr-2 h-4 w-4 text-muted-foreground" />
                       <span>

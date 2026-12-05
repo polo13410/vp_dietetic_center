@@ -134,8 +134,6 @@ function buildTable(sex: Sex): IotfRow[] {
 /** The published cut-offs of one sex, every half year from 2 to 18 years. */
 export const IOTF_TABLE: Record<Sex, readonly IotfRow[]> = { M: buildTable('M'), F: buildTable('F') };
 
-const KEYS = ['thinness3', 'thinness2', 'thinness1', 'overweight', 'obesity'] as const;
-
 /** The cut-offs at an exact age between 2 and 18, or null outside the tables. */
 export function iotfCutoffs(sex: Sex, ageYears: number): IotfCutoffs | null {
   if (!Number.isFinite(ageYears) || ageYears < IOTF_MIN_AGE || ageYears > IOTF_MAX_AGE) return null;
@@ -144,7 +142,7 @@ export function iotfCutoffs(sex: Sex, ageYears: number): IotfCutoffs | null {
   const low = table[index];
   const high = table[index + 1];
   const t = (ageYears - low.age) / (high.age - low.age);
-  const at = (key: (typeof KEYS)[number]) => Math.round((low[key] + (high[key] - low[key]) * t) * 100) / 100;
+  const at = (key: keyof IotfCutoffs) => Math.round((low[key] + (high[key] - low[key]) * t) * 100) / 100;
   return {
     thinness3: at('thinness3'),
     thinness2: at('thinness2'),

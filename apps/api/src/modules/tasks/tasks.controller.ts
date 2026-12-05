@@ -11,7 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 import { TaskStatus } from '@prisma/client';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -31,7 +31,7 @@ export class TasksController {
 
   @Get()
   findAll(
-    @CurrentUser() user: any,
+    @CurrentUser() user: User,
     @Query('patientId') patientId?: string,
     @Query('status') status?: TaskStatus,
   ) {
@@ -39,18 +39,18 @@ export class TasksController {
   }
 
   @Post()
-  create(@Body() dto: CreateTaskDto, @CurrentUser() user: any) {
+  create(@Body() dto: CreateTaskDto, @CurrentUser() user: User) {
     return this.service.create(dto, user);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateTaskDto, @CurrentUser() user: any) {
+  update(@Param('id') id: string, @Body() dto: UpdateTaskDto, @CurrentUser() user: User) {
     return this.service.update(id, dto, user);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id') id: string, @CurrentUser() user: any) {
+  async remove(@Param('id') id: string, @CurrentUser() user: User) {
     await this.service.remove(id, user);
   }
 }

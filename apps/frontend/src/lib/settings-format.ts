@@ -66,7 +66,7 @@ export function signatureFileError(file: { type: string; size: number }): string
 }
 
 export function zipCodeError(value: string): string | null {
-  return /^\d{5}$/.test(value) ? null : 'Le code postal compte 5 chiffres.';
+  return /^\d{4,5}$/.test(value) ? null : 'Le code postal compte 5 chiffres en France, 4 en Suisse.';
 }
 
 export function phoneError(value: string): string | null {

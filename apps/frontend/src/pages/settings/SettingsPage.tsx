@@ -42,7 +42,9 @@ export default function SettingsPage() {
         <div className="space-y-6">
           <ProfileSection me={me.data} />
           {isPractitioner && activity.data && <ActivitySection activity={activity.data} />}
-          {isPractitioner && practices.data && <PracticesSection practices={practices.data} />}
+          {isPractitioner && practices.data && activity.data && (
+            <PracticesSection practices={practices.data} country={activity.data.country} />
+          )}
           {isPractitioner && formulas.data && <FormulasSection formulas={formulas.data} />}
           {isPractitioner && <GoogleCalendarSection email={me.data.email} />}
           <SecuritySection me={me.data} />

@@ -174,7 +174,15 @@ export type CsvInvoice = Pick<
   Partial<
     Pick<
       Invoice,
-      'recipient' | 'priceCents' | 'discountCents' | 'payerCents' | 'payerName' | 'periodStart' | 'periodEnd' | 'paidAt'
+      | 'recipient'
+      | 'priceCents'
+      | 'discountCents'
+      | 'payerCents'
+      | 'payerName'
+      | 'periodStart'
+      | 'periodEnd'
+      | 'paidAt'
+      | 'currency'
     >
   > & { creditNote?: Linked; replacedBy?: Linked; cancels?: Linked; replaces?: Linked };
 
@@ -209,12 +217,14 @@ const CSV_COLUMNS: [string, (i: CsvInvoice) => string][] = [
         ? `du ${frenchDay(i.periodStart)} au ${frenchDay(i.periodEnd)}`
         : frenchDate(i.serviceDate),
   ],
-  ['Prix (€)', (i) => optionalEuros(i.priceCents)],
-  ['Remise (€)', (i) => optionalEuros(i.discountCents)],
+  ['Prix', (i) => optionalEuros(i.priceCents)],
+  ['Remise', (i) => optionalEuros(i.discountCents)],
   // A patient invoice: what the payer pays on top (billed to it apart); a payer invoice: its amount
-  ["Part de l'organisme (€)", (i) => (isPayerInvoice(i) ? euros(i.amountCents) : optionalEuros(i.payerCents))],
-  ['Part du patient (€)', (i) => (isPayerInvoice(i) ? '' : euros(i.amountCents))],
-  ['Montant facturé (€)', (i) => euros(i.amountCents)],
+  ["Part de l'organisme", (i) => (isPayerInvoice(i) ? euros(i.amountCents) : optionalEuros(i.payerCents))],
+  ['Part du patient', (i) => (isPayerInvoice(i) ? '' : euros(i.amountCents))],
+  ['Montant facturé', (i) => euros(i.amountCents)],
+  // Each invoice keeps the currency it was issued in (EUR in France, CHF in Switzerland)
+  ['Devise', (i) => i.currency ?? 'EUR'],
   ['Moyen de paiement', (i) => (isPayerInvoice(i) ? '' : PAYMENT_LABELS[i.paymentMethod])],
   ['Statut', (i) => invoiceStatus(i)],
   ['Réglée le', (i) => (i.paidAt ? frenchDay(i.paidAt) : '')],
@@ -241,6 +251,8 @@ export function invoicesCsv(invoices: CsvInvoice[]): string {
 }
 
 function csvCell(value: string): string {
+  // A text starting like a formula would run in the accountant's spreadsheet (amounts never start so)
+  if (/^[=+@\t\r]/.test(value)) value = `'${value}`;
   return /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 

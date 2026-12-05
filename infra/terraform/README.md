@@ -55,16 +55,18 @@ Run. Accounts are created with `apps/api/prisma/create-user.cjs` (see `apps/api/
 Each environment has its own Google OAuth client (sign-in and Google Calendar), in the secrets
 `<env>-google-oauth-client-id` and `<env>-google-oauth-client-secret`, and the frontend gets the ID
 from the `VITE_GOOGLE_CLIENT_ID` secret of its GitHub environment. The consent screen (branding,
-authorised domains, publishing status) belongs to the Google Cloud project holding the client:
+authorised domains, publishing status, scopes) belongs to the project, so both clients share it:
 
-| Env | Project of the OAuth client | Consent screen |
+| Env | OAuth client (project `vp-dietetic-center`) | Authorised JavaScript origin |
 |---|---|---|
-| staging | `vp-dietetic-center` (this one) | **Testing**: only the test users listed there; Google Calendar access lasts 7 days |
-| prod | a project of its own, holding only the consent screen and the client (no resources, free) | **In production**, verified by Google: home page `https://app.dietetiquecenter.fr`, privacy policy and terms on `dietetiquecenter.fr` |
+| staging | its own Web client | `https://staging.app.dietetiquecenter.fr` |
+| prod | its own Web client | `https://app.dietetiquecenter.fr` |
 
-Scopes can then be tried on staging without sending prod back to Google's verification. The prod
-client's authorised JavaScript origin is `https://app.dietetiquecenter.fr` (the popup flow needs no
-redirect URI); staging's is `https://staging.app.dietetiquecenter.fr`.
+The popup flow needs no redirect URI. Two clients keep the credentials apart (one can be renewed or
+revoked alone); the consent screen stays common. It must be **In production** (in « Testing » only
+the listed test users can sign in and Google Calendar access lasts 7 days), unverified: a scope
+tried on staging is a scope of prod too. A project of its own for prod's client was considered and
+left out: one practitioner, everything else already lives in this project.
 
 Bootstrap creates the secrets; it gives staging the client both environments used to share
 (`google-oauth-client-*`, to delete once staging runs on the new ones) and prints the commands to

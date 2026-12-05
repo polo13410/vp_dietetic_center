@@ -130,7 +130,7 @@ Firebase Hosting ──(rewrite **)──► Cloud Run « frontend » (nginx + b
 | ------- | --------- | ----------------------------------------- | -------------------- |
 | local   | toutes    | http://localhost:5173 (docker compose)    | —                    |
 | staging | `staging` | https://staging.app.dietetiquecenter.fr   | En ligne             |
-| prod    | `prod`    | https://app.dietetiquecenter.fr           | **Pas encore créée** |
+| prod    | `prod`    | https://app.dietetiquecenter.fr           | Créée le 2026-12-05 |
 
 Le domaine `dietetiquecenter.fr` est chez LWS (site vitrine actuel). Les enregistrements DNS de l'app y sont ajoutés à la main ; `terraform output dns_records` donne ceux de l'app.
 

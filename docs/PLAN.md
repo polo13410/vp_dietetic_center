@@ -191,7 +191,7 @@ AuditLog ─── qui, quoi, quand, sur quel patient
 - **Journal d'accès** : décorateur `@Audited` + intercepteur global ; consultation et modification des dossiers, exports (PDF, CSV, documents), connexions. Visible par l'admin (page Journal d'accès) et sur chaque dossier.
 - **En-têtes** : helmet côté API ; CSP (avec `'wasm-unsafe-eval'` pour le moteur de mise en page des PDF, jamais `'unsafe-eval'`), X-Frame-Options, nosniff côté nginx. Les réponses `/api` sont `no-store`.
 - **Secrets** : uniquement dans Secret Manager (prod/staging) ou `.env` (local). Aucune clé de compte de service (interdit par une règle d'organisation). Tous les secrets ont été renouvelés le 2026-11-20 après l'incident du 16 octobre.
-- **Google Agenda** (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : la praticienne autorise l'accès à son agenda depuis Paramètres, avec le compte Google de sa connexion, et seulement `calendar.events`. Le jeton de renouvellement est chiffré en AES-256-GCM (`TOKEN_ENCRYPTION_KEY`). Les événements ne contiennent que la date, le lieu et son nom : jamais la note ni le dossier. Les logs n'écrivent jamais une erreur Google entière (elle contient le jeton). Pas de tâche de fond : ce que Google n'a pas pris se renvoie depuis l'app.
+- **Google Agenda** (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : la praticienne autorise l'accès à son agenda depuis Paramètres, avec le compte Google de sa connexion, et seulement `calendar.events.owned` (les événements de ses propres agendas). Le jeton de renouvellement est chiffré en AES-256-GCM (`TOKEN_ENCRYPTION_KEY`). Les événements ne contiennent que la date, le lieu et son nom : jamais la note ni le dossier. Les logs n'écrivent jamais une erreur Google entière (elle contient le jeton). Pas de tâche de fond : ce que Google n'a pas pris se renvoie depuis l'app.
 - **RGPD** : minimisation (seulement ce qui sert à son suivi), consentements tracés, accès réservé à la praticienne du patient, journal des accès.
 
 ---
@@ -249,7 +249,7 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 ### À faire
 
 1. **Recette avec Valérie** ([REFONTE.md](REFONTE.md), lot 11) : compte de démonstration sur staging, parcours sans aide sur son iPad, questions encore ouvertes (§ 5), liste d'ajustements classés qui devient le plan suivant.
-2. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
+2. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events.owned`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
 3. **Mise en production** :
    - `ENVS=prod` pour le bootstrap ;
    - `terraform apply` avec `env=prod` ;

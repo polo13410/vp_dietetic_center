@@ -72,8 +72,8 @@ describe('GoogleCalendarSection', () => {
     expect(google.open).toHaveBeenCalled();
     expect(google.options).toMatchObject({
       flow: 'auth-code',
-      // Events only: no list of her calendars, they always go to her main one
-      scope: 'openid email https://www.googleapis.com/auth/calendar.events',
+      // Events of the calendars she owns only: no list of her calendars, they always go to her main one
+      scope: 'openid email https://www.googleapis.com/auth/calendar.events.owned',
       hint: 'valerie@gmail.com',
     });
     // What is sent, what never is, and the warning screen of Google

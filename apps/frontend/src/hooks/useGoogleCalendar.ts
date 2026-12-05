@@ -6,8 +6,8 @@ import api from '../lib/api';
 /** Her Google Calendar (lot 17): where her appointments are added. */
 export const GOOGLE_CALENDAR = ['me', 'google-calendar'] as const;
 
-/** Create, change and delete events: no access to the rest of her Google account. */
-export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** Events of the calendars she owns, her main one included: not the calendars shared with her, nor the rest of her Google account. A connection made before with the wider `calendar.events` keeps working. */
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 
 /**
  * The event colours of Google Calendar, as her calendar names them (`colorId` of an event). The

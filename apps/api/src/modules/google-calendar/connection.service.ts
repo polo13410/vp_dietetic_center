@@ -9,8 +9,8 @@ import { EVENT_COLOR_IDS } from './event-mapper';
 import { googleCalendarConfig, type GoogleCalendarConfig } from './google-calendar-config';
 import { decryptToken, encryptToken } from './token-crypto';
 
-/** Create, change and delete events: no access to the rest of her Google account. */
-export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** Events of the calendars she owns, her main one included: not the calendars shared with her, nor the rest of her Google account. A connection made before with the wider `calendar.events` keeps working. */
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 
 /**
  * Her appointments always go to her main calendar. In another one (xxx@group.calendar.google.com)

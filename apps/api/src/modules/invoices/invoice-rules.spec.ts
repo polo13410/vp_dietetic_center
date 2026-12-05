@@ -173,12 +173,12 @@ describe('invoicesCsv', () => {
     const lines = csv.slice(1).trimEnd().split('\r\n');
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe(
-      "Numéro;Type;Facturé à;Date d'émission;Patient;Organisme;Prestation;Date de la séance ou période;Prix (€);Remise (€);Part de l'organisme (€);Part du patient (€);Montant facturé (€);Moyen de paiement;Statut;Réglée le;Compté dans le total;Annulée le;Motif d'annulation;Avoir;Annule la facture;Remplacée par;Remplace",
+      "Numéro;Type;Facturé à;Date d'émission;Patient;Organisme;Prestation;Date de la séance ou période;Prix;Remise;Part de l'organisme;Part du patient;Montant facturé;Devise;Moyen de paiement;Statut;Réglée le;Compté dans le total;Annulée le;Motif d'annulation;Avoir;Annule la facture;Remplacée par;Remplace",
     );
     // Invoices issued before lot 16 have no price, discount nor payer part
-    expect(lines[1]).toBe('2026-0012;Facture;Patient;20/11/2026;Roux Martine;;Suivi;20/11/2026;;;;50,00;50,00;Carte;Annulée;;Non;22/11/2026;;A-2026-0001;;2026-0013;');
-    expect(lines[2]).toBe('A-2026-0001;Avoir;Patient;22/11/2026;Roux Martine;;Suivi;20/11/2026;;;;-50,00;-50,00;Carte;Avoir;;Non;;;;2026-0012;;');
-    expect(lines[3]).toBe('2026-0013;Facture;Patient;20/11/2026;Roux Martine;;Suivi;20/11/2026;;;;60,50;60,50;Non réglé;Non réglée;;Oui;;;;;;2026-0012');
+    expect(lines[1]).toBe('2026-0012;Facture;Patient;20/11/2026;Roux Martine;;Suivi;20/11/2026;;;;50,00;50,00;EUR;Carte;Annulée;;Non;22/11/2026;;A-2026-0001;;2026-0013;');
+    expect(lines[2]).toBe('A-2026-0001;Avoir;Patient;22/11/2026;Roux Martine;;Suivi;20/11/2026;;;;-50,00;-50,00;EUR;Carte;Avoir;;Non;;;;2026-0012;;');
+    expect(lines[3]).toBe('2026-0013;Facture;Patient;20/11/2026;Roux Martine;;Suivi;20/11/2026;;;;60,50;60,50;EUR;Non réglé;Non réglée;;Oui;;;;;;2026-0012');
   });
 
   it('splits what patients and payers pay: price, discount, payer part, patient part', () => {
@@ -206,14 +206,27 @@ describe('invoicesCsv', () => {
       }),
     ]);
     const lines = csv.slice(1).trimEnd().split('\r\n');
-    expect(lines[1]).toBe('2026-0012;Facture;Patient;20/11/2026;Roux Martine;Mutuelle Horizon;Suivi;20/11/2026;60,00;10,00;30,00;20,00;20,00;Carte;Acquittée;;Oui;;;;;;');
+    expect(lines[1]).toBe('2026-0012;Facture;Patient;20/11/2026;Roux Martine;Mutuelle Horizon;Suivi;20/11/2026;60,00;10,00;30,00;20,00;20,00;EUR;Carte;Acquittée;;Oui;;;;;;');
     expect(lines[2]).toBe(
-      '2026-0014;Facture;Organisme;20/11/2026;;Mutuelle Horizon;Prise en charge de séances de diététique;du 01/11/2026 au 30/11/2026;;;90,00;;90,00;;Réglée;15/12/2026;Oui;;;;;;',
+      '2026-0014;Facture;Organisme;20/11/2026;;Mutuelle Horizon;Prise en charge de séances de diététique;du 01/11/2026 au 30/11/2026;;;90,00;;90,00;EUR;;Réglée;15/12/2026;Oui;;;;;;',
     );
   });
 
   it('quotes cells holding a separator, a quote or a line break', () => {
     const csv = invoicesCsv([row({ cancelReason: 'Offerte; "geste"\ncommercial', cancelledAt: d('2026-11-22T10:00:00Z') })]);
     expect(csv).toContain(';"Offerte; ""geste""\ncommercial";');
+  });
+
+  it('gives each invoice its currency', () => {
+    const [, line] = invoicesCsv([row({ currency: 'CHF' })]).slice(1).trimEnd().split('\r\n');
+    expect(line).toContain(';50,00;50,00;CHF;Carte;');
+  });
+
+  it('never lets a text run as a spreadsheet formula', () => {
+    const csv = invoicesCsv([row({ patientLastName: '=HYPERLINK("x")', patientFirstName: null, serviceLabel: '@Suivi' })]);
+    expect(csv).toContain(`;"'=HYPERLINK(""x"")";`);
+    expect(csv).toContain(";'@Suivi;");
+    // Amounts stay numbers
+    expect(invoicesCsv([row({ amountCents: -5000 })])).toContain(';-50,00;-50,00;EUR;');
   });
 });

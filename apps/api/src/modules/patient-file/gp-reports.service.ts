@@ -155,6 +155,7 @@ export class GpReportsService {
       practiceName: user.practice?.practiceName ?? null,
       adeli: user.practice?.adeli ?? null,
       rpps: user.practice?.rpps ?? null,
+      gln: user.practice?.gln ?? null,
       address: place?.address ?? null,
       zipCode: place?.zipCode ?? null,
       city: place?.city ?? null,

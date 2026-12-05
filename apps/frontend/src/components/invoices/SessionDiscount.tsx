@@ -7,6 +7,7 @@ import { apiErrorMessage } from '../../hooks/useMe';
 import api from '../../lib/api';
 import { formatAmount } from '../../lib/invoice-document';
 import { eurosInput, parseEuros, type ShareKind } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import { type Consultation, useInvalidatePatientFile } from '../../lib/patient-file';
 import { cn } from '../../lib/utils';
 import { fieldClass } from '../patient-file/LifeEventForm';
@@ -15,7 +16,12 @@ import { SegmentedControl } from '../shared/SegmentedControl';
 import { Button } from '../ui/button';
 
 const KINDS: { value: ShareKind; label: string }[] = [
-  { value: 'AMOUNT', label: '€' },
+  {
+    value: 'AMOUNT',
+    get label() {
+      return currencySymbol();
+    },
+  },
   { value: 'PERCENT', label: '%' },
 ];
 
@@ -113,7 +119,7 @@ export function SessionDiscount({ session }: { session: Consultation }) {
               onBlur={() => void autosave.flush()}
             />
             <SegmentedControl
-              label="Remise en euros ou en pourcentage"
+              label="Remise en montant ou en pourcentage"
               options={KINDS}
               value={kind}
               onChange={(k) => change({ kind: k })}
@@ -256,7 +262,7 @@ function PayerAmount({ session, payerName, net }: { session: Consultation; payer
               if (e.key === 'Escape') setDraft(null);
             }}
           />
-          <span>€</span>
+          <span>{currencySymbol()}</span>
           {overridden && (
             <Button
               type="button"

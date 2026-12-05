@@ -1,6 +1,7 @@
 /** What an invoice or credit note says, from its copies only (it never changes once issued). */
-import type { InvoiceDto } from '@vp/types';
+import type { Currency, InvoiceDto } from '@vp/types';
 
+import { currentCurrency, formatMoney } from './money';
 import type { PaymentMethod } from './patient-file';
 
 export interface InvoiceDocumentContent {
@@ -59,11 +60,9 @@ const plain = (text: string) => text.replace(/[  ]/g, ' ');
 
 export const formatLongDay = (iso: string) => plain(longDate.format(new Date(iso)));
 
-/** « 50,00 € », « -50,00 € » */
-export function formatAmount(cents: number): string {
-  return plain(
-    new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(cents / 100),
-  );
+/** « 50,00 € », « -50,00 € », « 50.00 CHF » */
+export function formatAmount(cents: number, currency: Currency = currentCurrency()): string {
+  return plain(formatMoney(cents, currency));
 }
 
 /** « 912 345 678 00011 » (SIREN + NIC) */
@@ -82,6 +81,8 @@ function dayText(iso: string): string {
 }
 
 export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentContent {
+  // In the currency it was issued in, whoever prints it
+  const money = (cents: number) => formatAmount(cents, invoice.currency);
   const creditNote = invoice.type === 'CREDIT_NOTE';
   const payerInvoice = invoice.recipient === 'PAYER';
   const references: string[] = [];
@@ -100,6 +101,8 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
     invoice.siret && `SIRET : ${formatSiret(invoice.siret)}`,
     invoice.rpps && `N° RPPS : ${invoice.rpps}`,
     invoice.adeli && `N° ADELI : ${invoice.adeli}`,
+    invoice.gln && `GLN : ${invoice.gln}`,
+    invoice.rcc && `N° RCC : ${invoice.rcc}`,
   );
 
   // A patient invoice shows its price, its discount and the payer part (« dont … pris en charge »)
@@ -109,13 +112,13 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
   const breakdown: InvoiceDocumentContent['breakdown'] = [];
   if (split) {
     if (discount > 0) {
-      breakdown.push({ label: invoice.discountReason ? `Remise (${invoice.discountReason})` : 'Remise', amount: formatAmount(-discount) });
-      breakdown.push({ label: 'Net', amount: formatAmount(invoice.priceCents! - discount) });
+      breakdown.push({ label: invoice.discountReason ? `Remise (${invoice.discountReason})` : 'Remise', amount: money(-discount) });
+      breakdown.push({ label: 'Net', amount: money(invoice.priceCents! - discount) });
     }
     if (payer > 0) {
       breakdown.push({
-        label: `dont ${formatAmount(payer)} pris en charge par ${invoice.payerName ?? 'un organisme'}`,
-        amount: formatAmount(-payer),
+        label: `dont ${money(payer)} pris en charge par ${invoice.payerName ?? 'un organisme'}`,
+        amount: money(-payer),
       });
     }
   }
@@ -153,7 +156,7 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
     service: {
       label: invoice.serviceLabel,
       date: `Séance du ${formatLongDay(invoice.serviceDate)}`,
-      amount: formatAmount(split ? invoice.priceCents! : invoice.amountCents),
+      amount: money(split ? invoice.priceCents! : invoice.amountCents),
     },
     breakdown,
     lines: payerInvoice
@@ -162,11 +165,11 @@ export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentCont
           patient: `${line.patientFirstName} ${line.patientLastName}`,
           label: line.serviceLabel,
           coverageNumber: line.coverageNumber ?? '',
-          amount: formatAmount(line.amountCents),
+          amount: money(line.amountCents),
         }))
       : null,
     totalLabel: split && payer > 0 ? 'Reste à votre charge' : 'Total',
-    total: formatAmount(invoice.amountCents),
+    total: money(invoice.amountCents),
     paid,
     references,
     vatMention: invoice.vatMention?.trim() || null,

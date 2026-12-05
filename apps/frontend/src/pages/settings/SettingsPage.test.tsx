@@ -28,14 +28,18 @@ const practitioner: MeDto = {
   theme: 'SYSTEM',
   twoFactorEnabledAt: '2026-11-26T09:00:00.000Z',
   recoveryCodesLeft: 9,
+  currency: 'EUR',
   ui: { tables: {} },
 };
 
 const activity: ActivityDto = {
   practiceName: 'Valérie Dupont, diététicienne',
   siret: '91234567800011',
+  country: 'FR',
   adeli: '139512345',
   rpps: null,
+  gln: null,
+  rcc: null,
   signature: null,
   vatMention: 'TVA non applicable, article 261-4-1° du CGI',
   invoiceFooter: null,
@@ -205,7 +209,7 @@ describe('SettingsPage', () => {
       expect(api.patch).toHaveBeenCalledWith('/me/formulas/f2', { priceCents: 5250 }),
     );
     edit(prices[0], 'soixante');
-    expect(await screen.findByText(/Indiquez un prix en euros/)).toBeInTheDocument();
+    expect(await screen.findByText(/Indiquez un prix, par exemple/)).toBeInTheDocument();
   });
 
   it('changes the order of the formulas', async () => {

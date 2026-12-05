@@ -17,6 +17,7 @@ import {
   useCorrectInvoice,
   useSetPayerInvoicePaid,
 } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
 import { cn, formatLongDate, todayISO } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -60,7 +61,13 @@ const FILTERS: Record<Column, ColumnFilterDef> = {
   issuedAt: { type: 'date' },
   payer: { type: 'text' },
   period: { type: 'date' },
-  amount: { type: 'number', unit: '€' },
+  // a getter: the currency is known once /me is loaded
+  amount: {
+    type: 'number',
+    get unit() {
+      return currencySymbol();
+    },
+  },
   status: { type: 'enum', options: STATUSES },
 };
 

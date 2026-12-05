@@ -1,3 +1,4 @@
+import { currencySymbol, formatMoney, stripCurrency } from './money';
 /**
  * Checks and formats of the settings page. The checks mirror the API's
  * (apps/api/src/common/validation/identifiers.ts) so mistakes show before saving.
@@ -38,6 +39,22 @@ export function rppsError(value: string): string | null {
   return /^\d{11}$/.test(digitsOnly(value)) ? null : 'Le numéro RPPS compte 11 chiffres.';
 }
 
+/** GLN (Switzerland): 13 digits whose GS1 check digit is right, same check as the API. */
+export function glnError(value: string): string | null {
+  const gln = digitsOnly(value);
+  const sum = [...gln.slice(0, 12)].reduce((total, digit, i) => total + Number(digit) * (i % 2 ? 3 : 1), 0);
+  return /^\d{13}$/.test(gln) && (10 - (sum % 10)) % 10 === Number(gln[12])
+    ? null
+    : 'Ce GLN n’est pas valide : vérifiez ses 13 chiffres (il commence par 76) dans le registre MedReg/NAREG.';
+}
+
+/** « h 1234.56 » → « H123456 » */
+export const rccOnly = (value: string) => digitsOnly(value).toUpperCase();
+
+export function rccError(value: string): string | null {
+  return /^[A-Z]\d{6}$/.test(rccOnly(value)) ? null : 'Le numéro RCC compte une lettre et 6 chiffres, par exemple H123456.';
+}
+
 /** Same bound as the API: a signature image is small. */
 export const MAX_SIGNATURE_BYTES = 500 * 1024;
 
@@ -58,7 +75,7 @@ export function phoneError(value: string): string | null {
 
 /** "60", "60,5" or "60,50 €" → 6050 cents; null when empty; undefined when not a price. */
 export function parseEuros(value: string): number | null | undefined {
-  const text = value.replace(/€/g, '').replace(/\s/g, '').replace(',', '.');
+  const text = stripCurrency(value).replace(',', '.');
   if (text === '') return null;
   if (!/^\d{1,5}(\.\d{1,2})?$/.test(text)) return undefined;
   const cents = Math.round(Number(text) * 100);
@@ -67,7 +84,7 @@ export function parseEuros(value: string): number | null | undefined {
 
 export function priceError(value: string): string | null {
   return parseEuros(value) === undefined
-    ? 'Indiquez un prix en euros, par exemple 60 ou 52,50 (10 000 € au plus).'
+    ? `Indiquez un prix, par exemple 60 ou 52,50 (10 000 ${currencySymbol()} au plus).`
     : null;
 }
 
@@ -79,11 +96,7 @@ export function centsToInput(cents: number | null): string {
 
 /** 6000 → "60 €", 5250 → "52,50 €". */
 export function formatEuros(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-  }).format(cents / 100);
+  return formatMoney(cents, undefined, cents % 100 === 0 ? 0 : 2);
 }
 
 /** "14 h 32" (docs/DESIGN.md § 7). */

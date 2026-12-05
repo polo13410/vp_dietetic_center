@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { digitsOnly, isValidAdeli, isValidRpps, isValidSiret, passesLuhn } from './identifiers';
+import {
+  digitsOnly,
+  isValidAdeli,
+  isValidGln,
+  isValidRcc,
+  isValidRpps,
+  isValidSiret,
+  passesLuhn,
+  rccOnly,
+} from './identifiers';
 
 describe('identifiers', () => {
   it('computes the Luhn checksum', () => {
@@ -33,5 +42,24 @@ describe('identifiers', () => {
     expect(digitsOnly('912 345 678 00011')).toBe('91234567800011');
     expect(digitsOnly('13-95.12 345')).toBe('139512345');
     expect(digitsOnly(null)).toBe(null);
+  });
+});
+
+describe('Swiss identifiers', () => {
+  it('accepts a GLN of 13 digits with the right GS1 check digit', () => {
+    expect(isValidGln('7601000000002')).toBe(true);
+    expect(isValidGln('7601003000016')).toBe(true);
+  });
+
+  it('refuses a GLN with a wrong check digit, a wrong length or letters', () => {
+    expect(isValidGln('7601000000003')).toBe(false);
+    expect(isValidGln('760100000000')).toBe(false);
+    expect(isValidGln('760100000000A')).toBe(false);
+  });
+
+  it('accepts an RCC as a letter and 6 digits, once typed spaces and dots are removed', () => {
+    expect(isValidRcc(rccOnly('h 1234.56') as string)).toBe(true);
+    expect(isValidRcc('H12345')).toBe(false);
+    expect(isValidRcc('1234567')).toBe(false);
   });
 });

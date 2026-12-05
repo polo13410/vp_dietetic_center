@@ -121,6 +121,12 @@ export interface UpdateUserDto {
 /** Appearance: LIGHT, DARK, or SYSTEM (follows the device). */
 export type Theme = 'LIGHT' | 'DARK' | 'SYSTEM';
 
+/** EUR (France) or CHF (Switzerland), from the practitioner's country */
+export type Currency = 'EUR' | 'CHF';
+
+/** Where the practitioner works: her identifiers and her currency */
+export type Country = 'FR' | 'CH';
+
 /** GET /me */
 export interface MeDto {
   id: string;
@@ -134,6 +140,8 @@ export interface MeDto {
   twoFactorEnabledAt: string | null;
   /** Unused recovery codes */
   recoveryCodesLeft: number;
+  /** Her currency (EUR for an admin or a practitioner who has not filled in her activity) */
+  currency: Currency;
   /** Her display preferences: the sort of each table (see UiPreferences) */
   ui: UiPreferences;
 }
@@ -195,12 +203,17 @@ export interface UpdateMeDto {
 export interface ActivityDto {
   /** Name printed on the invoices */
   practiceName: string | null;
+  country: Country;
   /** 14 digits */
   siret: string | null;
   /** 9 digits */
   adeli: string | null;
   /** 11 digits */
   rpps: string | null;
+  /** CH: 13 digits */
+  gln: string | null;
+  /** CH: « H123456 » */
+  rcc: string | null;
   vatMention: string | null;
   invoiceFooter: string | null;
   /** Her signature (PNG data URL), printed on the invoices; changed with PUT/DELETE /me/activity/signature */
@@ -708,6 +721,10 @@ export interface InvoiceDto {
   siret: string | null;
   adeli: string | null;
   rpps: string | null;
+  gln: string | null;
+  rcc: string | null;
+  /** EUR or CHF, from her country at issue */
+  currency: Currency;
   vatMention: string | null;
   invoiceFooter: string | null;
   /** Her signature at issue (null: none, or issued before signatures) */

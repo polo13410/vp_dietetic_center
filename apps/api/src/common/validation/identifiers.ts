@@ -54,3 +54,28 @@ export const IsSiret = validator(
 export const IsAdeli = validator('isAdeli', isValidAdeli, 'Le numéro ADELI compte 9 chiffres.');
 
 export const IsRpps = validator('isRpps', isValidRpps, 'Le numéro RPPS compte 11 chiffres.');
+
+/** A GLN (Swiss health professionals): 13 digits whose GS1 check digit is right. */
+export function isValidGln(value: string): boolean {
+  if (!/^\d{13}$/.test(value)) return false;
+  const sum = [...value.slice(0, 12)].reduce((total, digit, i) => total + Number(digit) * (i % 2 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === Number(value[12]);
+}
+
+/** An RCC/ZSR number (SASIS): a letter and 6 digits, "H123456". */
+export function isValidRcc(value: string): boolean {
+  return /^[A-Z]\d{6}$/.test(value);
+}
+
+/** "h 1234.56" → "H123456" */
+export function rccOnly(value: unknown): unknown {
+  return typeof value === 'string' ? value.replace(/[\s.-]/g, '').toUpperCase() : value;
+}
+
+export const IsGln = validator(
+  'isGln',
+  isValidGln,
+  'Ce GLN n’est pas valide : vérifiez ses 13 chiffres (il commence par 76) dans le registre MedReg/NAREG.',
+);
+
+export const IsRcc = validator('isRcc', isValidRcc, 'Le numéro RCC compte une lettre et 6 chiffres, par exemple H123456.');

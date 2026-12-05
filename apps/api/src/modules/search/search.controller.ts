@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 import { IsString, MaxLength } from 'class-validator';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -27,7 +27,7 @@ export class SearchController {
   @Post('search')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Recherche globale multi-entités' })
-  search(@Body() { q }: SearchDto, @CurrentUser() user: any) {
+  search(@Body() { q }: SearchDto, @CurrentUser() user: User) {
     return this.service.search(q, user);
   }
 

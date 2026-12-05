@@ -27,7 +27,7 @@ export class DocumentsService {
       where: {
         deletedAt: null,
         ...(patientId ? { patientId } : {}),
-        patient: { deletedAt: null, ...this.access.patientScope(user) },
+        patient: this.access.patientScope(user),
       },
       orderBy: { createdAt: 'desc' },
     });

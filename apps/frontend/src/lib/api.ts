@@ -39,6 +39,15 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 /** A refused sign-in is answered on the sign-in page: no session to refresh. */
 const SIGN_IN_URLS = ['/auth/google', '/auth/two-factor', '/auth/dev-login'];
 
+/**
+ * Renews the access token with the refresh cookie, trying twice: another tab may have just
+ * renewed the session with the same cookie, whose new version the browser now holds.
+ */
+const refreshSession = () =>
+  api
+    .post<{ accessToken: string }>('/auth/refresh')
+    .catch(() => api.post<{ accessToken: string }>('/auth/refresh'));
+
 // Handle 401 — refresh token
 api.interceptors.response.use(
   (response) => response,
@@ -49,10 +58,8 @@ api.interceptors.response.use(
       if (SIGN_IN_URLS.some((url) => original.url?.includes(url))) {
         return Promise.reject(error);
       }
-      if (original.url?.includes('/auth/refresh')) {
-        useAuthStore.getState().logout();
-        return Promise.reject(error);
-      }
+      // A refused refresh is handled where it was asked for (below)
+      if (original.url?.includes('/auth/refresh')) return Promise.reject(error);
 
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -64,7 +71,7 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const { data } = await api.post<{ accessToken: string }>('/auth/refresh');
+        const { data } = await refreshSession();
         useAuthStore.getState().setAccessToken(data.accessToken);
         processQueue(null);
         return api(original);

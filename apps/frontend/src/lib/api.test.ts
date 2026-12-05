@@ -8,6 +8,8 @@ import { api } from './api';
 /** Every call the API received: its URL and the access token it carried. */
 let calls: { url: string; token: string | undefined }[];
 let refreshOk: boolean;
+/** Refreshes refused before `refreshOk` applies (a cookie another tab just renewed). */
+let refusedRefreshes: number;
 
 const reply = (config: InternalAxiosRequestConfig, status: number, data: unknown = {}): AxiosResponse => ({
   data,
@@ -22,7 +24,7 @@ const adapter = async (config: InternalAxiosRequestConfig) => {
   const url = config.url ?? '';
   calls.push({ url, token: config.headers.Authorization as string | undefined });
   if (url === '/auth/refresh') {
-    if (refreshOk) return reply(config, 200, { accessToken: 'fresh' });
+    if (refreshOk && refusedRefreshes-- <= 0) return reply(config, 200, { accessToken: 'fresh' });
     // As axios rejects it: with its request, so the interceptor sees a 401 on /auth/refresh
     throw new AxiosError('Session expirée', 'ERR_BAD_REQUEST', config, null, reply(config, 401));
   }
@@ -36,6 +38,7 @@ describe('api: renewing an expired access token', () => {
 
   beforeEach(() => {
     calls = [];
+    refusedRefreshes = 0;
     logout.mockReset();
     api.defaults.adapter = adapter;
     useAuthStore.setState({ accessToken: 'expired', logout });
@@ -61,6 +64,15 @@ describe('api: renewing an expired access token', () => {
     expect(logout).not.toHaveBeenCalled();
   });
 
+  it('stays signed in when another tab renewed the session with the same cookie', async () => {
+    refreshOk = true;
+    refusedRefreshes = 1;
+
+    await expect(api.get('/patients')).resolves.toMatchObject({ data: { url: '/patients' } });
+    expect(calls.filter((c) => c.url === '/auth/refresh')).toHaveLength(2);
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it('signs out and rejects every waiting request when the session is over', async () => {
     refreshOk = false;
 
@@ -73,8 +85,9 @@ describe('api: renewing an expired access token', () => {
       expect((result as PromiseRejectedResult).reason.response?.status).toBe(401);
       expect((result as PromiseRejectedResult).reason.config?.url).toBe('/auth/refresh');
     }
-    expect(calls.filter((c) => c.url === '/auth/refresh')).toHaveLength(1);
-    expect(logout).toHaveBeenCalled();
+    // Tried twice before giving up
+    expect(calls.filter((c) => c.url === '/auth/refresh')).toHaveLength(2);
+    expect(logout).toHaveBeenCalledTimes(1);
 
     // The next expiry refreshes again: nothing stays stuck waiting
     refreshOk = true;

@@ -37,8 +37,14 @@ describe('MeService', () => {
       twoFactorEnabledAt: null,
       theme: 'SYSTEM',
       recoveryCodesLeft: 2,
+      currency: 'EUR',
       ui: { tables: {}, layouts: {} },
     });
+  });
+
+  it('gives francs to a practitioner working in Switzerland', async () => {
+    mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ ...user, practice: { country: 'CH' } });
+    expect(await service.getProfile('user-1')).toMatchObject({ currency: 'CHF' });
   });
 
   it('gives the stored theme', async () => {
@@ -246,9 +252,12 @@ describe('MeService', () => {
     mockPrisma.practitionerProfile.findUnique.mockResolvedValue(null);
     expect(await service.getActivity('user-1')).toEqual({
       practiceName: null,
+      country: 'FR',
       siret: null,
       adeli: null,
       rpps: null,
+      gln: null,
+      rcc: null,
       vatMention: null,
       invoiceFooter: null,
       signature: null,

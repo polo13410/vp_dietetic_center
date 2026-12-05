@@ -15,6 +15,7 @@ import {
   usePayers,
   useSaveCoverage,
 } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import { FILE_ANCHORS } from '../../lib/patient-file';
 import { fieldClass } from '../patient-file/LifeEventForm';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -248,7 +249,7 @@ function CoverageForm({
               aria-invalid={!!errors.value}
               aria-describedby={errors.value ? 'coverage-value-error' : 'coverage-value-hint'}
             />
-            <span className="text-base text-muted-foreground">{kind === 'AMOUNT' ? '€' : '%'}</span>
+            <span className="text-base text-muted-foreground">{kind === 'AMOUNT' ? currencySymbol() : '%'}</span>
           </div>
         </div>
         {errors.value ? (

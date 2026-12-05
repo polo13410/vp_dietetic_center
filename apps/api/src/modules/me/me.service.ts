@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, Theme } from '@prisma/client';
+import { Country, Prisma, Theme } from '@prisma/client';
 
 import { LAYOUT_TABS, layoutError, readLayout } from '../../common/layout/patient-layout';
 import { isTableSortKey, TABLE_IDS, validTableSort } from '../../common/table/table-sort';
@@ -42,6 +42,8 @@ const ACTIVITY_FIELDS = [
   'siret',
   'adeli',
   'rpps',
+  'gln',
+  'rcc',
   'vatMention',
   'invoiceFooter',
 ] as const;
@@ -64,13 +66,15 @@ export class MeService {
         twoFactorEnabledAt: true,
         twoFactorRecoveryCodes: true,
         preferences: { select: { theme: true, ui: true } },
+        practice: { select: { country: true } },
       },
     });
-    const { preferences, twoFactorRecoveryCodes, ...profile } = user;
+    const { preferences, twoFactorRecoveryCodes, practice, ...profile } = user;
     return {
       ...profile,
       theme: preferences?.theme ?? Theme.SYSTEM,
       recoveryCodesLeft: twoFactorRecoveryCodes.length,
+      currency: practice?.country === Country.CH ? 'CHF' : 'EUR',
       ui: readUi(preferences?.ui),
     };
   }
@@ -151,7 +155,7 @@ export class MeService {
       (typeof ACTIVITY_FIELDS)[number],
       string | null
     >;
-    return { ...fields, signature: activity?.signature ? pngDataUrl(activity.signature.image) : null };
+    return { ...fields, country: activity?.country ?? Country.FR, signature: activity?.signature ? pngDataUrl(activity.signature.image) : null };
   }
 
   /**

@@ -14,6 +14,7 @@ import {
   linksText,
   recipientName,
 } from '../../lib/invoices';
+import { currencySymbol } from '../../lib/money';
 import { PAYMENT_METHODS } from '../../lib/patient-file';
 import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
 import { cn, formatLongDate } from '../../lib/utils';
@@ -41,7 +42,13 @@ const FILTERS: Record<Column, ColumnFilterDef> = {
   issuedAt: { type: 'date' },
   patient: { type: 'text' },
   service: { type: 'text' },
-  amount: { type: 'number', unit: '€' },
+  // a getter: the currency is known once /me is loaded
+  amount: {
+    type: 'number',
+    get unit() {
+      return currencySymbol();
+    },
+  },
   status: { type: 'enum', options: STATUSES },
 };
 

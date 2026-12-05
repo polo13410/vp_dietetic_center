@@ -27,6 +27,7 @@ import type { BadgeTone } from '../components/shared/StatusBadge';
 
 import api from './api';
 import { saveFile } from './download';
+import { formatMoney, stripCurrency } from './money';
 
 export type {
   BillingRhythm,
@@ -171,7 +172,7 @@ export function coverageTerms(c: Pick<PatientCoverageDto, 'kind' | 'value' | 'ma
 
 /** Euros typed with a comma or a dot (« 12,5 ») in cents; null when it is not a number. */
 export function parseEuros(text: string): number | null {
-  const clean = text.replace(/\s|€/g, '').replace(',', '.');
+  const clean = stripCurrency(text).replace(',', '.');
   if (clean === '' || !/^\d+(\.\d{0,2})?$/.test(clean)) return null;
   return Math.round(Number(clean) * 100);
 }
@@ -179,8 +180,7 @@ export function parseEuros(text: string): number | null {
 /** 1250 → « 12,50 » for an input */
 export const eurosInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
-const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 });
-const formatEuros = (cents: number) => euroFormat.format(cents / 100);
+const formatEuros = (cents: number) => formatMoney(cents);
 
 /** « 30 novembre 2026 » for a day ("2026-11-30" or a date-only value at midnight UTC). */
 export function dayLabel(day: string, short = false): string {

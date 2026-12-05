@@ -41,7 +41,7 @@ type Place = {
 } | null;
 
 /**
- * What every invoice copies of its issuer: the activity (name, ADELI and RPPS numbers,
+ * What every invoice copies of its issuer: the activity (name, ADELI and RPPS or GLN and RCC numbers, currency,
  * mentions, signature), her phone (else the practice's) and the address of the practice (with
  * its own SIRET when it has one, else the activity's).
  */
@@ -62,6 +62,9 @@ export async function issuerCopy(tx: Tx, practitionerId: string, place: Place) {
     siret: place?.siret ?? activity?.siret ?? null,
     adeli: activity?.adeli ?? null,
     rpps: activity?.rpps ?? null,
+    gln: activity?.gln ?? null,
+    rcc: activity?.rcc ?? null,
+    currency: activity?.country === 'CH' ? 'CHF' : 'EUR',
     vatMention: activity?.vatMention ?? null,
     invoiceFooter: activity?.invoiceFooter ?? null,
     signatureId: activity?.signatureId ?? null,
@@ -95,6 +98,9 @@ const CREDIT_NOTE_COPY = [
   'practicePhone',
   'adeli',
   'rpps',
+  'gln',
+  'rcc',
+  'currency',
   'vatMention',
   'invoiceFooter',
   'signatureId',

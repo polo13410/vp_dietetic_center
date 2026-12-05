@@ -1,13 +1,29 @@
-import type { ActivityDto } from '@vp/types';
+import type { ActivityDto, Country } from '@vp/types';
 import { BadgeCheck, PenLine, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 import { useUpdateActivity, useUpdateSignature } from '../../hooks/useMe';
-import { adeliError, digitsOnly, rppsError, signatureFileError, siretError } from '../../lib/settings-format';
+import {
+  adeliError,
+  digitsOnly,
+  glnError,
+  rccError,
+  rccOnly,
+  rppsError,
+  signatureFileError,
+  siretError,
+} from '../../lib/settings-format';
 import { Section } from '../shared/Section';
+import { SegmentedControl } from '../shared/SegmentedControl';
 import { Button } from '../ui/button';
 
 import { AutosaveField, SaveIndicator, type Track, useSaveTracker } from './autosave';
+
+/** Sets her identifiers and her currency (euros or francs) */
+const COUNTRIES: readonly { value: Country; label: string }[] = [
+  { value: 'FR', label: 'France' },
+  { value: 'CH', label: 'Suisse' },
+];
 
 /** Who she is, printed on each invoice (lot 5). Where she consults is in « Mes cabinets ». */
 export function ActivitySection({ activity }: { activity: ActivityDto }) {
@@ -31,40 +47,77 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
           onSave={save('practiceName')}
           track={track}
         />
-        <AutosaveField
-          className="sm:col-span-2"
-          label="SIRET"
-          hint="14 chiffres, sur votre avis de situation Insee."
-          value={activity.siret}
-          validate={siretError}
-          onSave={(siret) => update({ siret: siret && digitsOnly(siret) })}
-          track={track}
-          inputProps={{ inputMode: 'numeric' }}
+        <SegmentedControl
+          className="sm:col-span-6"
+          label="Pays d’exercice"
+          options={COUNTRIES}
+          value={activity.country}
+          onChange={(country) => void track(() => update({ country }))}
         />
-        <AutosaveField
-          className="sm:col-span-2"
-          label="N° RPPS"
-          hint="11 chiffres."
-          value={activity.rpps}
-          validate={rppsError}
-          onSave={(rpps) => update({ rpps: rpps && digitsOnly(rpps) })}
-          track={track}
-          inputProps={{ inputMode: 'numeric' }}
-        />
-        <AutosaveField
-          className="sm:col-span-2"
-          label="N° ADELI"
-          hint="9 chiffres, si vous en avez un."
-          value={activity.adeli}
-          validate={adeliError}
-          onSave={(adeli) => update({ adeli: adeli && digitsOnly(adeli) })}
-          track={track}
-          inputProps={{ inputMode: 'numeric' }}
-        />
+        {activity.country === 'CH' ? (
+          <>
+            <AutosaveField
+              className="sm:col-span-3"
+              label="GLN"
+              hint="13 chiffres, dans le registre MedReg/NAREG."
+              value={activity.gln}
+              validate={glnError}
+              onSave={(gln) => update({ gln: gln && digitsOnly(gln) })}
+              track={track}
+              inputProps={{ inputMode: 'numeric' }}
+            />
+            <AutosaveField
+              className="sm:col-span-3"
+              label="N° RCC"
+              hint="Une lettre et 6 chiffres, délivré par SASIS, si vous en avez un."
+              value={activity.rcc}
+              validate={rccError}
+              onSave={(rcc) => update({ rcc: rcc && rccOnly(rcc) })}
+              track={track}
+            />
+          </>
+        ) : (
+          <>
+            <AutosaveField
+              className="sm:col-span-2"
+              label="SIRET"
+              hint="14 chiffres, sur votre avis de situation Insee."
+              value={activity.siret}
+              validate={siretError}
+              onSave={(siret) => update({ siret: siret && digitsOnly(siret) })}
+              track={track}
+              inputProps={{ inputMode: 'numeric' }}
+            />
+            <AutosaveField
+              className="sm:col-span-2"
+              label="N° RPPS"
+              hint="11 chiffres."
+              value={activity.rpps}
+              validate={rppsError}
+              onSave={(rpps) => update({ rpps: rpps && digitsOnly(rpps) })}
+              track={track}
+              inputProps={{ inputMode: 'numeric' }}
+            />
+            <AutosaveField
+              className="sm:col-span-2"
+              label="N° ADELI"
+              hint="9 chiffres, si vous en avez un."
+              value={activity.adeli}
+              validate={adeliError}
+              onSave={(adeli) => update({ adeli: adeli && digitsOnly(adeli) })}
+              track={track}
+              inputProps={{ inputMode: 'numeric' }}
+            />
+          </>
+        )}
         <AutosaveField
           className="sm:col-span-6"
           label="Mention TVA"
-          hint="Celle que votre comptable vous a indiquée, par exemple « TVA non applicable, article 261-4-1° du CGI »."
+          hint={
+            activity.country === 'CH'
+              ? 'Celle que votre fiduciaire vous a indiquée, par exemple « Prestation exclue du champ de la TVA, art. 21 al. 2 ch. 3 LTVA ».'
+              : 'Celle que votre comptable vous a indiquée, par exemple « TVA non applicable, article 261-4-1° du CGI ».'
+          }
           value={activity.vatMention}
           onSave={save('vatMention')}
           track={track}

@@ -1,230 +1,148 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { addDays, format, isToday, startOfDay, startOfWeek } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { CheckCircle2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
+import { type AgendaAppointment, AgendaGrid } from '../../components/appointments/AgendaGrid';
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
-import { StatusBadge } from '../../components/shared/StatusBadge';
+import { AppointmentsTable } from '../../components/appointments/AppointmentsTable';
+import { CalendarRevokedBanner } from '../../components/appointments/CalendarRevokedBanner';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { SegmentedControl } from '../../components/shared/SegmentedControl';
 import { Button } from '../../components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu';
-import { LoadingSpinner } from '../../components/ui/loading-screen';
-import { toast } from '../../components/ui/toaster';
+import { Card } from '../../components/ui/card';
 import api from '../../lib/api';
-import { formatDate } from '../../lib/utils';
 
-const STATUSES = [
-  { value: '', label: 'Tous' },
-  { value: 'SCHEDULED', label: 'Planifie' },
-  { value: 'CONFIRMED', label: 'Confirme' },
-  { value: 'COMPLETED', label: 'Termine' },
-  { value: 'CANCELLED', label: 'Annule' },
-  { value: 'NO_SHOW', label: 'Absent' },
+type View = 'week' | 'day' | 'list';
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'week', label: 'Semaine' },
+  { value: 'day', label: 'Jour' },
+  { value: 'list', label: 'Liste' },
 ];
 
+/**
+ * The agenda: week (default) or day on a time grid, or the full list. View and date live in
+ * the URL, so going back from an appointment returns to the same place.
+ */
 export default function AppointmentsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const view = (params.get('view') as View) || 'week';
+  const date = useMemo(() => {
+    const raw = params.get('date');
+    // Whole days: the agenda fetches from midnight
+    return startOfDay(raw ? new Date(`${raw}T00:00:00`) : new Date());
+  }, [params]);
+  const [booking, setBooking] = useState<{ startAt?: string } | null>(null);
 
-  const page = Number(searchParams.get('page')) || 1;
-  const status = searchParams.get('status') || '';
-  const patientId = searchParams.get('patientId') || '';
-  const from = searchParams.get('from') || '';
-  const to = searchParams.get('to') || '';
-
-  const queryClient = useQueryClient();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['appointments', { page, status, patientId, from, to }],
-    queryFn: async () => {
-      const params: Record<string, string> = { page: String(page), limit: '20' };
-      if (status) params.status = status;
-      if (patientId) params.patientId = patientId;
-      if (from) params.from = from;
-      if (to) params.to = to;
-      const { data } = await api.get('/appointments', { params });
-      return data;
-    },
-  });
-
-  const updateStatusMutation = useMutation({
-    mutationFn: ({ id, newStatus }: { id: string; newStatus: string }) =>
-      api.patch(`/appointments/${id}`, { status: newStatus }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      toast({ title: 'Statut mis a jour' });
-    },
-  });
-
-  const setParam = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== 'page') next.delete('page');
-    setSearchParams(next);
+  const set = (next: { view?: View; date?: Date }) => {
+    const p = new URLSearchParams(params);
+    if (next.view) p.set('view', next.view);
+    if (next.date) p.set('date', format(next.date, 'yyyy-MM-dd'));
+    setParams(p, { replace: true });
   };
 
-  const appointments = data?.data ?? [];
-  const meta = data?.meta ?? { total: 0, page: 1, totalPages: 1 };
+  const days = useMemo(() => {
+    if (view === 'day') return [date];
+    const monday = startOfWeek(date, { weekStartsOn: 1 });
+    return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  }, [view, date]);
+
+  const { data: appointments = [] } = useQuery({
+    queryKey: ['appointments', 'agenda', days[0].toISOString(), days.length],
+    queryFn: async () => {
+      const { data } = await api.get('/appointments', {
+        params: {
+          from: days[0].toISOString(),
+          to: addDays(days[days.length - 1], 1).toISOString(),
+          limit: 100,
+        },
+      });
+      return (data.data ?? data) as AgendaAppointment[];
+    },
+    enabled: view !== 'list',
+  });
+
+  const step = view === 'day' ? 1 : 7;
+  const showsToday = days.some((day) => isToday(day));
+  const title =
+    view === 'day'
+      ? format(date, 'EEEE d MMMM yyyy', { locale: fr })
+      : `${format(days[0], 'd MMM', { locale: fr })} – ${format(days[6], 'd MMM yyyy', { locale: fr })}`;
+
+  const bookingDefaults = useMemo(() => booking ?? undefined, [booking]);
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Rendez-vous</h1>
-        <Button size="sm" onClick={() => setDialogOpen(true)}>
-          <Plus className="w-4 h-4" /> Nouveau rendez-vous
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        area="agenda"
+        title="Agenda"
+        actions={
+          <Button onClick={() => setBooking({})}>
+            <Plus aria-hidden /> Nouveau rendez-vous
+          </Button>
+        }
+      />
 
-      {/* Filters */}
-      <div className="bg-card rounded-xl border border-border p-4 flex flex-wrap gap-3 items-center">
-        {/* Status filters */}
-        <div className="flex gap-1.5">
-          {STATUSES.map((s) => (
-            <Button
-              key={s.value}
-              variant={status === s.value ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setParam('status', s.value)}
-            >
-              {s.label}
-            </Button>
-          ))}
-        </div>
+      <div className="space-y-4">
+        <CalendarRevokedBanner />
+        <Card className="flex flex-wrap items-center gap-3 p-3">
+          <SegmentedControl label="Affichage" options={VIEWS} value={view} onChange={(next) => set({ view: next })} />
+          {view !== 'list' && (
+            <div className="flex flex-1 flex-wrap items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={view === 'day' ? 'Jour précédent' : 'Semaine précédente'}
+                onClick={() => set({ date: addDays(date, -step) })}
+              >
+                <ChevronLeft aria-hidden />
+              </Button>
+              <p className="min-w-[13rem] text-center text-xl font-semibold first-letter:uppercase" aria-live="polite">
+                {title}
+              </p>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={view === 'day' ? 'Jour suivant' : 'Semaine suivante'}
+                onClick={() => set({ date: addDays(date, step) })}
+              >
+                <ChevronRight aria-hidden />
+              </Button>
+              {!showsToday && (
+                <Button variant="outline" className="ml-auto" onClick={() => set({ date: new Date() })}>
+                  Revenir à aujourd’hui
+                </Button>
+              )}
+            </div>
+          )}
+        </Card>
 
-        <div className="flex items-center gap-2 ml-auto">
-          <label className="text-xs text-muted-foreground">Du</label>
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setParam('from', e.target.value)}
-            className="px-2 py-1.5 text-sm border border-input rounded-lg bg-background"
-          />
-          <label className="text-xs text-muted-foreground">au</label>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setParam('to', e.target.value)}
-            className="px-2 py-1.5 text-sm border border-input rounded-lg bg-background"
-          />
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        {isLoading ? (
-          <LoadingSpinner />
-        ) : appointments.length === 0 ? (
-          <p className="text-center text-muted-foreground py-12 text-sm">Aucun rendez-vous</p>
+        {view === 'list' ? (
+          <AppointmentsTable />
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-muted/50">
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Date</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Patient</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Type</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Duree</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Statut</th>
-                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {appointments.map((appt: any) => (
-                <tr key={appt.id} className="hover:bg-muted/50">
-                  <td className="px-4 py-3">
-                    <Link to={`/appointments/${appt.id}`} className="hover:text-primary">
-                      {formatDate(appt.startAt, 'dd/MM/yyyy HH:mm')}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 font-medium">
-                    <Link to={`/patients/${appt.patientId}`} className="hover:text-primary">
-                      {appt.patient?.lastName} {appt.patient?.firstName}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3"><StatusBadge status={appt.type} /></td>
-                  <td className="px-4 py-3 text-muted-foreground">{appt.duration} min</td>
-                  <td className="px-4 py-3"><StatusBadge status={appt.status} /></td>
-                  <td className="px-4 py-3 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                          <Link to={`/appointments/${appt.id}`}>Voir details</Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {appt.status === 'SCHEDULED' && (
-                          <DropdownMenuItem onClick={() => updateStatusMutation.mutate({ id: appt.id, newStatus: 'CONFIRMED' })}>
-                            Confirmer
-                          </DropdownMenuItem>
-                        )}
-                        {(appt.status === 'SCHEDULED' || appt.status === 'CONFIRMED') && (
-                          <>
-                            <DropdownMenuItem onClick={() => updateStatusMutation.mutate({ id: appt.id, newStatus: 'COMPLETED' })}>
-                              Marquer termine
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => updateStatusMutation.mutate({ id: appt.id, newStatus: 'NO_SHOW' })}>
-                              Marquer absent
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={() => updateStatusMutation.mutate({ id: appt.id, newStatus: 'CANCELLED' })}
-                            >
-                              Annuler
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <AgendaGrid
+              days={days}
+              appointments={appointments}
+              onSlotClick={(start) => setBooking({ startAt: format(start, "yyyy-MM-dd'T'HH:mm") })}
+            />
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              Touchez un créneau libre pour prendre un rendez-vous.
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="size-4 text-success" aria-hidden /> séance commencée
+              </span>
+            </p>
+          </>
         )}
       </div>
 
-      {/* Pagination */}
-      {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {meta.total} rendez-vous — page {meta.page}/{meta.totalPages}
-          </p>
-          <div className="flex gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setParam('page', String(page - 1))}
-            >
-              <ChevronLeft className="w-4 h-4" /> Precedent
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setParam('page', String(page + 1))}
-            >
-              Suivant <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-
       <AppointmentFormDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        defaultValues={patientId ? { patientId } : undefined}
+        open={booking !== null}
+        onOpenChange={(open) => !open && setBooking(null)}
+        defaultValues={bookingDefaults}
       />
-    </div>
+    </>
   );
 }

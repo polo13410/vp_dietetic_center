@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
 
-import { NotificationsModule } from '../notifications/notifications.module';
+import { GoogleCalendarModule } from '../google-calendar/google-calendar.module';
 
 import { AppointmentsController } from './appointments.controller';
 import { AppointmentsService } from './appointments.service';
 
 @Module({
-  imports: [NotificationsModule],
+  imports: [GoogleCalendarModule],
   controllers: [AppointmentsController],
   providers: [AppointmentsService],
   exports: [AppointmentsService],

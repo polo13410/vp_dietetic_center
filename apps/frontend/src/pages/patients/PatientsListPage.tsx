@@ -1,226 +1,330 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PaginatedResponse, PatientListItemDto, PatientStatus } from '@vp/types';
-import { Plus, Search } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import type { PaginatedResponse, PatientListItemDto, PatientSearchDto, TableSortKey } from '@vp/types';
+import { Archive, FileUp, Plus, Search, UserX } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { BmiBadge } from '../../components/patient-file/BmiBadge';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { Pagination } from '../../components/shared/Pagination';
+import { SegmentedControl } from '../../components/shared/SegmentedControl';
+import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
+import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
+import { SortableHeader } from '../../components/shared/table/SortableHeader';
+import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
 import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
+import { useIsRole } from '../../hooks/useAuth';
+import { useDebouncedValue, useTableFilters } from '../../hooks/useTableFilters';
+import { useTableSort } from '../../hooks/useTableSort';
 import api from '../../lib/api';
-import { calculateAge, formatDate } from '../../lib/utils';
+import {
+  boundsOf,
+  type ColumnFilterDef,
+  compact,
+  type FilterValue,
+  type Filters,
+  instantsOf,
+  textOf,
+} from '../../lib/table';
+import { calculateAge, formatLongDate } from '../../lib/utils';
 
-const STATUS_LABELS: Record<PatientStatus, string> = {
-  ACTIVE: 'Actif',
-  INACTIVE: 'Inactif',
-  ARCHIVED: 'Archivé',
+type Filter = 'current' | 'archived';
+const FILTERS = [
+  { value: 'current', label: 'Suivis' },
+  { value: 'archived', label: 'Archivés' },
+] as const;
+
+type Column = TableSortKey<'patients'>;
+const COLUMN_FILTERS: Record<Column, ColumnFilterDef> = {
+  name: { type: 'text' },
+  age: { type: 'number', unit: 'ans', integer: true },
+  bmi: { type: 'number' },
+  phone: { type: 'text' },
+  lastAppointmentAt: { type: 'date' },
+  archivedAt: { type: 'date' },
 };
-const STATUS_COLORS: Record<PatientStatus, string> = {
-  ACTIVE: 'bg-green-500/15 text-green-600 dark:text-green-400',
-  INACTIVE: 'bg-muted text-muted-foreground',
-  ARCHIVED: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-};
+
+/** Typing pauses this long before the list is searched */
+const SEARCH_DELAY_MS = 300;
+
+/**
+ * The patients: those followed by default, archived ones behind the « Archivés » filter.
+ * Filter and page live in the address, so going back returns to the same list. The search term
+ * does not: a URL ends up in every log (Cloud Run, nginx), and search terms are names. It is kept
+ * for the browser tab only (sessionStorage). Column filters stay on the page only and, like the
+ * search term, always travel in the body of POST /patients/search.
+ */
+const SEARCH_KEY = 'patients-search';
+
+function readStoredSearch(): string {
+  try {
+    return sessionStorage.getItem(SEARCH_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function storeSearch(value: string) {
+  try {
+    if (value) sessionStorage.setItem(SEARCH_KEY, value);
+    else sessionStorage.removeItem(SEARCH_KEY);
+  } catch {
+    // Storage unavailable (private mode): the search simply is not remembered
+  }
+}
+
+/** What the list's columns send to the API. */
+function patientSearchBody(filters: Filters<Column>): Partial<PatientSearchDto> {
+  const age = boundsOf(filters.age);
+  const bmi = boundsOf(filters.bmi);
+  const last = instantsOf(filters.lastAppointmentAt);
+  const archived = instantsOf(filters.archivedAt);
+  return compact({
+    name: textOf(filters.name),
+    phone: textOf(filters.phone),
+    ageMin: age.min,
+    ageMax: age.max,
+    bmiMin: bmi.min,
+    bmiMax: bmi.max,
+    lastAppointmentFrom: last.from,
+    lastAppointmentTo: last.to,
+    archivedFrom: archived.from,
+    archivedTo: archived.to,
+  });
+}
 
 export default function PatientsListPage() {
+  // Assistants manage appointments: they neither create patients nor see their BMI
+  const isAssistant = useIsRole('ASSISTANTE');
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState(searchParams.get('search') ?? '');
+  const [search, setSearch] = useState(readStoredSearch);
+  const [typed, setTyped] = useState(search);
+  const { sort, toggle, ready } = useTableSort('patients', { key: 'name', dir: 'asc' });
+  const { filters, setFilter, reset, activeCount } = useTableFilters<Column>();
+  const sentFilters = useDebouncedValue(filters, SEARCH_DELAY_MS);
 
   const page = parseInt(searchParams.get('page') ?? '1');
-  const status = searchParams.get('status') as PatientStatus | null;
+  const archived = searchParams.get('archived') === 'true';
 
+  const update = (change: (params: URLSearchParams) => void) =>
+    setSearchParams(
+      (params) => {
+        change(params);
+        return params;
+      },
+      { replace: true },
+    );
+  const firstPage = () => update((p) => p.delete('page'));
+
+  useEffect(() => {
+    if (typed.trim() === search) return;
+    const timer = setTimeout(
+      () => {
+        setSearch(typed.trim());
+        storeSearch(typed.trim());
+        firstPage();
+      },
+      SEARCH_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [typed, search]);
+
+  const body: PatientSearchDto = {
+    ...patientSearchBody(sentFilters),
+    ...(search ? { search } : {}),
+    page,
+    limit: 20,
+    archived,
+    sort: isAssistant && sort.key === 'bmi' ? 'name' : sort.key,
+    dir: sort.dir,
+  };
   const { data, isLoading } = useQuery<PaginatedResponse<PatientListItemDto>>({
-    queryKey: ['patients', { page, search, status }],
-    queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (search) params.set('search', search);
-      if (status) params.set('status', status);
-      const { data } = await api.get(`/patients?${params}`);
-      return data;
-    },
-    keepPreviousData: true,
-  } as any);
+    queryKey: ['patients', body],
+    // Names and phone numbers never go in a URL, which every layer logs: always in the body
+    queryFn: async () => (await api.post('/patients/search', body)).data,
+    placeholderData: (previous) => previous,
+    enabled: ready,
+  });
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSearchParams((p) => {
-      p.set('search', search);
-      p.set('page', '1');
-      return p;
-    });
+  const sortBy = (key: Column) => {
+    toggle(key);
+    firstPage();
+  };
+  const filterBy = (key: Column) => (value: FilterValue | undefined) => {
+    setFilter(key, value);
+    firstPage();
+  };
+  const resetFilters = () => {
+    reset();
+    firstPage();
   };
 
+  const newPatient = !isAssistant && (
+    <>
+      <Button asChild variant="outline">
+        <Link to="/patients/import">
+          <FileUp aria-hidden /> Importer
+        </Link>
+      </Button>
+      <Button asChild>
+        <Link to="/patients/new">
+          <Plus aria-hidden /> Nouveau patient
+        </Link>
+      </Button>
+    </>
+  );
+
+  const lastColumn: Column = archived ? 'archivedAt' : 'lastAppointmentAt';
+  const header = (key: Column, label: string) => (
+    <SortableHeader
+      label={label}
+      sortKey={key}
+      sort={sort}
+      onSort={sortBy}
+      className="px-5"
+      filter={<ColumnFilter label={label} def={COLUMN_FILTERS[key]} value={filters[key]} onChange={filterBy(key)} />}
+    />
+  );
+
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Patients</h1>
-          {data && (
-            <p className="text-sm text-muted-foreground">
-              {data.meta.total} patient{data.meta.total > 1 ? 's' : ''}
-            </p>
-          )}
-        </div>
-        <Button asChild>
-          <Link to="/patients/new">
-            <Plus className="w-4 h-4" /> Nouveau patient
-          </Link>
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        area="patients"
+        title="Patients"
+        subtitle={
+          data
+            ? `${data.meta.total} patient${data.meta.total > 1 ? 's' : ''} ${archived ? 'archivé' : 'suivi'}${data.meta.total > 1 ? 's' : ''}`
+            : undefined
+        }
+        actions={newPatient}
+      />
 
-      {/* Filters */}
-      <div className="bg-card rounded-xl border border-border p-4 flex items-center gap-4">
-        <form onSubmit={handleSearch} className="flex-1 relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="search"
-            placeholder="Rechercher..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </form>
-        <div className="flex items-center gap-2">
-          {(['', 'ACTIVE', 'INACTIVE', 'ARCHIVED'] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() =>
-                setSearchParams((p) => {
-                  if (s) {
-                    p.set('status', s);
-                  } else {
-                    p.delete('status');
-                  }
-                  p.set('page', '1');
-                  return p;
-                })
-              }
-              className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
-                (status ?? '') === s
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:bg-accent'
-              }`}
-            >
-              {s ? STATUS_LABELS[s] : 'Tous'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        {isLoading ? (
-          <LoadingSpinner />
-        ) : !data?.data.length ? (
-          <div className="text-center py-12">
-            <p className="text-sm text-muted-foreground">Aucun patient trouvé</p>
+      <div className="space-y-6">
+        <Card className="flex flex-wrap items-center gap-3 p-3">
+          <label htmlFor="patients-search" className="sr-only">
+            Rechercher un patient
+          </label>
+          <div className="relative min-w-[16rem] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              id="patients-search"
+              type="search"
+              placeholder="Rechercher par nom, téléphone ou e-mail"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              className="pl-10"
+            />
           </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-muted/50">
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Nom
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Âge
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Contact
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Dernier RDV
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Statut
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">
-                  Tags
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {data.data.map((patient) => (
-                <tr key={patient.id} className="hover:bg-muted/50 transition-colors">
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/patients/${patient.id}`}
-                      className="font-medium text-foreground hover:text-primary"
+          <SegmentedControl<Filter>
+            label="Patients affichés"
+            options={FILTERS}
+            value={archived ? 'archived' : 'current'}
+            onChange={(filter) =>
+              update((p) => {
+                if (filter === 'archived') p.set('archived', 'true');
+                else p.delete('archived');
+                p.delete('page');
+              })
+            }
+          />
+        </Card>
+
+        <Card className="overflow-hidden">
+          <TableFiltersBar activeCount={activeCount} onReset={resetFilters} shown={data?.meta.total} />
+          {isLoading || !ready || !data ? (
+            <LoadingSpinner />
+          ) : !data.data.length && activeCount === 0 ? (
+            search ? (
+              <EmptyState
+                icon={UserX}
+                title="Aucun patient ne correspond à cette recherche"
+                description="Vérifiez l’orthographe, ou cherchez par téléphone"
+                action={
+                  <Button variant="outline" onClick={() => setTyped('')}>
+                    Effacer la recherche
+                  </Button>
+                }
+              />
+            ) : archived ? (
+              <EmptyState
+                icon={Archive}
+                title="Aucun patient archivé"
+                description="Un patient s’archive depuis son dossier, quand son suivi est terminé"
+              />
+            ) : (
+              <EmptyState illustration="pear" title="Aucun patient pour l’instant" action={newPatient || undefined} />
+            )
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-base">
+                <thead>
+                  <tr className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
+                    {header('name', 'Nom')}
+                    {header('age', 'Âge')}
+                    {!isAssistant && header('bmi', 'IMC')}
+                    {header('phone', 'Téléphone')}
+                    {header(lastColumn, archived ? 'Archivé le' : 'Dernier rendez-vous')}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {data.data.length === 0 && (
+                    <FilteredEmptyRow colSpan={isAssistant ? 4 : 5} onReset={resetFilters} />
+                  )}
+                  {data.data.map((patient) => (
+                    <tr
+                      key={patient.id}
+                      // The whole row opens the file; the name stays a link for the keyboard
+                      onClick={() => navigate(`/patients/${patient.id}`)}
+                      className="h-14 cursor-pointer transition-colors hover:bg-muted/60"
                     >
-                      {patient.lastName} {patient.firstName}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {calculateAge(patient.dateOfBirth ?? null)}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {patient.email ?? patient.phone ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {patient.lastAppointmentAt ? formatDate(patient.lastAppointmentAt) : '—'}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[patient.status]}`}
-                    >
-                      {STATUS_LABELS[patient.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {patient.tags.slice(0, 3).map((tag) => (
-                        <span
-                          key={tag.id}
-                          className="text-xs px-1.5 py-0.5 rounded-md font-medium"
-                          style={{ backgroundColor: `${tag.color}20`, color: tag.color }}
+                      <td className="px-5 py-3">
+                        <Link
+                          to={`/patients/${patient.id}`}
+                          className="font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {tag.name}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                          {patient.lastName} {patient.firstName}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
+                        {calculateAge(patient.dateOfBirth ?? null)}
+                      </td>
+                      {!isAssistant && (
+                        <td className="px-5 py-3">
+                          {patient.bmi ? <BmiBadge bmi={patient.bmi} /> : <span className="text-muted-foreground">—</span>}
+                        </td>
+                      )}
+                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{patient.phone ?? '—'}</td>
+                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
+                        {archived
+                          ? formatLongDate(patient.archivedAt, true)
+                          : patient.lastAppointmentAt
+                            ? formatLongDate(patient.lastAppointmentAt, true)
+                            : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {data && (
+          <Pagination
+            page={data.meta.page}
+            totalPages={data.meta.totalPages}
+            onChange={(next) => update((p) => p.set('page', String(next)))}
+          />
         )}
       </div>
-
-      {/* Pagination */}
-      {data && data.meta.totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <p className="text-muted-foreground">
-            Page {data.meta.page} sur {data.meta.totalPages}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() =>
-                setSearchParams((p) => {
-                  p.set('page', String(page - 1));
-                  return p;
-                })
-              }
-            >
-              Précédent
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= data.meta.totalPages}
-              onClick={() =>
-                setSearchParams((p) => {
-                  p.set('page', String(page + 1));
-                  return p;
-                })
-              }
-            >
-              Suivant
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

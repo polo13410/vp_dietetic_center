@@ -1,49 +1,27 @@
 import { Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
 
-import { useLocalStorage } from '../../hooks/use-local-storage';
+import { useSaveTheme } from '../../hooks/useMe';
+import { resolveTheme, useThemeStore } from '../../stores/themeStore';
 
 import { Button } from './button';
 
+/** Header shortcut: switches between light and dark (the settings page also offers « Comme l’appareil »). */
 export function ThemeToggle() {
-  const [theme, setTheme] = useLocalStorage<'light' | 'dark'>('ui-theme', 'light');
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    const root = window.document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme(theme === 'light' ? 'dark' : 'light');
-  };
-
-  if (!mounted) {
-    return <Button variant="ghost" size="icon" className="opacity-0 w-10 h-10" />;
-  }
+  const theme = useThemeStore((s) => s.theme);
+  const { mutate: saveTheme } = useSaveTheme();
+  const isDark = resolveTheme(theme) === 'dark';
+  const label = isDark ? 'Passer en mode clair' : 'Passer en mode sombre';
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      onClick={toggleTheme}
-      title={theme === 'light' ? 'Passer en mode sombre' : 'Passer en mode clair'}
-      className="rounded-full"
+      onClick={() => saveTheme(isDark ? 'LIGHT' : 'DARK')}
+      aria-label={label}
+      title={label}
+      className="rounded-full text-muted-foreground hover:text-foreground"
     >
-      {theme === 'light' ? (
-        <Moon className="w-4 h-4 text-primary" />
-      ) : (
-        <Sun className="w-4 h-4 text-primary" />
-      )}
-      <span className="sr-only">Toggle theme</span>
+      {isDark ? <Sun /> : <Moon />}
     </Button>
   );
 }

@@ -1,0 +1,18 @@
+# Keeps the GitHub Actions, pinned by commit SHA, up to date. npm dependencies are not included
+# here (updated by hand with pnpm).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    # A new release waits a week before being offered: time for a compromised one to be pulled
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: chore
+      include: scope

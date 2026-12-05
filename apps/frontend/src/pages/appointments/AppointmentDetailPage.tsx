@@ -1,29 +1,63 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Edit, FileText, X, XCircle } from 'lucide-react';
+import type { CalendarSyncStatus } from '@vp/types';
+import { CalendarDays, CalendarX, Check, ClipboardList, Pencil, Play, RotateCcw, UserX, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
+import { CalendarSyncInfo, calendarSyncLabel } from '../../components/appointments/CalendarSyncInfo';
+import { PatientRecap } from '../../components/patient-file/PatientRecap';
+import { useStartSession } from '../../components/patient-file/useStartSession';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { Section } from '../../components/shared/Section';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { Button } from '../../components/ui/button';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { toast } from '../../components/ui/toaster';
+import { useIsRole } from '../../hooks/useAuth';
+import { useShowPractices } from '../../hooks/useMe';
 import api from '../../lib/api';
-import { formatDateTime } from '../../lib/utils';
+import { formatDate, formatLongDate, formatTime } from '../../lib/utils';
+
+interface AppointmentDetail {
+  id: string;
+  patientId: string;
+  startAt: string;
+  duration: number;
+  type: string;
+  status: string;
+  formulaId: string | null;
+  formula?: { id: string; label: string } | null;
+  practiceId: string | null;
+  practice?: { id: string; name: string } | null;
+  /** Optional note */
+  reason: string | null;
+  cancelReason?: string | null;
+  patient?: { firstName: string; lastName: string };
+  practitioner?: { firstName: string; lastName: string };
+  consultation?: { id: string } | null;
+  /** Google Calendar (lot 17) */
+  invitePatient?: boolean;
+  calendarSyncStatus?: CalendarSyncStatus;
+}
+
+const BACK = { to: '/appointments', label: 'Agenda' };
 
 export default function AppointmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  // Assistants schedule appointments but never see the patient's file
+  const isAssistant = useIsRole('ASSISTANTE');
+  const showPractice = useShowPractices();
 
   const { data: appt, isLoading } = useQuery({
     queryKey: ['appointment', id],
-    queryFn: async () => {
-      const { data } = await api.get(`/appointments/${id}`);
-      return data;
-    },
+    queryFn: async () => (await api.get<AppointmentDetail>(`/appointments/${id}`)).data,
     enabled: !!id,
   });
 
@@ -32,180 +66,182 @@ export default function AppointmentDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['appointment', id] });
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      toast({ title: 'Statut mis a jour' });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      toast({ title: 'Rendez-vous mis à jour' });
       setCancelOpen(false);
     },
   });
 
-  const postNotesMutation = useMutation({
-    mutationFn: (postNotes: string) => api.patch(`/appointments/${id}`, { postNotes }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['appointment', id] });
-      toast({ title: 'Notes post-consultation enregistrees' });
-    },
-  });
-
   if (isLoading) return <LoadingSpinner />;
-  if (!appt) return <p className="text-muted-foreground">Rendez-vous introuvable</p>;
+  if (!appt) {
+    return (
+      <>
+        <PageHeader area="agenda" back={BACK} title="Rendez-vous" />
+        <EmptyState
+          icon={CalendarX}
+          title="Ce rendez-vous n’existe plus"
+          description="Il a peut-être été supprimé. Retrouvez les autres dans l’agenda."
+          action={
+            <Button asChild>
+              <Link to="/appointments">Ouvrir l’agenda</Link>
+            </Button>
+          }
+        />
+      </>
+    );
+  }
 
-  const canTransition = appt.status === 'SCHEDULED' || appt.status === 'CONFIRMED';
+  const name = `${appt.patient?.firstName ?? ''} ${appt.patient?.lastName ?? ''}`.trim();
+  const open = appt.status === 'SCHEDULED' || appt.status === 'CONFIRMED';
 
   return (
-    <div className="max-w-2xl space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link to="/appointments" className="text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold">Rendez-vous — {formatDateTime(appt.startAt)}</h1>
-          <p className="text-sm text-muted-foreground">
-            {appt.duration} min — {appt.patient?.lastName} {appt.patient?.firstName}
-          </p>
-        </div>
-        <StatusBadge status={appt.status} />
-      </div>
+    <>
+      <PageHeader
+        area="agenda"
+        back={BACK}
+        title={name}
+        subtitle={
+          <span className="first-letter:uppercase">
+            {new Date(appt.startAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}{' '}
+            à {formatTime(appt.startAt)}
+            {appt.formula && ` · ${appt.formula.label}`} · {appt.duration} min
+          </span>
+        }
+        actions={!isAssistant && <SessionAction appt={appt} />}
+      />
 
-      {/* Status actions */}
-      {canTransition && (
-        <div className="flex gap-2">
-          {appt.status === 'SCHEDULED' && (
-            <Button size="sm" variant="outline" onClick={() => statusMutation.mutate('CONFIRMED')}>
-              <Check className="w-4 h-4" /> Confirmer
-            </Button>
+      <div className="space-y-6">
+        <Section
+          icon={CalendarDays}
+          title="Rendez-vous"
+          action={<StatusBadge status={appt.status} />}
+        >
+          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <Info label="Patient">
+              {isAssistant ? (
+                name
+              ) : (
+                <Link to={`/patients/${appt.patientId}`} className="font-medium text-primary hover:underline">
+                  {name}
+                </Link>
+              )}
+            </Info>
+            <Info label="Date">
+              {formatLongDate(appt.startAt)} à {formatTime(appt.startAt)}
+            </Info>
+            <Info label="Type de rendez-vous">{appt.formula?.label ?? 'Non précisé'}</Info>
+            <Info label="Lieu">
+              <span className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={appt.type} />
+                {showPractice && appt.practice && appt.practice.name}
+              </span>
+            </Info>
+            <Info label="Durée">{appt.duration} minutes</Info>
+            {appt.practitioner && (
+              <Info label="Praticienne">
+                {appt.practitioner.firstName} {appt.practitioner.lastName}
+              </Info>
+            )}
+            {appt.reason && <Info label="Note">{appt.reason}</Info>}
+            {appt.cancelReason && <Info label="Motif d’annulation">{appt.cancelReason}</Info>}
+            {calendarSyncLabel(appt) && (
+              <Info label="Google Agenda">
+                <CalendarSyncInfo appointment={appt} />
+              </Info>
+            )}
+          </dl>
+
+          {open && (
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-5">
+              <Button variant="outline" onClick={() => setEditOpen(true)}>
+                <Pencil aria-hidden /> Modifier
+              </Button>
+              {appt.status === 'SCHEDULED' && (
+                <Button variant="outline" onClick={() => statusMutation.mutate('CONFIRMED')}>
+                  <Check aria-hidden /> Confirmer
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => statusMutation.mutate('NO_SHOW')}>
+                <UserX aria-hidden /> Marquer absent
+              </Button>
+              <Button
+                variant="ghost"
+                className="text-destructive hover:bg-danger-soft hover:text-destructive"
+                onClick={() => setCancelOpen(true)}
+              >
+                <X aria-hidden /> Annuler le rendez-vous
+              </Button>
+            </div>
           )}
-          <Button size="sm" variant="outline" onClick={() => statusMutation.mutate('COMPLETED')}>
-            <Check className="w-4 h-4" /> Termine
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => statusMutation.mutate('NO_SHOW')}>
-            <XCircle className="w-4 h-4" /> Absent
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
-            <Edit className="w-4 h-4" /> Modifier
-          </Button>
-          <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)}>
-            <X className="w-4 h-4" /> Annuler
-          </Button>
-        </div>
-      )}
+        </Section>
 
-      {/* Info card */}
-      <div className="bg-card rounded-xl border border-border p-5 space-y-3">
-        <InfoRow label="Patient">
-          <Link to={`/patients/${appt.patientId}`} className="text-primary hover:underline">
-            {appt.patient?.lastName} {appt.patient?.firstName}
-          </Link>
-        </InfoRow>
-        <InfoRow label="Type"><StatusBadge status={appt.type} /></InfoRow>
-        <InfoRow label="Duree">{appt.duration} minutes</InfoRow>
-        <InfoRow label="Statut"><StatusBadge status={appt.status} /></InfoRow>
-        {appt.reason && <InfoRow label="Motif">{appt.reason}</InfoRow>}
-        {appt.cancelReason && <InfoRow label="Motif annulation">{appt.cancelReason}</InfoRow>}
+        {!isAssistant && (
+          <section className="space-y-3" aria-labelledby="before-session">
+            <h2 id="before-session" className="flex items-center gap-2 text-xl font-semibold">
+              <ClipboardList className="size-5 text-area-patients" aria-hidden /> Avant la séance
+            </h2>
+            <PatientRecap patientId={appt.patientId} size="panel" />
+          </section>
+        )}
       </div>
 
-      {/* Pre-notes */}
-      {appt.preNotes && (
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-1.5">Notes pre-consultation</p>
-          <p className="text-sm whitespace-pre-line">{appt.preNotes}</p>
-        </div>
-      )}
-
-      {/* Post-notes (editable) */}
-      <div className="bg-card rounded-xl border border-border p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-1.5">Notes post-consultation</p>
-        <PostNotesEditor
-          value={appt.postNotes ?? ''}
-          onSave={(value) => postNotesMutation.mutate(value)}
-          saving={postNotesMutation.isPending}
-        />
-      </div>
-
-      {/* Link to create note */}
-      <Button variant="outline" asChild>
-        <Link to={`/notes/new?patientId=${appt.patientId}&appointmentId=${appt.id}`}>
-          <FileText className="w-4 h-4" /> Creer une note clinique
-        </Link>
-      </Button>
-
-      {/* Edit dialog */}
       <AppointmentFormDialog
         open={editOpen}
         onOpenChange={setEditOpen}
         editId={id}
         defaultValues={{
           patientId: appt.patientId,
-          startAt: appt.startAt?.slice(0, 16),
+          startAt: formatDate(appt.startAt, 'yyyy-MM-ddTHH:mm'), // local time for the field
           duration: appt.duration,
-          type: appt.type,
+          type: appt.type as 'IN_PERSON' | 'VIDEO' | 'PHONE',
+          formulaId: appt.formulaId ?? '',
+          practiceId: appt.practiceId ?? '',
           reason: appt.reason ?? '',
-          preNotes: appt.preNotes ?? '',
+          invitePatient: appt.invitePatient ?? false,
         }}
+        booked={{ formula: appt.formula, practice: appt.practice }}
       />
 
-      {/* Cancel confirm */}
       <ConfirmDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}
-        title="Annuler le rendez-vous"
-        description="Etes-vous sur de vouloir annuler ce rendez-vous ? Cette action ne peut pas etre defaite."
+        title={`Annuler le rendez-vous de ${name} ?`}
+        description="Il reste visible dans l’agenda, barré, et le créneau redevient libre"
         variant="destructive"
-        confirmLabel="Annuler le RDV"
+        confirmLabel="Annuler le rendez-vous"
+        cancelLabel="Garder le rendez-vous"
         loading={statusMutation.isPending}
         onConfirm={() => statusMutation.mutate('CANCELLED')}
       />
-    </div>
+    </>
   );
 }
 
-function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-2">
-      <span className="text-sm text-muted-foreground w-36 shrink-0">{label}</span>
-      <span className="text-sm">{children}</span>
-    </div>
-  );
-}
-
-function PostNotesEditor({
-  value,
-  onSave,
-  saving,
-}: {
-  value: string;
-  onSave: (val: string) => void;
-  saving: boolean;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value);
-
-  if (!editing) {
+/** « Démarrer la séance » for this appointment, or « Rouvrir la séance » once it exists. */
+function SessionAction({ appt }: { appt: AppointmentDetail }) {
+  const start = useStartSession(appt.patientId);
+  if (appt.consultation) {
     return (
-      <div>
-        <p className="text-sm whitespace-pre-line">{value || 'Aucune note'}</p>
-        <Button size="sm" variant="ghost" className="mt-2" onClick={() => { setText(value); setEditing(true); }}>
-          <Edit className="w-3 h-3 mr-1" /> Editer
-        </Button>
-      </div>
+      <Button asChild variant="outline">
+        <Link to={`/consultations/${appt.consultation.id}`}>
+          <RotateCcw aria-hidden /> Rouvrir la séance
+        </Link>
+      </Button>
     );
   }
-
+  if (appt.status === 'CANCELLED' || appt.status === 'NO_SHOW') return null;
   return (
-    <div className="space-y-2">
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={4}
-        className="w-full px-3 py-2 text-sm border border-input rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
-      />
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => { onSave(text); setEditing(false); }} disabled={saving}>
-          Enregistrer
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-          Annuler
-        </Button>
-      </div>
+    <Button onClick={() => start.mutate({ appointmentId: appt.id })} disabled={start.isPending}>
+      <Play aria-hidden /> Démarrer la séance
+    </Button>
+  );
+}
+
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-base">{children}</dd>
     </div>
   );
 }

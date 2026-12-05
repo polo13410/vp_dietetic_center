@@ -1,11 +1,11 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
-  NotFoundException,
   Param,
   Post,
   Query,
@@ -15,16 +15,38 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { DocumentType } from '@prisma/client';
+import { AuditAction } from '@prisma/client';
+import { UserRole } from '@prisma/client';
+import { DocumentType, User } from '@prisma/client';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Audited } from '../audit/audited.decorator';
 
 import { DocumentsService } from './documents.service';
+import { UploadDocumentBodyDto } from './dto/upload-document.dto';
 import { StorageService } from './storage.service';
+
+/** Files a practice exchanges: analyses, prescriptions, reports, scans and photos. */
+const ALLOWED_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+  'text/csv',
+]);
 
 @ApiTags('documents')
 @ApiBearerAuth()
+// Patient data: never admins (they manage the app, not patients)
+@Roles(UserRole.PRATICIENNE, UserRole.ASSISTANTE)
 @Controller({ path: 'documents', version: '1' })
 export class DocumentsController {
   constructor(
@@ -34,32 +56,44 @@ export class DocumentsController {
 
   @Get()
   @ApiOperation({ summary: 'Lister les documents' })
-  findAll(@Query('patientId') patientId?: string) {
-    return this.service.findAll(patientId);
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.service.findOne(id);
+  findAll(
+    @CurrentUser() user: User,
+    @Query('patientId') patientId?: string,
+  ) {
+    return this.service.findAll(user, patientId);
   }
 
   @Get(':id/download')
+  @Audited({ action: AuditAction.EXPORT, entity: 'document', patientId: 'result:patientId' })
   @ApiOperation({ summary: 'Telecharger un document' })
-  async download(@Param('id') id: string, @Res() res: Response) {
-    const doc = await this.service.findOne(id);
-    try {
-      const filePath = await this.storage.getFilePath(doc.gcsPath);
-      res.setHeader('Content-Type', doc.mimeType);
-      res.setHeader('Content-Disposition', `attachment; filename="${doc.originalName}"`);
-      res.sendFile(filePath);
-    } catch {
-      throw new NotFoundException('Fichier introuvable sur le stockage');
-    }
+  async download(
+    @Param('id') id: string,
+    @CurrentUser() user: User,
+    @Res() res: Response,
+  ) {
+    const doc = await this.service.findOne(id, user);
+    const content = await this.storage.read(doc.gcsPath);
+    // Always a download: the file is never rendered by the browser on the app's origin
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.attachment(doc.originalName);
+    content.on('error', () => res.destroy());
+    content.pipe(res);
+    return { patientId: doc.patientId }; // for the audit trail (the response is the file)
   }
 
   @Post('upload')
+  @Audited({ action: AuditAction.CREATE, entity: 'document', patientId: 'body:patientId', entityId: 'result:id' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_req, file, accept) =>
+        ALLOWED_TYPES.has(file.mimetype)
+          ? accept(null, true)
+          : accept(new BadRequestException('Type de fichier non accepté (PDF, image, Word, Excel, texte)'), false),
+    }),
+  )
   @ApiOperation({ summary: 'Uploader un document' })
   @ApiBody({
     schema: {
@@ -71,48 +105,40 @@ export class DocumentsController {
         type: { type: 'string', enum: Object.values(DocumentType) },
         description: { type: 'string' },
       },
-      required: ['file', 'patientId', 'name', 'type'],
+      required: ['file', 'patientId'],
     },
   })
   async upload(
     @UploadedFile() file: Express.Multer.File,
-    @Query('patientId') queryPatientId: string,
-    @Query('name') queryName: string,
-    @Query('type') queryType: string,
-    @Query('description') queryDescription: string,
-    @CurrentUser() user: any,
+    @Body() body: UploadDocumentBodyDto,
+    @CurrentUser() user: User,
   ) {
     if (!file) throw new BadRequestException('Aucun fichier fourni');
 
-    // Accept params from query or body (form-data fields come as body in multer)
-    const body = (user as any)?._body ?? {};
-    const patientId = queryPatientId || body.patientId;
-    const name = queryName || body.name || file.originalname;
-    const type = queryType || body.type || 'OTHER';
-    const description = queryDescription || body.description;
+    await this.service.assertCanUpload(user, body.patientId);
 
-    if (!patientId) throw new BadRequestException('patientId requis');
-
-    const uploaded = await this.storage.upload(file, patientId);
+    const uploaded = await this.storage.upload(file, body.patientId);
 
     return this.service.create(
       {
-        patientId,
-        name,
+        patientId: body.patientId,
+        name: body.name || file.originalname,
         originalName: file.originalname,
-        type: type as DocumentType,
+        type: body.type ?? DocumentType.OTHER,
         mimeType: uploaded.mimeType,
         sizeBytes: uploaded.sizeBytes,
         gcsPath: uploaded.storagePath,
-        description,
+        description: body.description,
       },
       user,
     );
   }
 
   @Delete(':id')
+  @Audited({ action: AuditAction.DELETE, entity: 'document', patientId: 'result:patientId' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id') id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id') id: string, @CurrentUser() user: User) {
+    const { patientId } = await this.service.remove(id, user);
+    return { patientId }; // for the audit trail (no body is sent)
   }
 }

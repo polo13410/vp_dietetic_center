@@ -3,7 +3,9 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 // Avoid circular import — import lazily
 import { useAuthStore } from '../stores/authStore';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
+// Same origin everywhere: Vite (dev) and nginx (deployed) forward /api to the API,
+// so the refresh-token cookie is first-party and no CORS is needed.
+const BASE_URL = '/api/v1';
 
 export const api = axios.create({
   baseURL: BASE_URL,
@@ -34,6 +36,9 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
+/** A refused sign-in is answered on the sign-in page: no session to refresh. */
+const SIGN_IN_URLS = ['/auth/google', '/auth/two-factor', '/auth/dev-login'];
+
 // Handle 401 — refresh token
 api.interceptors.response.use(
   (response) => response,
@@ -41,7 +46,10 @@ api.interceptors.response.use(
     const original = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (error.response?.status === 401 && !original._retry) {
-      if (original.url?.includes('/auth/refresh') || original.url?.includes('/auth/login')) {
+      if (SIGN_IN_URLS.some((url) => original.url?.includes(url))) {
+        return Promise.reject(error);
+      }
+      if (original.url?.includes('/auth/refresh')) {
         useAuthStore.getState().logout();
         return Promise.reject(error);
       }

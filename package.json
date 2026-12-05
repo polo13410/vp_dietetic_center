@@ -2,20 +2,19 @@
   "name": "vp-dietetic-center",
   "private": true,
   "version": "0.1.0",
-  "description": "Application métier pour psycho-nutritionniste — monorepo",
+  "description": "Application métier pour diététicienne / psycho-nutritionniste — monorepo",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
+    "dev:tui": "turbo run dev --ui tui",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint:fix",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-
     "db:generate": "pnpm --filter @vp/api run db:generate",
     "db:migrate": "pnpm --filter @vp/api run db:migrate",
     "db:seed": "pnpm --filter @vp/api run db:seed",
-    "db:migrate:init": "pnpm --filter @vp/api run db:migrate -- --name init",
     "db:studio": "pnpm --filter @vp/api prisma studio",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
@@ -24,11 +23,12 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.8.0",
-    "@commitlint/config-conventional": "^19.8.0",
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "eslint": "^9.39.5",
     "husky": "^9.1.7",
-    "lint-staged": "^15.5.0",
-    "turbo": "^2.4.4"
+    "lint-staged": "^15.5.2",
+    "turbo": "^2.11.13"
   },
   "lint-staged": {
     "apps/api/src/**/*.ts": [
@@ -53,9 +53,5 @@
       ]
     }
   },
-  "packageManager": "pnpm@9.15.4",
-  "engines": {
-    "node": ">=20.0.0",
-    "pnpm": ">=9.0.0"
-  }
+  "packageManager": "pnpm@12.23.0"
 }

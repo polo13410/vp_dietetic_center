@@ -1,0 +1,33 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { describe, expect, it } from 'vitest';
+
+import { AuditQueryDto } from './audit-query.dto';
+
+function parse(query: object) {
+  const value = plainToInstance(AuditQueryDto, query, { enableImplicitConversion: true });
+  const errors = validateSync(value, { whitelist: true, forbidNonWhitelisted: true });
+  return { value, invalid: errors.map((e) => e.property) };
+}
+
+describe('AuditQueryDto', () => {
+  it('accepts a listed column and filters given once or several times', () => {
+    const { value, invalid } = parse({ sort: 'action', dir: 'asc', actions: 'READ', entities: ['patient', 'document'], patientRef: '#1a2b', ip: '192.168' });
+    expect(invalid).toEqual([]);
+    expect(value.actions).toEqual(['READ']);
+  });
+
+  it('refuses any other sort key or direction', () => {
+    expect(parse({ sort: 'metadata' }).invalid).toEqual(['sort']);
+    expect(parse({ sort: 'userAgent' }).invalid).toEqual(['sort']);
+    expect(parse({ dir: 'up' }).invalid).toEqual(['dir']);
+  });
+
+  it('refuses filters that are not a reference or an address', () => {
+    expect(parse({ patientRef: 'Dupont' }).invalid).toEqual(['patientRef']);
+    expect(parse({ ip: '1.2.3.4; DROP' }).invalid).toEqual(['ip']);
+    expect(parse({ actions: ['STEAL'] }).invalid).toEqual(['actions']);
+    expect(parse({ userIds: ['not-a-uuid'] }).invalid).toEqual(['userIds']);
+  });
+});

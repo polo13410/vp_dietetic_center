@@ -6,10 +6,9 @@ export enum UserRole {
   ASSISTANTE = 'ASSISTANTE',
 }
 
-export enum PatientStatus {
-  ACTIVE = 'ACTIVE',
-  INACTIVE = 'INACTIVE',
-  ARCHIVED = 'ARCHIVED',
+export enum Sex {
+  F = 'F',
+  M = 'M',
 }
 
 export enum AppointmentStatus {
@@ -26,14 +25,32 @@ export enum AppointmentType {
   PHONE = 'PHONE',
 }
 
-export enum NoteStatus {
-  DRAFT = 'DRAFT',
-  FINALIZED = 'FINALIZED',
+/** How a session was paid. NONE = « Non réglé ». */
+export enum PaymentMethod {
+  CASH = 'CASH',
+  CHECK = 'CHECK',
+  CARD = 'CARD',
+  TRANSFER = 'TRANSFER',
+  NONE = 'NONE',
 }
 
-export enum NoteType {
-  FREE = 'FREE',
-  STRUCTURED = 'STRUCTURED',
+/** Sections of the medical file, in the practitioner's order. */
+export enum FileField {
+  HEALTH = 'HEALTH',
+  FAMILY_HISTORY = 'FAMILY_HISTORY',
+  PSYCHOLOGY = 'PSYCHOLOGY',
+  PHYSICAL_ACTIVITY = 'PHYSICAL_ACTIVITY',
+  WEIGHT_HISTORY = 'WEIGHT_HISTORY',
+  ALLERGIES = 'ALLERGIES',
+  BLOOD_GLUCOSE = 'BLOOD_GLUCOSE',
+  CHOLESTEROL_TRIGLYCERIDES = 'CHOLESTEROL_TRIGLYCERIDES',
+  AVERSIONS = 'AVERSIONS',
+  TASTES = 'TASTES',
+}
+
+export enum GpReportStatus {
+  DRAFT = 'DRAFT',
+  SENT = 'SENT',
 }
 
 export enum TaskStatus {
@@ -66,22 +83,6 @@ export enum AuditAction {
   LOGIN = 'LOGIN',
   LOGOUT = 'LOGOUT',
   EXPORT = 'EXPORT',
-  FINALIZE = 'FINALIZE',
-}
-
-// ─── Auth ─────────────────────────────────────────────────────────────────────
-
-export interface AuthTokens {
-  accessToken: string;
-  expiresIn: number;
-}
-
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  role: UserRole;
-  iat?: number;
-  exp?: number;
 }
 
 // ─── User ─────────────────────────────────────────────────────────────────────
@@ -93,13 +94,15 @@ export interface UserDto {
   lastName: string;
   role: UserRole;
   isActive: boolean;
+  /** Users list (admin): when her authenticator app was confirmed; null = to do at next sign-in */
+  twoFactorEnabledAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+/** No password: the person signs in with the Google account of this address. */
 export interface CreateUserDto {
   email: string;
-  password: string;
   firstName: string;
   lastName: string;
   role: UserRole;
@@ -113,56 +116,390 @@ export interface UpdateUserDto {
   isActive?: boolean;
 }
 
+// ─── Settings (the signed-in user) ─────────────────────────────────────────────
+
+/** Appearance: LIGHT, DARK, or SYSTEM (follows the device). */
+export type Theme = 'LIGHT' | 'DARK' | 'SYSTEM';
+
+/** GET /me */
+export interface MeDto {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  role: UserRole;
+  theme: Theme;
+  /** When her authenticator app was confirmed (two-step verification, mandatory) */
+  twoFactorEnabledAt: string | null;
+  /** Unused recovery codes */
+  recoveryCodesLeft: number;
+  /** Her display preferences: the sort of each table (see UiPreferences) */
+  ui: UiPreferences;
+}
+
+// ─── Google Calendar (lot 17) ───────────────────────────────────────────────────
+
+/** Where an appointment stands with the practitioner's Google Calendar */
+export type CalendarSyncStatus = 'NONE' | 'PENDING' | 'SYNCED' | 'FAILED';
+
+/** GET /me/google-calendar (and the answer of every change to it) */
+export interface GoogleCalendarStatusDto {
+  /** The sync is on for this deployment: otherwise the section is hidden */
+  enabled: boolean;
+  connected: boolean;
+  googleEmail: string | null;
+  /** « Inviter le patient » ticked by default on a new appointment */
+  inviteByDefault: boolean;
+  /** She withdrew the access in her Google account: to connect again */
+  revoked: boolean;
+  /**
+   * Colour of her appointments in Google Calendar: a Google event colour id ("1".."11"), null for
+   * her calendar's own. They always go to her main calendar.
+   */
+  colorId: string | null;
+  /** Her appointments not in her calendar yet (Google did not answer): she sends them again */
+  pendingCount: number;
+}
+
+/** POST /me/google-calendar/sync */
+export interface GoogleCalendarSyncResult {
+  sent: number;
+  /** Not sent yet (Google did not answer, or no time left): for her next click */
+  pending: number;
+}
+
+/** POST /appointments/:id/calendar-sync */
+export interface CalendarResendResult {
+  id: string;
+  calendarSyncStatus: CalendarSyncStatus;
+}
+
+/** POST /auth/google: Google is done, the code of her authenticator app is still to type. */
+export interface TwoFactorChallengeDto {
+  twoFactor: 'setup' | 'verify';
+  challengeToken: string;
+  /** First sign-in (or after a reset): the secret to add to her app */
+  setup?: { secret: string; otpauthUrl: string };
+}
+
+/** PATCH /me */
+export interface UpdateMeDto {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  theme?: Theme;
+}
+
+/** GET/PATCH /me/activity: who she is, printed on the invoices. Empty fields are null. */
+export interface ActivityDto {
+  /** Name printed on the invoices */
+  practiceName: string | null;
+  /** 14 digits */
+  siret: string | null;
+  /** 9 digits */
+  adeli: string | null;
+  /** 11 digits */
+  rpps: string | null;
+  vatMention: string | null;
+  invoiceFooter: string | null;
+  /** Her signature (PNG data URL), printed on the invoices; changed with PUT/DELETE /me/activity/signature */
+  signature: string | null;
+}
+
+/** GET /me/practices: where she consults, active ones first (default one first), then archived. */
+export interface PracticeDto {
+  id: string;
+  name: string;
+  address: string | null;
+  zipCode: string | null;
+  city: string | null;
+  phone: string | null;
+  /** Only when it differs from the activity's */
+  siret: string | null;
+  /** Exactly one active practice is the default one */
+  isDefault: boolean;
+  archivedAt: string | null;
+}
+
+export interface CreatePracticeDto {
+  name: string;
+  address?: string | null;
+  zipCode?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  siret?: string | null;
+}
+
+export interface UpdatePracticeDto extends Partial<CreatePracticeDto> {
+  /** true: becomes the default one (the previous default stops being it) */
+  isDefault?: true;
+  /** true: archived (not the last active one); false: offered again */
+  archived?: boolean;
+}
+
+/** GET /me/formulas: offered ones first (in her order), then archived ones. */
+export interface FormulaDto {
+  firstAppointment: boolean;
+  id: string;
+  label: string;
+  /** Null: price still to fill in */
+  priceCents: number | null;
+  /** Duration of an appointment of this type */
+  durationMinutes: number;
+  position: number;
+  /** Set: no longer offered for new sessions */
+  archivedAt: string | null;
+}
+
+export interface CreateFormulaDto {
+  firstAppointment?: boolean;
+  label: string;
+  priceCents?: number | null;
+  durationMinutes?: number;
+}
+
+export interface UpdateFormulaDto {
+  firstAppointment?: boolean;
+  label?: string;
+  priceCents?: number | null;
+  durationMinutes?: number;
+  /** false: offer an archived formula again */
+  archived?: boolean;
+}
+
+/** DELETE /me/formulas/:id: a formula used by sessions is archived instead of deleted. */
+export interface RemoveFormulaResult {
+  deleted: boolean;
+  formula: FormulaDto | null;
+}
+
 // ─── Patient ──────────────────────────────────────────────────────────────────
+
+/** Adult BMI categories (18 and over) */
+export type BmiCategory = 'UNDERWEIGHT' | 'NORMAL' | 'OVERWEIGHT' | 'OBESITY' | 'MASSIVE_OBESITY';
+
+/** Under 18: where the BMI falls among the IOTF curves (grade 3 is the most severe thinness) */
+export type IotfClass = 'THINNESS_3' | 'THINNESS_2' | 'THINNESS_1' | 'NORMAL' | 'OVERWEIGHT' | 'OBESITY';
+
+/** The IOTF cut-offs at one age, named by the adult BMI each curve reaches at 18 */
+export interface IotfCutoffsDto {
+  thinness3: number;
+  thinness2: number;
+  thinness1: number;
+  overweight: number;
+  obesity: number;
+}
+
+export interface BmiDto {
+  value: number;
+  /** Adult category; null under 18, where `child` applies instead */
+  category: BmiCategory | null;
+  child: {
+    /** Exact age at the measurement, in years */
+    ageYears: number;
+    /** Null before 2 years or when the sex is not known */
+    class: IotfClass | null;
+    cutoffs: IotfCutoffsDto | null;
+  } | null;
+}
+
+/** Basal metabolic rate per day */
+export interface BmrDto {
+  mj: number;
+  kcal: number;
+  /** Under 18: the Black formula is an adult one, shown with « formule adulte » */
+  adultFormulaForMinor: boolean;
+}
 
 export interface PatientDto {
   id: string;
   firstName: string;
   lastName: string;
+  sex: Sex | null;
   dateOfBirth: string | null;
+  /** Only the age was known: dateOfBirth is January 1st of the estimated birth year */
+  birthDateEstimated: boolean;
   email: string | null;
   phone: string | null;
   address: string | null;
-  status: PatientStatus;
-  tags: TagDto[];
+  city: string | null;
+  zipCode: string | null;
+  familySituation: string | null;
+  profession: string | null;
+  /** Médecin traitant */
+  gpName: string | null;
+  /** Motif (practitioner only) */
+  consultationReason?: string | null;
+  /** Adressé par */
+  referralSource: string | null;
+  archivedAt: string | null;
   practitionerId: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface PatientListItemDto {
-  id: string;
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string | null;
-  email: string | null;
-  phone: string | null;
-  status: PatientStatus;
-  tags: TagDto[];
+export interface PatientListItemDto extends PatientDto {
   lastAppointmentAt: string | null;
-  nextAppointmentAt: string | null;
+  /** Latest BMI (practitioner only) */
+  bmi?: BmiDto | null;
 }
 
 export interface CreatePatientDto {
   firstName: string;
   lastName: string;
-  dateOfBirth?: string;
+  sex?: Sex | null;
+  dateOfBirth?: string | null;
+  /** Declared age, when the birth date is unknown (exclusive with dateOfBirth) */
+  age?: number;
   email?: string;
   phone?: string;
   address?: string;
-  emergencyContact?: EmergencyContactDto;
-  tagIds?: string[];
+  city?: string;
+  zipCode?: string;
+  familySituation?: string;
+  profession?: string;
+  gpName?: string;
+  referralSource?: string;
+  consultationReason?: string;
 }
 
-export interface UpdatePatientDto extends Partial<CreatePatientDto> {
-  status?: PatientStatus;
-  privateNote?: string;
+export type UpdatePatientDto = Partial<CreatePatientDto>;
+
+// ─── Patient file ─────────────────────────────────────────────────────────────
+
+/** What is needed for a figure and not known yet */
+export type MissingData = 'weight' | 'height' | 'sex' | 'age';
+
+/** Computed for each session, never stored (docs/REFONTE.md § 3.1). */
+export interface SessionFiguresDto {
+  /** Age on the session's date */
+  age: number | null;
+  /** Under 18 on that date */
+  minor: boolean;
+  weight: number | null;
+  /** The height known on that date (§ 3.1), with its date */
+  height: { value: number; measuredAt: string } | null;
+  bmi: BmiDto | null;
+  bmr: BmrDto | null;
+  missing: MissingData[];
 }
 
-export interface EmergencyContactDto {
-  name: string;
-  phone: string;
-  relationship?: string;
+/** A session ("séance"): one row of the practitioner's follow-up sheet. */
+export interface ConsultationDto {
+  payerOverrideCents?: number | null;
+  id: string;
+  patientId: string;
+  practitionerId: string;
+  appointmentId: string | null;
+  date: string;
+  formulaId: string | null;
+  /** Copied from the formula at the time of the session */
+  formulaLabel: string | null;
+  priceCents: number | null;
+  paymentMethod: PaymentMethod;
+  /** Where it took place: its address goes on the invoice */
+  practiceId: string | null;
+  practice?: { id: string; name: string } | null;
+  /** Discount (« remise »): cents (AMOUNT) or percent (PERCENT); null: none */
+  discountKind: ShareKind | null;
+  discountValue: number | null;
+  discountReason: string | null;
+  /** The split of the price, computed then kept (lot 16). Null without a price. */
+  discountCents: number | null;
+  /** price − discount = payer part + patient part */
+  netCents: number | null;
+  payerCents: number | null;
+  patientCents: number | null;
+  /** The payer of the payer part */
+  payerId: string | null;
+  payer?: { id: string; name: string } | null;
+  /** The coverage considered (kept even when it no longer applied: sessions or period over) */
+  coverageId: string | null;
+  coverage?: {
+    id: string;
+    maxSessions: number | null;
+    startDate: string | null;
+    endDate: string | null;
+    payer: { id?: string; name: string };
+  } | null;
+  /** Habitudes et évolution */
+  habits: string | null;
+  /** Travail en consultation */
+  sessionWork: string | null;
+  /** Conseils diététiques */
+  advice: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** 0 for the « Bilan », then 1, 2… (« Suivi 1 », « Suivi 2 »…) */
+  sequence: number;
+  figures: SessionFiguresDto;
+  weightChange: { sincePrevious: number | null; sinceFirst: number | null };
+  /** Advice given at the previous session */
+  previousAdvice: string | null;
+  /**
+   * Opened session only: the patient's last weight and height known on its day, from another
+   * session or taken on their own (offered on its empty fields, never saved without her)
+   */
+  lastKnown?: Partial<Record<'WEIGHT' | 'HEIGHT', { value: number; measuredAt: string }>>;
+  /** After moving the session to another day: an issued invoice keeps the date of the service */
+  invoiceKeepsDate?: boolean;
+}
+
+export interface UpdateConsultationDto {
+  expectedPayerId?: string;
+  payerOverrideCents?: number | null;
+  date?: string;
+  formulaId?: string | null;
+  paymentMethod?: PaymentMethod;
+  practiceId?: string;
+  /** null removes the discount (its value and reason with it) */
+  discountKind?: ShareKind | null;
+  discountValue?: number | null;
+  discountReason?: string | null;
+  habits?: string;
+  sessionWork?: string;
+  advice?: string;
+}
+
+/** One version of a section of the medical file. */
+export interface FileEntryDto {
+  id: string;
+  patientId: string;
+  consultationId: string | null;
+  field: FileField;
+  content: string;
+  /** Day of this version */
+  date: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A section of the medical file: its current value and how many versions it has. */
+export interface FileSectionDto {
+  field: FileField;
+  current: Pick<FileEntryDto, 'id' | 'field' | 'content' | 'date' | 'updatedAt' | 'consultationId'> | null;
+  versionCount: number;
+}
+
+/** A report to the patient's general practitioner. */
+export interface GpReportDto {
+  id: string;
+  patientId: string;
+  authorId: string;
+  date: string;
+  content: string;
+  status: GpReportStatus;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A report as it will be printed: with her letterhead (« Mon activité » and her default practice). */
+export interface GpReportDocumentDto extends GpReportDto {
+  patient: { firstName: string; lastName: string; gpName: string | null };
+  /** Name of the practice first, then address, phone, e-mail, ADELI or RPPS */
+  letterhead: string[];
 }
 
 // ─── Appointment ─────────────────────────────────────────────────────────────
@@ -177,9 +514,18 @@ export interface AppointmentDto {
   duration: number;
   type: AppointmentType;
   status: AppointmentStatus;
+  /** Type of appointment (one of her formulas) */
+  formulaId: string | null;
+  formula: { id: string; label: string } | null;
+  /** Where it takes place; null for a video or phone appointment */
+  practiceId: string | null;
+  practice: { id: string; name: string } | null;
+  /** Optional note */
   reason: string | null;
-  preNotes: string | null;
-  postNotes: string | null;
+  consultation?: { id: string } | null;
+  /** Google Calendar (lot 17): the patient gets Google's invitation */
+  invitePatient: boolean;
+  calendarSyncStatus: CalendarSyncStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -187,94 +533,36 @@ export interface AppointmentDto {
 export interface CreateAppointmentDto {
   patientId: string;
   startAt: string;
-  duration: number;
+  /** Minutes; defaults to the duration of the formula */
+  duration?: number;
   type: AppointmentType;
-  reason?: string;
-  preNotes?: string;
+  formulaId?: string | null;
+  /** In person: defaults to her default practice. Ignored for video and phone. */
+  practiceId?: string | null;
+  reason?: string | null;
+  /** Google Calendar: the patient gets the invitation (needs his e-mail) */
+  invitePatient?: boolean;
+}
+
+/** GET /appointments/options?patientId=: what an appointment of that patient can be booked with. */
+export interface BookingOptionsDto {
+  suggestedFormulaId?: string | null;
+  /** Her offered formulas, in her order */
+  formulas: Pick<FormulaDto, 'id' | 'label' | 'priceCents' | 'durationMinutes'>[];
+  /** Her active practices, the default one first */
+  practices: Pick<PracticeDto, 'id' | 'name' | 'address' | 'zipCode' | 'city' | 'isDefault'>[];
+  /**
+   * With a patient: set when the appointment goes to the practitioner's Google Calendar, to offer
+   * the invitation (null otherwise)
+   */
+  calendar?: { inviteByDefault: boolean; patientEmail: string | null } | null;
 }
 
 export interface UpdateAppointmentDto extends Partial<CreateAppointmentDto> {
   status?: AppointmentStatus;
-  postNotes?: string;
-}
-
-// ─── Clinical Note ────────────────────────────────────────────────────────────
-
-export interface ClinicalNoteDto {
-  id: string;
-  patientId: string;
-  appointmentId: string | null;
-  authorId: string;
-  type: NoteType;
-  status: NoteStatus;
-  title: string | null;
-  content: string;
-  sessionObjectives: string | null;
-  actionPlan: string | null;
-  followUpItems: string | null;
-  finalizedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateClinicalNoteDto {
-  patientId: string;
-  appointmentId?: string;
-  type: NoteType;
-  title?: string;
-  content: string;
-  sessionObjectives?: string;
-  actionPlan?: string;
-  followUpItems?: string;
-}
-
-export interface UpdateClinicalNoteDto extends Partial<CreateClinicalNoteDto> {
-  status?: NoteStatus;
-}
-
-// ─── Nutritional ─────────────────────────────────────────────────────────────
-
-export interface NutritionalProfileDto {
-  id: string;
-  patientId: string;
-  objectives: string | null;
-  dietaryHabits: string | null;
-  foodRelationship: string | null;
-  emotionalTriggers: string | null;
-  allergies: string | null;
-  intolerances: string | null;
-  supplements: string | null;
-  medications: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface NutritionalEntryDto {
-  id: string;
-  patientId: string;
-  date: string;
-  mood: number | null;
-  sleepHours: number | null;
-  physicalActivity: string | null;
-  mealNotes: string | null;
-  behaviorNotes: string | null;
-  practitionerComment: string | null;
-  weight: number | null;
-  createdAt: string;
 }
 
 // ─── Document ─────────────────────────────────────────────────────────────────
-
-export interface DocumentDto {
-  id: string;
-  patientId: string;
-  name: string;
-  type: DocumentType;
-  mimeType: string;
-  sizeBytes: number;
-  uploadedById: string;
-  createdAt: string;
-}
 
 // ─── Task ─────────────────────────────────────────────────────────────────────
 
@@ -299,32 +587,11 @@ export interface CreateTaskDto {
   description?: string;
   patientId?: string;
   appointmentId?: string;
-  assignedToId?: string;
   priority?: TaskPriority;
   dueAt?: string;
 }
 
-// ─── Tag ─────────────────────────────────────────────────────────────────────
-
-export interface TagDto {
-  id: string;
-  name: string;
-  color: string;
-}
-
 // ─── Audit ────────────────────────────────────────────────────────────────────
-
-export interface AuditLogDto {
-  id: string;
-  userId: string;
-  user: Pick<UserDto, 'id' | 'firstName' | 'lastName' | 'email'>;
-  action: AuditAction;
-  entity: string;
-  entityId: string | null;
-  metadata: Record<string, unknown> | null;
-  ipAddress: string | null;
-  createdAt: string;
-}
 
 // ─── Common ───────────────────────────────────────────────────────────────────
 
@@ -338,28 +605,677 @@ export interface PaginatedResponse<T> {
   };
 }
 
-export interface ApiError {
-  statusCode: number;
-  message: string | string[];
-  error?: string;
-}
-
-export interface SearchResult {
-  patients: PatientListItemDto[];
-  appointments: AppointmentDto[];
-  notes: ClinicalNoteDto[];
+/** An appointment as shown on the dashboard, with its session if one was started. */
+export interface DashboardAppointmentDto extends AppointmentDto {
+  consultation: { id: string } | null;
 }
 
 export interface DashboardSummary {
-  todayAppointments: AppointmentDto[];
-  upcomingAppointments: AppointmentDto[];
-  pendingTasks: TaskDto[];
-  draftNotes: ClinicalNoteDto[];
-  activePatientCount: number;
-  weekStats: {
-    appointmentsCount: number;
-    completedCount: number;
-    cancelledCount: number;
-    noShowCount: number;
+  /** Today's appointments, earliest first, with their session if it was started */
+  todayAppointments: DashboardAppointmentDto[];
+  /** Current patients with nothing booked and no session for 6 weeks */
+  followUps: {
+    patient: Pick<PatientDto, 'id' | 'firstName' | 'lastName' | 'phone' | 'email'>;
+    /** Date of the last session, null if there never was one */
+    lastSessionAt: string | null;
+    daysSince: number | null;
+  }[];
+  tasks: TaskDto[];
+}
+
+// ─── Invoices ─────────────────────────────────────────────────────────────────
+
+/** INVOICE: « facture » (2026-0001). CREDIT_NOTE: « avoir » (A-2026-0001), cancels an invoice. */
+export enum InvoiceType {
+  INVOICE = 'INVOICE',
+  CREDIT_NOTE = 'CREDIT_NOTE',
+}
+
+/** Who an invoice is addressed to: the patient (one session) or a payer (a period). */
+export type InvoiceRecipient = 'PATIENT' | 'PAYER';
+
+/** One session of a payer invoice (or of its credit note, in negative): nothing medical. */
+export interface InvoiceLineDto {
+  id: string;
+  invoiceId: string;
+  consultationId: string | null;
+  position: number;
+  serviceDate: string;
+  serviceLabel: string;
+  patientFirstName: string;
+  patientLastName: string;
+  coverageNumber: string | null;
+  amountCents: number;
+}
+
+/** Another document an invoice is linked to */
+export interface InvoiceLinkDto {
+  id: string;
+  number: string;
+  issuedAt: string;
+}
+
+/**
+ * An invoice or a credit note. Never changed once issued: it keeps copies of the practice,
+ * the patient and the session as they were then (patientId / consultationId become null
+ * when those are deleted).
+ */
+export interface InvoiceDto {
+  id: string;
+  practitionerId: string;
+  patientId: string | null;
+  consultationId: string | null;
+  type: InvoiceType;
+  /** Patient invoices and payer invoices share one series of numbers */
+  recipient: InvoiceRecipient;
+  /** Payer invoices: the payer billed */
+  payerId: string | null;
+  year: number;
+  sequence: number;
+  /** "2026-0001" or "A-2026-0001" */
+  number: string;
+  issuedAt: string;
+  /** Negative for a credit note. Patient invoices: the patient part. */
+  amountCents: number;
+  /** Payer invoices: NONE (their payment is followed with paidAt) */
+  paymentMethod: PaymentMethod;
+  /** Formula of the session */
+  serviceLabel: string;
+  /** Date of the session (payer invoices: end of the period) */
+  serviceDate: string;
+  /** Patient invoices (lot 16): price, discount, payer part. Null on invoices issued before. */
+  priceCents: number | null;
+  discountCents: number | null;
+  discountReason: string | null;
+  payerCents: number | null;
+  /** Patient invoices: the payer of the payer part. Payer invoices: the payer billed. */
+  payerName: string | null;
+  /** Payer invoices: the payer as it was at issue, and the period (days, both included) */
+  payerAddress: string | null;
+  payerZipCode: string | null;
+  payerCity: string | null;
+  payerContact: string | null;
+  conventionReference: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  /** Payer invoices: « réglée le … »; null: « en attente » */
+  paidAt: string | null;
+  practiceName: string;
+  practiceAddress: string | null;
+  practiceZipCode: string | null;
+  practiceCity: string | null;
+  practicePhone: string | null;
+  siret: string | null;
+  adeli: string | null;
+  rpps: string | null;
+  vatMention: string | null;
+  invoiceFooter: string | null;
+  /** Her signature at issue (null: none, or issued before signatures) */
+  signatureId: string | null;
+  /** Null on payer invoices */
+  patientFirstName: string | null;
+  patientLastName: string | null;
+  patientAddress: string | null;
+  patientZipCode: string | null;
+  patientCity: string | null;
+  /** Invoices: set once cancelled by a credit note */
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  creditNoteId: string | null;
+  replacedById: string | null;
+  createdAt: string;
+  /** Invoices: the credit note that cancels it */
+  creditNote: InvoiceLinkDto | null;
+  /** Invoices: the invoice issued in its place */
+  replacedBy: InvoiceLinkDto | null;
+  /** Credit notes: the invoice it cancels */
+  cancels: InvoiceLinkDto | null;
+  /** The invoice this one replaces */
+  replaces: InvoiceLinkDto | null;
+  /** GET /invoices/:id/document of a payer invoice: its sessions */
+  lines?: InvoiceLineDto[];
+  /** GET /invoices/:id/document and /preview: the signature image (PNG data URL) */
+  signatureImage?: string | null;
+}
+
+/** What an invoice no longer matches in its session */
+export type InvoiceMismatch = 'formula' | 'price' | 'discount' | 'payer' | 'paymentMethod' | 'date' | 'practice';
+
+/** Invoiced to patients, or to payers: what was paid and what is still due. */
+export interface RecipientTotalsDto {
+  invoicedCents: number;
+  /** Patients: paid by any means. Payers: « réglée ». */
+  collectedCents: number;
+  /** Patients: « Non réglé ». Payers: « en attente ». */
+  unpaidCents: number;
+  count: number;
+}
+
+/** Totals of invoices in force (cancelled invoices and credit notes are left out). */
+export interface InvoiceTotalsDto {
+  /** Paid by patients and by payers (« encaissé ») */
+  collectedCents: number;
+  /** Not paid yet: patients' « Non réglé » and payers' « en attente » */
+  unpaidCents: number;
+  count: number;
+  /** Patient invoices only */
+  byPaymentMethod: Record<PaymentMethod, number>;
+  patients: RecipientTotalsDto;
+  payers: RecipientTotalsDto;
+}
+
+/** GET /invoices?from=&to= (Paris days, both included) */
+export interface InvoiceListDto {
+  from: string;
+  to: string;
+  invoices: InvoiceDto[];
+  totals: InvoiceTotalsDto & { byMonth: (InvoiceTotalsDto & { month: string })[] };
+}
+
+/** GET /patients/:id/invoices (latest first) */
+export interface PatientInvoicesDto {
+  invoices: InvoiceDto[];
+  totals: InvoiceTotalsDto;
+}
+
+/** GET /consultations/:id/invoices */
+export interface SessionInvoicesDto {
+  /** The invoice in force, if the session was invoiced */
+  current: InvoiceDto | null;
+  mismatches: InvoiceMismatch[];
+  /** Cancelled invoices and credit notes of the session, latest first */
+  history: InvoiceDto[];
+  /** The payer invoice in force that includes the session */
+  payerInvoice: { id: string; number: string; payerName: string | null; issuedAt: string } | null;
+}
+
+/** GET /invoices/to-issue: a session without an invoice in force */
+export interface SessionToInvoiceDto {
+  id: string;
+  date: string;
+  formulaLabel: string | null;
+  priceCents: number | null;
+  /** What the patient is billed (null without a price) */
+  patientCents: number | null;
+  paymentMethod: PaymentMethod;
+  patient: Pick<PatientDto, 'id' | 'firstName' | 'lastName'>;
+}
+
+/** POST /invoices/:id/cancel */
+export interface CancelInvoiceDto {
+  reason?: string;
+}
+
+// ─── Payers (« tiers payant », lot 16) ────────────────────────────────────────
+
+/** A discount or a coverage: an amount in cents, or a percentage (0–100). */
+export type ShareKind = 'AMOUNT' | 'PERCENT';
+
+/** How often a payer is billed. */
+export type BillingRhythm = 'MONTHLY' | 'EVERY_N_MONTHS' | 'ON_DEMAND';
+
+/** An organisation that pays all or part of some patients' sessions. */
+export interface PayerDto {
+  id: string;
+  practitionerId: string;
+  name: string;
+  address: string | null;
+  zipCode: string | null;
+  city: string | null;
+  contact: string | null;
+  conventionReference: string | null;
+  billingRhythm: BillingRhythm;
+  /** EVERY_N_MONTHS: N */
+  rhythmMonths: number | null;
+  notes: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /payers: a payer with its next period to bill and its invoices « en attente ». */
+export interface PayerOverviewDto extends PayerDto {
+  _count: { coverages: number };
+  nextPeriod: {
+    from: string;
+    to: string;
+    /** Its last day is past (never for a payer billed on demand) */
+    ended: boolean;
+    sessionCount: number;
+    totalCents: number;
   };
+  pending: { count: number; totalCents: number };
+}
+
+export interface CreatePayerDto {
+  name: string;
+  address?: string | null;
+  zipCode?: string | null;
+  city?: string | null;
+  contact?: string | null;
+  conventionReference?: string | null;
+  billingRhythm?: BillingRhythm;
+  rhythmMonths?: number | null;
+  notes?: string | null;
+}
+
+export interface UpdatePayerDto extends Partial<CreatePayerDto> {
+  /** true: archive; false: offer again */
+  archived?: boolean;
+}
+
+/** What a payer covers for a patient, per session. */
+export interface PatientCoverageDto {
+  id: string;
+  patientId: string;
+  payerId: string;
+  payer: { id: string; name: string; archivedAt: string | null };
+  kind: ShareKind;
+  /** Cents (AMOUNT) or percent (PERCENT) of the net price */
+  value: number;
+  maxSessions: number | null;
+  /** Days, both included */
+  startDate: string | null;
+  endDate: string | null;
+  coverageNumber: string | null;
+  /** Sessions it already paid in part */
+  coveredSessions: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCoverageDto {
+  payerId: string;
+  kind: ShareKind;
+  value: number;
+  maxSessions?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  coverageNumber?: string | null;
+}
+
+/** A session « Préparer la facture » shows: nothing medical. */
+export interface PayerSessionDto {
+  id: string;
+  date: string;
+  formulaLabel: string | null;
+  payerCents: number | null;
+  patient: { id: string; firstName: string; lastName: string };
+  coverage: { coverageNumber: string | null } | null;
+}
+
+/** GET /payers/:id/preview?from=&to= */
+export interface PayerPreviewDto {
+  from: string;
+  to: string;
+  sessions: PayerSessionDto[];
+  totalCents: number;
+}
+
+/** What no longer matches between a payer invoice and its sessions */
+export interface PayerInvoiceMismatchesDto {
+  deleted: number;
+  changed: number;
+  added: number;
+}
+
+/** GET /payer-invoices: her payer invoices and their credit notes, latest first */
+export interface PayerInvoiceListItemDto extends InvoiceDto {
+  _count: { lines: number };
+  /** Invoices in force only; null when everything still matches */
+  mismatches: PayerInvoiceMismatchesDto | null;
+}
+
+/** GET /payers/reminders: for the dashboard */
+export interface PayerRemindersDto {
+  periodsToBill: {
+    payer: { id: string; name: string };
+    from: string;
+    to: string;
+    ended: boolean;
+    sessionCount: number;
+    totalCents: number;
+  }[];
+  overdueInvoices: {
+    id: string;
+    number: string;
+    payerId: string | null;
+    payerName: string | null;
+    issuedAt: string;
+    amountCents: number;
+    days: number;
+  }[];
+}
+
+// ─── Import of existing patients (her Numbers files) ─────────────────────────
+
+/** One row of the « Suivi » table of her file: a past session. */
+export interface PatientImportSessionDto {
+  /** As written in the file: « Bilan », « Suivi 3 » */
+  label: string;
+  /**
+   * YYYY-MM-DD. Null in the preview when the file has no readable date: she gives it (or
+   * leaves the row out) before importing, the import itself takes only real dates.
+   */
+  date: string | null;
+  /** Preview only: what the date cell holds when it could not be read as a date */
+  rawDate?: string | null;
+  /** The price written in the « Formule » column, in cents */
+  priceCents: number | null;
+  paymentMethod: PaymentMethod;
+  weightKg: number | null;
+  habits: string | null;
+  sessionWork: string | null;
+  advice: string | null;
+  /** The « Aversions » and « Goûts » columns: versions of the medical file, dated by the session */
+  aversions: string | null;
+  tastes: string | null;
+}
+
+/** What one Numbers file becomes. Sent back, possibly corrected, to import it. */
+export interface PatientImportDraftDto {
+  firstName: string;
+  lastName: string;
+  sex: Sex | null;
+  /** The age written in the file, taken as the age on `ageOn` (the first session) */
+  age: number | null;
+  ageOn: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  zipCode: string | null;
+  familySituation: string | null;
+  profession: string | null;
+  gpName: string | null;
+  consultationReason: string | null;
+  referralSource: string | null;
+  heightCm: number | null;
+  /** The weight of the « Dossier médical » table: kept only when no session has one */
+  weightKg: number | null;
+  /** The medical file sections found, dated by the first session */
+  file: Partial<Record<FileField, string>>;
+  sessions: PatientImportSessionDto[];
+}
+
+/** Something to check before importing; `sessionIndex` is the row of `draft.sessions` it is about */
+export interface PatientImportWarningDto {
+  message: string;
+  sessionIndex?: number;
+}
+
+/** POST /patients/import/preview: nothing is saved yet */
+export interface PatientImportPreviewDto {
+  draft: PatientImportDraftDto;
+  /** Things to check before importing (dates out of order, incomplete phone…) */
+  warnings: PatientImportWarningDto[];
+  /** What the file holds that is not imported (invoice sheet, report status…) */
+  ignored: string[];
+  /** Her patients with the same name */
+  duplicates: { id: string; firstName: string; lastName: string }[];
+}
+
+// ─── Tables: sort and filters ───────────────────────────────────────────────────
+
+/**
+ * Every table of the app and the columns it can be sorted by. The API accepts a sort (in a list
+ * query or in her saved preferences) only when its key is listed here for that table: this list
+ * is the whitelist, never a field name taken from the request. The API keeps a copy (it cannot
+ * import this package at run time); a test checks both stay the same.
+ */
+export const TABLE_SORT_KEYS = {
+  patients: ['name', 'age', 'bmi', 'phone', 'lastAppointmentAt', 'archivedAt'],
+  appointments: ['startAt', 'patient', 'formula', 'type', 'duration', 'status'],
+  audit: ['createdAt', 'user', 'action', 'entity', 'patientId', 'ipAddress'],
+  invoices: ['number', 'issuedAt', 'patient', 'service', 'amount', 'status'],
+  patientInvoices: ['number', 'issuedAt', 'service', 'amount', 'status'],
+  payerInvoices: ['number', 'issuedAt', 'payer', 'period', 'amount', 'status'],
+  sessions: ['sequence', 'date', 'formula', 'practice', 'payment', 'weight', 'bmi', 'bmrMj', 'bmrKcal'],
+  users: ['name', 'email', 'role', 'status', 'twoFactor'],
+} as const;
+
+export type TableId = keyof typeof TABLE_SORT_KEYS;
+export type TableSortKey<T extends TableId = TableId> = (typeof TABLE_SORT_KEYS)[T][number];
+export type SortDir = 'asc' | 'desc';
+
+/** A column and its direction */
+export interface TableSort<T extends TableId = TableId> {
+  key: TableSortKey<T>;
+  dir: SortDir;
+}
+
+export function isTableId(value: unknown): value is TableId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TABLE_SORT_KEYS, value);
+}
+
+export function isTableSortKey<T extends TableId>(tableId: T, key: unknown): key is TableSortKey<T> {
+  return typeof key === 'string' && (TABLE_SORT_KEYS[tableId] as readonly string[]).includes(key);
+}
+
+/** The sort saved for a table, if it is still a valid one (a column may have gone since). */
+export function validTableSort<T extends TableId>(tableId: T, value: unknown): TableSort<T> | null {
+  if (!value || typeof value !== 'object') return null;
+  const { key, dir } = value as { key?: unknown; dir?: unknown };
+  if (!isTableSortKey(tableId, key) || (dir !== 'asc' && dir !== 'desc')) return null;
+  return { key, dir };
+}
+
+/**
+ * Her display preferences (user_preferences.ui). `tables`: the sort of each table, kept across
+ * sign-ins (filters are not kept). `layouts`: her layout of the tabs of the patient's file. Every change keeps
+ * the keys it does not know.
+ */
+export interface UiPreferences {
+  tables?: { [T in TableId]?: TableSort<T> };
+  /** Her layout of each customisable tab of the patient's file (see PATIENT_LAYOUTS) */
+  layouts?: { [T in LayoutTab]?: { blocks: LayoutBlock[] } } & Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** PATCH /me/preferences/table-sort. `none`: back to the table's default order. */
+export interface UpdateTableSortDto {
+  tableId: TableId;
+  key: string;
+  dir: SortDir | 'none';
+}
+
+// ─── Layouts of the patient's file ──────────────────────────────────────────────
+
+/**
+ * Width of a block on a wide screen, on a 12-column grid: S a third, M a half, L two thirds, full
+ * the whole width. On a phone every block takes the whole width.
+ */
+export const LAYOUT_SIZES = ['S', 'M', 'L', 'full'] as const;
+export type LayoutSize = (typeof LAYOUT_SIZES)[number];
+
+/** One block of a customisable tab, as the app defines it. */
+export interface LayoutBlockDef {
+  id: string;
+  /** Its name in « Personnaliser » */
+  title: string;
+  /** The widths it may take (a chart is never a third wide) */
+  sizes: readonly LayoutSize[];
+  /** Its width by default */
+  size: LayoutSize;
+  /** Hidden by default (shown again in « Personnaliser ») */
+  hidden: boolean;
+  /** Can be hidden: never the safety-critical ones (allergies) */
+  hideable: boolean;
+}
+
+const ANY_SIZE = ['S', 'M', 'L', 'full'] as const;
+const NOT_SMALL = ['M', 'L', 'full'] as const;
+
+/**
+ * The customisable tabs of the patient's file and their blocks, in their default order: the
+ * defaults give the layout the tabs had before they could be customised. This list is the
+ * whitelist of every layout the API accepts. The API keeps a copy (it cannot import this package
+ * at run time); a test checks both stay the same. A new block (a custom metric chart, later) is
+ * added here and in the API copy: saved layouts get it at its default place.
+ */
+export const PATIENT_LAYOUTS = {
+  recapitulatif: [
+    { id: 'allergies', title: 'Allergies', sizes: ['full'], size: 'full', hidden: false, hideable: false },
+    { id: 'identity', title: 'Patient', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'keyFigures', title: 'Chiffres clés', sizes: NOT_SMALL, size: 'L', hidden: false, hideable: true },
+    { id: 'lastSession', title: 'Dernière séance', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'aversions', title: 'Aversions et goûts', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'todo', title: 'À faire et prise en charge', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'gpReports', title: 'Compte rendu au médecin', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+  dossier: [
+    { id: 'identity', title: 'Patient', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'baseMeasures', title: 'Mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'file:HEALTH', title: 'Santé, maladies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:FAMILY_HISTORY', title: 'Antécédents familiaux', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PSYCHOLOGY', title: 'Psy', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:PHYSICAL_ACTIVITY', title: 'Activité physique et sportive', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:WEIGHT_HISTORY', title: 'Histoire du poids et régimes', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:ALLERGIES', title: 'Allergies', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: false },
+    { id: 'file:BLOOD_GLUCOSE', title: 'Glycémie', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:CHOLESTEROL_TRIGLYCERIDES', title: 'Cholestérol et triglycérides', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:AVERSIONS', title: 'Aversions', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'file:TASTES', title: 'Goûts', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+  ],
+  mesures: [
+    { id: 'weight', title: 'Poids', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'corpulence', title: 'Courbe de corpulence', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'height', title: 'Taille', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
+} as const satisfies Record<string, readonly LayoutBlockDef[]>;
+
+export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
+export type LayoutBlockId<T extends LayoutTab = LayoutTab> = (typeof PATIENT_LAYOUTS)[T][number]['id'];
+
+/** One block as she arranged it: the order is the array's. */
+export interface LayoutBlock {
+  id: string;
+  size: LayoutSize;
+  hidden: boolean;
+}
+
+/** A block of a tab with its definition and how she arranged it */
+export interface ResolvedLayoutBlock extends LayoutBlock {
+  def: LayoutBlockDef;
+}
+
+export function isLayoutTab(value: unknown): value is LayoutTab {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PATIENT_LAYOUTS, value);
+}
+
+export function layoutBlockDef(tab: LayoutTab, id: unknown): LayoutBlockDef | undefined {
+  return (PATIENT_LAYOUTS[tab] as readonly LayoutBlockDef[]).find((b) => b.id === id);
+}
+
+/**
+ * Her saved layout of a tab, keeping only what is still valid: unknown or repeated blocks are
+ * dropped, a width the block no longer takes goes back to its default, a block that can no longer
+ * be hidden is shown. Null when nothing usable is saved.
+ */
+export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null {
+  const blocks = value && typeof value === 'object' ? (value as { blocks?: unknown }).blocks : undefined;
+  if (!Array.isArray(blocks)) return null;
+  const seen = new Set<string>();
+  const result: LayoutBlock[] = [];
+  for (const raw of blocks) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const def = layoutBlockDef(tab, id);
+    if (!def || seen.has(def.id)) continue;
+    seen.add(def.id);
+    result.push({
+      id: def.id,
+      size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size,
+      hidden: def.hideable ? (typeof hidden === 'boolean' ? hidden : def.hidden) : false,
+    });
+  }
+  return result.length > 0 ? result : null;
+}
+
+/** The default layout of a tab */
+export function defaultLayout(tab: LayoutTab): ResolvedLayoutBlock[] {
+  return (PATIENT_LAYOUTS[tab] as readonly LayoutBlockDef[]).map((def) => ({
+    id: def.id,
+    size: def.size,
+    hidden: def.hidden,
+    def,
+  }));
+}
+
+/**
+ * The layout of a tab: her saved one (see readLayout) with every block the app has added since,
+ * each put back after the block it follows by default (first if none of those is there).
+ */
+export function mergeLayout(tab: LayoutTab, saved: unknown): ResolvedLayoutBlock[] {
+  const kept = readLayout(tab, saved);
+  if (!kept) return defaultLayout(tab);
+  const result: ResolvedLayoutBlock[] = kept.map((block) => ({ ...block, def: layoutBlockDef(tab, block.id)! }));
+  const defaults = defaultLayout(tab);
+  defaults.forEach((block, index) => {
+    if (result.some((b) => b.id === block.id)) return;
+    let at = 0;
+    for (let i = index - 1; i >= 0; i--) {
+      const before = result.findIndex((b) => b.id === defaults[i].id);
+      if (before >= 0) {
+        at = before + 1;
+        break;
+      }
+    }
+    result.splice(at, 0, block);
+  });
+  return result;
+}
+
+/** Whether a layout is the tab's default one (then nothing needs saving) */
+export function isDefaultLayout(tab: LayoutTab, blocks: readonly LayoutBlock[]): boolean {
+  const defaults = defaultLayout(tab);
+  return (
+    blocks.length === defaults.length &&
+    blocks.every((b, i) => b.id === defaults[i].id && b.size === defaults[i].size && b.hidden === defaults[i].hidden)
+  );
+}
+
+/** PATCH /me/preferences/layout. `blocks: null`: back to the tab's default layout. */
+export interface UpdateLayoutDto {
+  tab: LayoutTab;
+  blocks: LayoutBlock[] | null;
+}
+
+/** POST /patients/search: the search term, the column filters and the sort. Ages in years. */
+export interface PatientSearchDto {
+  page?: number;
+  limit?: number;
+  archived?: boolean;
+  search?: string;
+  sort?: TableSortKey<'patients'>;
+  dir?: SortDir;
+  name?: string;
+  phone?: string;
+  ageMin?: number;
+  ageMax?: number;
+  bmiMin?: number;
+  bmiMax?: number;
+  /** Days (YYYY-MM-DD), both included */
+  lastAppointmentFrom?: string;
+  lastAppointmentTo?: string;
+  archivedFrom?: string;
+  archivedTo?: string;
+}
+
+/** POST /appointments/search (the list view). `from`/`to`: ISO instants. */
+export interface AppointmentSearchDto {
+  page?: number;
+  limit?: number;
+  sort?: TableSortKey<'appointments'>;
+  dir?: SortDir;
+  from?: string;
+  to?: string;
+  statuses?: AppointmentStatus[];
+  types?: AppointmentType[];
+  patient?: string;
+  formula?: string;
+  durationMin?: number;
+  durationMax?: number;
 }

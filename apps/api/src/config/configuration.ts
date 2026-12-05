@@ -1,41 +1,71 @@
+import { devLoginEnabled } from '../modules/auth/dev-login/dev-login-enabled';
+import { googleCalendarConfig } from '../modules/google-calendar/google-calendar-config';
+import { parseTokenKey } from '../modules/google-calendar/token-crypto';
+
+/**
+ * The JWT signing secret. A known default is only acceptable in development: in production a
+ * missing or short secret would let anyone forge sessions, so the API refuses to start.
+ */
+function jwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32)) {
+    throw new Error('JWT_SECRET must be set (at least 32 characters) in production');
+  }
+  return secret ?? 'dev-secret-change-in-prod';
+}
+
+/**
+ * The key encrypting the secrets of the authenticator apps (and Google’s refresh tokens) in the
+ * database, so a dump alone never gives anyone’s second step. Required in production; a fixed
+ * key elsewhere, so development and tests need nothing.
+ */
+function twoFactorKey(): Buffer {
+  const key = process.env.TOKEN_ENCRYPTION_KEY?.trim();
+  if (key) return parseTokenKey(key);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (openssl rand -base64 32)');
+  }
+  return Buffer.alloc(32, 'dev-two-factor-key');
+}
+
 export const configuration = () => ({
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: parseInt(process.env.PORT ?? '3000', 10),
-  appName: process.env.APP_NAME ?? 'VP Dietetic Center API',
 
   database: {
     url: process.env.DATABASE_URL,
   },
 
   jwt: {
-    secret: process.env.JWT_SECRET ?? 'dev-secret-change-in-prod',
-    refreshSecret: process.env.JWT_REFRESH_SECRET ?? 'dev-refresh-secret',
+    secret: jwtSecret(),
     expiresIn: process.env.JWT_EXPIRES_IN ?? '15m',
-    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
+    // Length of a session (a working day). Counted from sign-in: refreshing does not extend it.
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '10h',
   },
 
-  cors: {
-    origins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(','),
+  twoFactor: {
+    key: twoFactorKey(),
   },
 
-  smtp: {
-    host: process.env.SMTP_HOST ?? 'localhost',
-    port: parseInt(process.env.SMTP_PORT ?? '1025', 10),
-    secure: process.env.SMTP_SECURE === 'true',
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-    from: process.env.SMTP_FROM ?? 'noreply@vp-dietetic.fr',
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? '',
   },
 
+  // Appointments pushed to the practitioners' Google Calendar (lot 17). Off by default; once on,
+  // a missing client secret or encryption key throws here: the API refuses to start.
+  googleCalendar: googleCalendarConfig(),
+
+  // Sign-in without Google (local development and tests). Asked for on staging or prod, it
+  // throws here: the API refuses to start.
+  devLogin: devLoginEnabled(),
+
+  // Documents bucket; empty in development (files then go to a local folder)
   gcs: {
     bucketName: process.env.GCS_BUCKET_NAME ?? '',
-    projectId: process.env.GOOGLE_CLOUD_PROJECT ?? '',
   },
 
   throttle: {
     ttl: parseInt(process.env.THROTTLE_TTL ?? '60000', 10),
-    limit: parseInt(process.env.THROTTLE_LIMIT ?? '100', 10),
+    limit: parseInt(process.env.THROTTLE_LIMIT ?? '300', 10),
   },
 });
-
-export type AppConfig = ReturnType<typeof configuration>;

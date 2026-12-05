@@ -1,309 +1,294 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Calendar, Download, Edit, FileText, FolderOpen, Heart } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Archive, ArchiveRestore, CalendarPlus, Download, MoreHorizontal, Play, ShieldCheck, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
 
-import { PatientTimeline } from '../../components/patients/PatientTimeline';
+import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
+import { SessionEndDialog } from '../../components/consultations/SessionEndDialog';
+import { GpReportsSection } from '../../components/gp-reports/GpReportsSection';
+import { PatientInvoices } from '../../components/invoices/PatientInvoices';
+import { FilePanel } from '../../components/patient-file/FilePanel';
+import { MeasuresPanel } from '../../components/patient-file/MeasuresPanel';
+import { PatientRecap } from '../../components/patient-file/PatientRecap';
+import { SessionsPanel } from '../../components/patient-file/SessionsPanel';
+import { useStartSession } from '../../components/patient-file/useStartSession';
+import { PatientAccessLog } from '../../components/patients/PatientAccessLog';
+import { PatientAppointments } from '../../components/patients/PatientAppointments';
+import { PatientContactCard } from '../../components/patients/PatientContactCard';
+import { PatientDocuments } from '../../components/patients/PatientDocuments';
+import { PatientTasks } from '../../components/patients/PatientTasks';
+import { PurgePatientDialog } from '../../components/patients/PurgePatientDialog';
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
+import { PageHeader } from '../../components/shared/PageHeader';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { toast } from '../../components/ui/toaster';
+import { useIsRole } from '../../hooks/useAuth';
+import { useScrollToHash } from '../../hooks/useScrollToHash';
 import api from '../../lib/api';
-import { calculateAge, formatDate, formatDateTime } from '../../lib/utils';
+import {
+  type Patient,
+  type PatientAppointment,
+  PATIENT_TABS,
+  type PatientTab,
+  todaysAppointment,
+  useConsultations,
+  usePatient,
+  usePatientAppointments,
+} from '../../lib/patient-file';
+import { ageInYears } from '../../lib/utils';
 
+/**
+ * The patient's file, built on her Numbers sheet. The « Récapitulatif » is read only: each of its
+ * blocks leads to the tab that owns the data (« ?onglet=mesures#poids »), where it is edited in
+ * place, without an edit page or window.
+ */
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-
-  const { data: patient, isLoading } = useQuery({
-    queryKey: ['patient', id],
-    queryFn: async () => {
-      const { data } = await api.get(`/patients/${id}`);
-      return data;
-    },
-    enabled: !!id,
-  });
-
-  const { data: appointments = [] } = useQuery({
-    queryKey: ['appointments', { patientId: id }],
-    queryFn: async () => {
-      const { data } = await api.get('/appointments', { params: { patientId: id, limit: 20 } });
-      return data.data ?? data;
-    },
-    enabled: !!id,
-  });
-
-  const { data: notes = [] } = useQuery({
-    queryKey: ['notes', { patientId: id }],
-    queryFn: async () => {
-      const { data } = await api.get('/notes', { params: { patientId: id } });
-      return data;
-    },
-    enabled: !!id,
-  });
-
-  const { data: documents = [] } = useQuery({
-    queryKey: ['documents', { patientId: id }],
-    queryFn: async () => {
-      const { data } = await api.get('/documents', { params: { patientId: id } });
-      return data;
-    },
-    enabled: !!id,
-  });
+  // Assistants get the administrative side only: no clinical data
+  const isAssistant = useIsRole('ASSISTANTE');
+  const { data: patient, isLoading } = usePatient(id);
+  const { data: appointments = [] } = usePatientAppointments(id);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!patient) return <p className="text-muted-foreground">Patient introuvable</p>;
+  if (!patient || !id) return <p className="text-base text-muted-foreground">Ce patient est introuvable.</p>;
 
   return (
-    <div className="space-y-5 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link to="/patients" className="text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold">
-              {patient.lastName} {patient.firstName}
-            </h1>
-            <StatusBadge status={patient.status} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {calculateAge(patient.dateOfBirth)} — Cree le {formatDate(patient.createdAt)}
-          </p>
+    <div>
+      <PatientHeader patient={patient} appointments={appointments} isAssistant={isAssistant} />
+      {isAssistant ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <PatientContactCard patient={patient} />
+          <PatientAppointments appointments={appointments} />
         </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={async () => {
-            const { exportPatientPdf } = await import('../../lib/pdf-export');
-            exportPatientPdf(patient, appointments, notes);
-          }}>
-            <Download className="w-4 h-4" /> PDF
-          </Button>
-          <Button size="sm" asChild>
-            <Link to={`/patients/${id}/edit`}>
-              <Edit className="w-4 h-4" /> Modifier
-            </Link>
-          </Button>
-        </div>
+      ) : (
+        <PatientTabs patient={patient} appointments={appointments} />
+      )}
+      {!isAssistant && <SessionEndDialog patientId={id} />}
+    </div>
+  );
+}
+
+function PatientTabs({ patient, appointments }: { patient: Patient; appointments: PatientAppointment[] }) {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('onglet');
+  const tab: PatientTab = PATIENT_TABS.some((t) => t.value === requested) ? (requested as PatientTab) : 'recapitulatif';
+  const setTab = (value: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 'recapitulatif') next.delete('onglet');
+        else next.set('onglet', value);
+        return next;
+      },
+      { replace: true },
+    );
+  useScrollToHash();
+  const { data: sessions = [] } = useConsultations(patient.id);
+  const start = useStartNow(patient.id, appointments);
+  const counts: Partial<Record<PatientTab, number | undefined>> = {
+    suivi: sessions.length,
+    documents: patient._count?.documents,
+  };
+
+  return (
+    <Tabs value={tab} onValueChange={setTab}>
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <TabsList>
+          {PATIENT_TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+              {!!counts[t.value] && <span className="ml-1.5 text-sm text-muted-foreground">{counts[t.value]}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
 
-      {/* Tags */}
-      {patient.tags?.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {patient.tags.map((tag: { id: string; name: string; color: string }) => (
-            <span
-              key={tag.id}
-              className="text-xs px-2 py-1 rounded-md font-medium"
-              style={{ backgroundColor: `${tag.color}20`, color: tag.color }}
-            >
-              {tag.name}
-            </span>
-          ))}
+      <TabsContent value="recapitulatif" className="mt-3">
+        <PatientRecap patientId={patient.id} size="page" links>
+          <GpReportsSection patientId={patient.id} gpName={patient.gpName} />
+        </PatientRecap>
+      </TabsContent>
+      <TabsContent value="dossier" className="mt-3">
+        <FilePanel patientId={patient.id} />
+      </TabsContent>
+      <TabsContent value="mesures" className="mt-3">
+        <MeasuresPanel patientId={patient.id} />
+      </TabsContent>
+      <TabsContent value="suivi" className="mt-3 space-y-4">
+        <SessionsPanel patientId={patient.id} onStart={start.run} starting={start.isPending} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <PatientTasks patientId={patient.id} />
+          <PatientAppointments appointments={appointments} />
         </div>
-      )}
+      </TabsContent>
+      <TabsContent value="factures" className="mt-3">
+        <PatientInvoices patientId={patient.id} />
+      </TabsContent>
+      <TabsContent value="documents" className="mt-3">
+        <PatientDocuments patientId={patient.id} />
+      </TabsContent>
+    </Tabs>
+  );
+}
 
-      {/* Tabs */}
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Apercu</TabsTrigger>
-          <TabsTrigger value="appointments">
-            RDV ({patient._count?.appointments ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="notes">
-            Notes ({patient._count?.notes ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="documents">
-            Documents ({patient._count?.documents ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
-        </TabsList>
+/** Starts today's appointment's session if there is one, a session without appointment otherwise. */
+function useStartNow(patientId: string, appointments: PatientAppointment[]) {
+  const start = useStartSession(patientId);
+  const appointment = todaysAppointment(appointments);
+  return {
+    appointment,
+    isPending: start.isPending,
+    run: () => start.mutate(appointment ? { appointmentId: appointment.id } : {}),
+  };
+}
 
-        {/* ── Overview Tab ─────────────────────────── */}
-        <TabsContent value="overview" className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <InfoCard title="Coordonnees">
-              <InfoRow label="Email" value={patient.email} />
-              <InfoRow label="Telephone" value={patient.phone} />
-              <InfoRow
-                label="Adresse"
-                value={[patient.address, patient.zipCode, patient.city].filter(Boolean).join(', ')}
-              />
-            </InfoCard>
+function PatientHeader({
+  patient,
+  appointments,
+  isAssistant,
+}: {
+  patient: Patient;
+  appointments: PatientAppointment[];
+  isAssistant: boolean;
+}) {
+  const start = useStartNow(patient.id, appointments);
+  const [booking, setBooking] = useState(false);
+  const bookingDefaults = useMemo(() => ({ patientId: patient.id }), [patient.id]);
+  const age = ageInYears(patient.dateOfBirth);
 
-            <InfoCard title="Contact d'urgence">
-              <InfoRow label="Nom" value={patient.emergencyContactName} />
-              <InfoRow label="Telephone" value={patient.emergencyContactPhone} />
-              <InfoRow label="Lien" value={patient.emergencyContactRelationship} />
-            </InfoCard>
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-4">
-            <InfoCard title="Informations complementaires">
-              <InfoRow label="Source" value={patient.referralSource} />
-            </InfoCard>
-            {patient.nutritionalProfile && (
-              <Link
-                to={`/nutritional/${id}`}
-                className="bg-card rounded-xl border border-border p-4 hover:border-primary/20 transition-colors flex items-center gap-3"
-              >
-                <Heart className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="text-sm font-medium">Profil nutritionnel</p>
-                  <p className="text-xs text-muted-foreground">Voir le suivi psycho-nutritionnel</p>
-                </div>
-              </Link>
+  return (
+    <>
+      <PageHeader
+        className="mb-3 sm:mb-4"
+        area="patients"
+        hideIcon
+        back={{ to: '/patients', label: 'Patients' }}
+        title={
+          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            {patient.firstName} {patient.lastName}
+            {age !== null && (
+              <span className="text-lg font-normal text-muted-foreground">
+                {age} ans{patient.birthDateEstimated && ' (âge déclaré)'}
+              </span>
             )}
-          </div>
-
-          {patient.privateNote && (
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4">
-              <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1.5">
-                Note privee praticienne
-              </p>
-              <p className="text-sm text-foreground whitespace-pre-line">{patient.privateNote}</p>
-            </div>
-          )}
-
-          {/* Quick counters */}
-          <div className="grid grid-cols-4 gap-3">
-            {[
-              { label: 'Rendez-vous', count: patient._count?.appointments, icon: Calendar },
-              { label: 'Notes', count: patient._count?.notes, icon: FileText },
-              { label: 'Documents', count: patient._count?.documents, icon: FolderOpen },
-            ].map(({ label, count, icon: Icon }) => (
-              <div
-                key={label}
-                className="bg-card rounded-xl border border-border p-4 text-center"
-              >
-                <Icon className="w-4 h-4 mx-auto text-muted-foreground mb-1" />
-                <p className="text-xl font-semibold">{count ?? 0}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
-              </div>
-            ))}
-          </div>
-        </TabsContent>
-
-        {/* ── Appointments Tab ─────────────────────── */}
-        <TabsContent value="appointments" className="space-y-3">
-          <div className="flex justify-between items-center">
-            <p className="text-sm text-muted-foreground">{appointments.length} rendez-vous</p>
-            <Button size="sm" variant="outline" asChild>
-              <Link to={`/appointments?patientId=${id}`}>Voir tout</Link>
+            {patient.archivedAt && <StatusBadge status="ARCHIVED" tone="neutral" label="Archivé" className="self-center" />}
+          </span>
+        }
+        actions={
+          <>
+            {!isAssistant && (
+              <Button onClick={start.run} disabled={start.isPending}>
+                <Play aria-hidden /> {start.appointment ? 'Démarrer la séance du jour' : 'Nouvelle séance'}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setBooking(true)}>
+              <CalendarPlus aria-hidden /> Prendre rendez-vous
             </Button>
-          </div>
-          {appointments.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Aucun rendez-vous</p>
-          ) : (
-            <div className="space-y-2">
-              {appointments.map((appt: any) => (
-                <Link
-                  key={appt.id}
-                  to={`/appointments/${appt.id}`}
-                  className="flex items-center justify-between bg-card rounded-lg border border-border p-3 hover:border-primary/20 transition-colors"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
-                      {formatDateTime(appt.startAt)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {appt.duration} min — {appt.reason || 'Pas de motif'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge status={appt.type} />
-                    <StatusBadge status={appt.status} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* ── Notes Tab ─────────────────────── */}
-        <TabsContent value="notes" className="space-y-3">
-          <div className="flex justify-between items-center">
-            <p className="text-sm text-muted-foreground">{notes.length} notes</p>
-            <Button size="sm" variant="outline" asChild>
-              <Link to={`/notes?patientId=${id}`}>Voir tout</Link>
-            </Button>
-          </div>
-          {notes.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Aucune note</p>
-          ) : (
-            <div className="space-y-2">
-              {(notes as any[]).map((note) => (
-                <Link
-                  key={note.id}
-                  to={`/notes/${note.id}`}
-                  className="flex items-center justify-between bg-card rounded-lg border border-border p-3 hover:border-primary/20 transition-colors"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{note.title || 'Sans titre'}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDate(note.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge status={note.type} />
-                    <StatusBadge status={note.status} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* ── Documents Tab ─────────────────────── */}
-        <TabsContent value="documents" className="space-y-3">
-          <div className="flex justify-between items-center">
-            <p className="text-sm text-muted-foreground">{documents.length} documents</p>
-            <Button size="sm" variant="outline" asChild>
-              <Link to={`/documents?patientId=${id}`}>Voir tout</Link>
-            </Button>
-          </div>
-          {documents.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Aucun document</p>
-          ) : (
-            <div className="space-y-2">
-              {(documents as any[]).map((doc) => (
-                <div
-                  key={doc.id}
-                  className="flex items-center justify-between bg-card rounded-lg border border-border p-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{doc.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDate(doc.createdAt)} — {doc.originalName}
-                    </p>
-                  </div>
-                  <StatusBadge status={doc.type} />
-                </div>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* ── Timeline Tab ─────────────────────── */}
-        <TabsContent value="timeline">
-          <PatientTimeline patientId={id!} />
-        </TabsContent>
-      </Tabs>
-    </div>
+            {!isAssistant && <MoreMenu patient={patient} appointments={appointments} />}
+          </>
+        }
+      />
+      <AppointmentFormDialog open={booking} onOpenChange={setBooking} defaultValues={bookingDefaults} />
+    </>
   );
 }
 
-function InfoCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-card rounded-xl border border-border p-4">
-      <h3 className="text-sm font-medium text-foreground mb-3">{title}</h3>
-      <div className="space-y-2">{children}</div>
-    </div>
-  );
-}
+/**
+ * Secondary actions: the access history, the PDF export, archive or unarchive (confirmed), and for
+ * an archived patient the permanent deletion.
+ */
+function MoreMenu({ patient, appointments }: { patient: Patient; appointments: PatientAppointment[] }) {
+  const queryClient = useQueryClient();
+  const { data: sessions = [] } = useConsultations(patient.id);
+  const [confirm, setConfirm] = useState(false);
+  const [accessLog, setAccessLog] = useState(false);
+  const [purging, setPurging] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const archived = !!patient.archivedAt;
+  const name = `${patient.firstName} ${patient.lastName}`;
+  const toggle = useMutation({
+    mutationFn: () => api.post(`/patients/${patient.id}/${archived ? 'unarchive' : 'archive'}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['patient', patient.id] });
+      queryClient.invalidateQueries({ queryKey: ['patients'] });
+      setConfirm(false);
+      toast({ title: archived ? `${name} est de nouveau suivi(e)` : `${name} est archivé(e)` });
+    },
+    onError: () => toast({ title: 'Le changement n’a pas été enregistré. Réessayez.', variant: 'destructive' }),
+  });
 
-function InfoRow({ label, value }: { label: string; value?: string | null }) {
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      const { exportPatientPdf } = await import('../../lib/pdf-export');
+      await exportPatientPdf(patient, appointments, sessions);
+    } catch {
+      toast({ title: 'Le PDF n’a pas pu être créé. Réessayez.', variant: 'destructive' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
-    <div className="flex gap-2">
-      <span className="text-xs text-muted-foreground w-24 shrink-0">{label}</span>
-      <span className="text-xs text-foreground">{value ?? '—'}</span>
-    </div>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Plus d’actions">
+            <MoreHorizontal aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setAccessLog(true)}>
+            <ShieldCheck aria-hidden /> Historique des accès
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void exportPdf()} disabled={exporting}>
+            <Download aria-hidden /> {exporting ? 'Création du PDF…' : 'Exporter le dossier en PDF'}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setConfirm(true)}>
+            {archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
+            {archived ? 'Désarchiver le patient' : 'Archiver le patient'}
+          </DropdownMenuItem>
+          {archived && (
+            <DropdownMenuItem onSelect={() => setPurging(true)} className="text-destructive focus:text-destructive">
+              <Trash2 aria-hidden /> Supprimer définitivement
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={accessLog} onOpenChange={setAccessLog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Historique des accès</DialogTitle>
+          </DialogHeader>
+          {accessLog && <PatientAccessLog patientId={patient.id} />}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={archived ? `Désarchiver ${name} ?` : `Archiver ${name} ?`}
+        description={
+          archived
+            ? 'Le patient revient dans la liste des patients suivis.'
+            : 'Le patient n’apparaîtra plus dans la liste des patients suivis. Son dossier reste intact et vous pourrez le désarchiver.'
+        }
+        confirmLabel={archived ? 'Désarchiver' : 'Archiver'}
+        loading={toggle.isPending}
+        onConfirm={() => toggle.mutate()}
+      />
+      {archived && <PurgePatientDialog patient={patient} open={purging} onOpenChange={setPurging} />}
+    </>
   );
 }

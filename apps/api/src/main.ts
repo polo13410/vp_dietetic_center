@@ -1,20 +1,33 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
 import { AppModule } from './app.module';
+import { proxyTokenMiddleware } from './common/middleware/proxy-token.middleware';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   // Logger
   app.useLogger(app.get(Logger));
 
   const config = app.get(ConfigService);
+
+  // Client IP (rate limits, sign-in history). Deployed, requests pass several proxies, each
+  // appending to X-Forwarded-For: Firebase Hosting (custom domain), Google's front end, then the
+  // frontend's nginx, whose egress address Google appends. Trust exactly those (3 through the
+  // domain, set by Terraform; 2 through the frontend's run.app address), so req.ip is the
+  // visitor's address and a forged X-Forwarded-For is ignored.
+  const hops = config.get<string>('TRUST_PROXY_HOPS');
+  app.set('trust proxy', hops ? Number(hops) : config.get('nodeEnv') === 'production' ? 2 : 'loopback');
+
+  // Only the frontend may call the API (shared secret added by its nginx)
+  app.use(proxyTokenMiddleware(config.get<string>('PROXY_TOKEN')));
 
   // Security
   app.use(
@@ -23,9 +36,11 @@ async function bootstrap() {
       contentSecurityPolicy: {
         directives: {
           defaultSrc: [`'self'`],
-          styleSrc: [`'self'`, `'unsafe-inline'`],
-          imgSrc: [`'self'`, 'data:', 'blob:'],
-          scriptSrc: [`'self'`],
+          styleSrc: [`'self'`, `'unsafe-inline'`, 'https://accounts.google.com'],
+          imgSrc: [`'self'`, 'data:', 'blob:', 'https://*.googleusercontent.com'],
+          scriptSrc: [`'self'`, 'https://accounts.google.com', 'https://apis.google.com'],
+          frameSrc: ['https://accounts.google.com'],
+          connectSrc: [`'self'`, 'https://accounts.google.com'],
         },
       },
     }),
@@ -34,14 +49,8 @@ async function bootstrap() {
   // Cookie parser
   app.use(cookieParser());
 
-  // CORS
-  const corsOrigins = config.get<string>('CORS_ORIGINS', 'http://localhost:5173').split(',');
-  app.enableCors({
-    origin: corsOrigins,
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  });
+  // No CORS: the app is served from the same origin as the API (nginx in deployed
+  // environments, the Vite proxy in development), so browsers refuse other sites' calls.
 
   // Global prefix + versioning
   app.setGlobalPrefix('api');
@@ -64,7 +73,7 @@ async function bootstrap() {
       .setDescription('API REST pour la gestion du cabinet psycho-nutritionnel')
       .setVersion('1.0')
       .addBearerAuth()
-      .addCookieAuth('refresh_token')
+      .addCookieAuth('__session')
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

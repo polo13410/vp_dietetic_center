@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, User } from 'lucide-react';
+import { Check, ChevronsUpDown, User, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
 import api from '../../lib/api';
@@ -20,14 +20,17 @@ interface PatientComboboxProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** Offers « Nouveau patient » at the end of the list, with what was typed in the search */
+  onCreate?: (search: string) => void;
 }
 
 export function PatientCombobox({
   value,
   onChange,
-  placeholder = 'Selectionner un patient...',
+  placeholder = 'Choisir un patient',
   disabled = false,
   className,
+  onCreate,
 }: PatientComboboxProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -35,14 +38,24 @@ export function PatientCombobox({
   const { data } = useQuery({
     queryKey: ['patients', 'combobox', search],
     queryFn: async () => {
-      const res = await api.get('/patients', { params: { search, limit: 10 } });
+      // POST: the term stays out of URLs, which every layer logs
+      const res = search
+        ? await api.post('/patients/search', { search, limit: 10 })
+        : await api.get('/patients', { params: { limit: 10 } });
       return res.data.data as Patient[];
     },
     enabled: open,
   });
 
   const patients = data ?? [];
-  const selectedPatient = patients.find((p) => p.id === value);
+  // A preselected patient (e.g. opened from their file) must show before the list is ever opened
+  const { data: preselected } = useQuery({
+    queryKey: ['patient', value],
+    queryFn: async () => (await api.get(`/patients/${value}`)).data as Patient,
+    enabled: !!value && !patients.some((p) => p.id === value),
+    staleTime: 5 * 60 * 1000,
+  });
+  const selectedPatient = patients.find((p) => p.id === value) ?? (preselected?.id === value ? preselected : undefined);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -68,12 +81,12 @@ export function PatientCombobox({
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Rechercher un patient..."
+            placeholder="Rechercher un patient…"
             value={search}
             onValueChange={setSearch}
           />
           <CommandList>
-            <CommandEmpty>Aucun patient trouve.</CommandEmpty>
+            <CommandEmpty>Aucun patient ne correspond.</CommandEmpty>
             <CommandGroup>
               {patients.map((patient) => (
                 <CommandItem
@@ -91,6 +104,21 @@ export function PatientCombobox({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {onCreate && (
+              <CommandGroup>
+                <CommandItem
+                  value="__new_patient__"
+                  onSelect={() => {
+                    setOpen(false);
+                    onCreate(search);
+                  }}
+                  className="min-h-11 font-medium text-primary"
+                >
+                  <UserPlus className="mr-2 h-4 w-4" />
+                  {search.trim() ? `Nouveau patient : ${search.trim()}` : 'Nouveau patient'}
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

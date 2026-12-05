@@ -1,22 +1,26 @@
 import { Injectable } from '@nestjs/common';
-import { User, UserRole } from '@prisma/client';
+import { User } from '@prisma/client';
 
+import { PatientAccessService } from '../../common/access/patient-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class SearchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: PatientAccessService,
+  ) {}
 
   async search(query: string, user: User) {
-    if (!query || query.trim().length < 2) return { patients: [], appointments: [], notes: [] };
+    if (!query || query.trim().length < 2) return { patients: [], appointments: [], consultations: [] };
 
     const q = query.trim();
-    const practFilter = user.role !== UserRole.ADMIN ? { practitionerId: user.id } : {};
+    const apptScope = this.access.appointmentScope(user);
 
-    const [patients, appointments, notes] = await Promise.all([
+    const [patients, appointments, consultations] = await Promise.all([
       this.prisma.patient.findMany({
         where: {
-          ...practFilter,
+          ...this.access.patientScope(user, 'record'),
           deletedAt: null,
           OR: [
             { firstName: { contains: q, mode: 'insensitive' } },
@@ -24,118 +28,54 @@ export class SearchService {
             { email: { contains: q, mode: 'insensitive' } },
           ],
         },
-        select: { id: true, firstName: true, lastName: true, email: true, status: true },
+        select: { id: true, firstName: true, lastName: true, email: true, archivedAt: true },
         take: 5,
       }),
       this.prisma.appointment.findMany({
         where: {
-          ...practFilter,
+          ...apptScope,
           OR: [
-            { reason: { contains: q, mode: 'insensitive' } },
+            { formula: { label: { contains: q, mode: 'insensitive' } } },
             { patient: { firstName: { contains: q, mode: 'insensitive' } } },
             { patient: { lastName: { contains: q, mode: 'insensitive' } } },
           ],
         },
-        include: { patient: { select: { firstName: true, lastName: true } } },
+        include: {
+          patient: { select: { firstName: true, lastName: true } },
+          formula: { select: { id: true, label: true } },
+        },
         take: 5,
         orderBy: { startAt: 'desc' },
       }),
-      this.prisma.clinicalNote.findMany({
-        where: {
-          ...(user.role !== UserRole.ADMIN ? { authorId: user.id } : {}),
-          OR: [
-            { title: { contains: q, mode: 'insensitive' } },
-            { content: { contains: q, mode: 'insensitive' } },
-          ],
-        },
-        select: {
-          id: true,
-          title: true,
-          type: true,
-          status: true,
-          patientId: true,
-          createdAt: true,
-        },
-        take: 5,
-      }),
+      this.searchSessions(q, user),
     ]);
 
-    return { patients, appointments, notes };
+    return { patients, appointments, consultations };
   }
 
-  async getDashboardSummary(user: User) {
-    const today = new Date();
-    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const endOfDay = new Date(startOfDay.getTime() + 24 * 3600 * 1000);
-    const endOfWeek = new Date(startOfDay.getTime() + 7 * 24 * 3600 * 1000);
-
-    const practFilter = user.role !== UserRole.ADMIN ? { practitionerId: user.id } : {};
-
-    const [
-      todayAppointments,
-      upcomingAppointments,
-      pendingTasks,
-      draftNotes,
-      activePatientCount,
-      weekAppts,
-    ] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where: { ...practFilter, startAt: { gte: startOfDay, lt: endOfDay } },
-        include: { patient: { select: { id: true, firstName: true, lastName: true } } },
-        orderBy: { startAt: 'asc' },
-      }),
-      this.prisma.appointment.findMany({
-        where: {
-          ...practFilter,
-          startAt: { gte: endOfDay, lt: endOfWeek },
-          status: { in: ['SCHEDULED', 'CONFIRMED'] },
-        },
-        include: { patient: { select: { id: true, firstName: true, lastName: true } } },
-        orderBy: { startAt: 'asc' },
-        take: 5,
-      }),
-      this.prisma.task.findMany({
-        where: {
-          OR: [{ assignedToId: user.id }, { createdById: user.id }],
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        include: { patient: { select: { id: true, firstName: true, lastName: true } } },
-        orderBy: [{ priority: 'desc' }, { dueAt: 'asc' }],
-        take: 10,
-      }),
-      this.prisma.clinicalNote.findMany({
-        where: {
-          ...(user.role !== UserRole.ADMIN ? { authorId: user.id } : {}),
-          status: 'DRAFT',
-        },
-        select: { id: true, title: true, patientId: true, updatedAt: true },
-        take: 5,
-      }),
-      this.prisma.patient.count({ where: { ...practFilter, status: 'ACTIVE', deletedAt: null } }),
-      this.prisma.appointment.findMany({
-        where: { ...practFilter, startAt: { gte: startOfDay, lt: endOfWeek } },
-        select: { status: true },
-      }),
-    ]);
-
-    const weekStats = weekAppts.reduce(
-      (acc, a) => {
-        acc.appointmentsCount++;
-        if (a.status === 'COMPLETED') acc.completedCount++;
-        if (a.status === 'CANCELLED') acc.cancelledCount++;
-        if (a.status === 'NO_SHOW') acc.noShowCount++;
-        return acc;
+  /**
+   * Her session notes are encrypted in the database (src/common/crypto): they are decrypted and
+   * searched here, newest first.
+   * shortcut: reads all her sessions' notes on each search; fine for one practice's thousands of
+   * sessions, move to a search index kept encrypted if it gets slow.
+   */
+  private async searchSessions(q: string, user: User) {
+    const needle = q.toLocaleLowerCase('fr');
+    const sessions = await this.prisma.consultation.findMany({
+      where: { practitionerId: user.id },
+      select: {
+        id: true,
+        date: true,
+        habits: true,
+        sessionWork: true,
+        advice: true,
+        patient: { select: { id: true, firstName: true, lastName: true } },
       },
-      { appointmentsCount: 0, completedCount: 0, cancelledCount: 0, noShowCount: 0 },
-    );
-
-    return {
-      todayAppointments,
-      upcomingAppointments,
-      pendingTasks,
-      draftNotes,
-      activePatientCount,
-      weekStats,
-    };
+      orderBy: { date: 'desc' },
+    });
+    return sessions
+      .filter((s) => [s.habits, s.sessionWork, s.advice].some((text) => text?.toLocaleLowerCase('fr').includes(needle)))
+      .slice(0, 5)
+      .map(({ id, date, patient }) => ({ id, date, patient }));
   }
 }

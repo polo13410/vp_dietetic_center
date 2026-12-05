@@ -1,35 +1,21 @@
-# ─── Database ─────────────────────────────────────────────────
+# ─── Database (staging only) ──────────────────────────────────
 
 output "db_instance_name" {
-  value = google_sql_database_instance.main.name
+  value = local.is_staging ? google_sql_database_instance.main[0].name : null
 }
 
 output "db_connection_name" {
-  value = google_sql_database_instance.main.connection_name
+  value = local.is_staging ? google_sql_database_instance.main[0].connection_name : null
 }
 
-output "db_public_ip" {
-  value = google_sql_database_instance.main.public_ip_address
+# ─── Cloud Run URLs ──────────────────────────────────────────
+
+output "api_url" {
+  value = google_cloud_run_v2_service.api.uri
 }
 
-# ─── Staging URLs ─────────────────────────────────────────────
-
-output "staging_api_url" {
-  value = google_cloud_run_v2_service.staging_api.uri
-}
-
-output "staging_frontend_url" {
-  value = google_cloud_run_v2_service.staging_frontend.uri
-}
-
-# ─── Production URLs ─────────────────────────────────────────
-
-output "prod_api_url" {
-  value = google_cloud_run_v2_service.prod_api.uri
-}
-
-output "prod_frontend_url" {
-  value = google_cloud_run_v2_service.prod_frontend.uri
+output "frontend_url" {
+  value = google_cloud_run_v2_service.frontend.uri
 }
 
 # ─── Artifact Registry ───────────────────────────────────────
@@ -42,4 +28,29 @@ output "artifact_registry_url" {
 
 output "wif_provider" {
   value = "projects/820685118866/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
+}
+
+# ─── Custom domain ───────────────────────────────────────────────────────────
+
+output "app_url" {
+  value = local.app_url
+}
+
+output "firebase_hosting_url" {
+  value = "https://${google_firebase_hosting_site.app.site_id}.web.app"
+}
+
+# Records to create at the domain's registrar for the custom domain to work
+output "dns_records" {
+  value = flatten([
+    for update in google_firebase_hosting_custom_domain.app.required_dns_updates : [
+      for desired in update.desired : [
+        for record in desired.records : {
+          name  = desired.domain_name
+          type  = record.type
+          value = record.rdata
+        } if record.required_action == "ADD"
+      ]
+    ]
+  ])
 }

@@ -1,200 +1,474 @@
-import { useQuery } from '@tanstack/react-query';
-import type { AppointmentStatus, DashboardSummary } from '@vp/types';
-import { Calendar, CheckSquare, Clock, FileText, Users } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DashboardAppointmentDto, DashboardSummary } from '@vp/types';
+import { Building2, CalendarDays, CalendarPlus, Check, ListChecks, Phone, Play, Receipt, RotateCcw } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
+import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
+import { useStartSession } from '../../components/patient-file/useStartSession';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { Section } from '../../components/shared/Section';
+import { StatusBadge } from '../../components/shared/StatusBadge';
+import { Button } from '../../components/ui/button';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
-import { useCurrentUser } from '../../hooks/useAuth';
+import { toast } from '../../components/ui/toaster';
+import { useIsRole } from '../../hooks/useAuth';
+import { apiErrorMessage, useShowPractices } from '../../hooks/useMe';
 import api from '../../lib/api';
-import { formatDate } from '../../lib/utils';
+import { appointmentSummary } from '../../lib/appointments';
+import {
+  patientBilling,
+  periodText,
+  type SessionToInvoiceDto,
+  useIssueInvoice,
+  usePayerReminders,
+  useSessionsToInvoice,
+} from '../../lib/invoices';
+import { formatPrice } from '../../lib/patient-file';
+import { cn, formatLongDate, formatTime, todayISO } from '../../lib/utils';
 
-const STATUS_LABELS: Record<AppointmentStatus, string> = {
-  SCHEDULED: 'Prévu',
-  CONFIRMED: 'Confirmé',
-  COMPLETED: 'Réalisé',
-  CANCELLED: 'Annulé',
-  NO_SHOW: 'Absent',
-};
+const TYPE_LABELS: Record<string, string> = { IN_PERSON: 'En cabinet', VIDEO: 'Vidéo', PHONE: 'Téléphone' };
+const UPCOMING = ['SCHEDULED', 'CONFIRMED'];
+/** « Factures à faire » shows this many sessions before « Voir les N autres » */
+const INVOICES_SHOWN = 5;
 
-const STATUS_COLORS: Record<AppointmentStatus, string> = {
-  SCHEDULED: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  CONFIRMED: 'bg-green-500/15 text-green-600 dark:text-green-400',
-  COMPLETED: 'bg-muted text-muted-foreground',
-  CANCELLED: 'bg-red-500/15 text-red-600 dark:text-red-400',
-  NO_SHOW: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-};
-
+/**
+ * The practitioner's day: today's appointments as big cards, then what is pending: patients to
+ * follow up, sessions to invoice and tasks.
+ */
 export default function DashboardPage() {
-  const user = useCurrentUser();
-
-  const { data, isLoading } = useQuery<DashboardSummary>({
+  // Assistants schedule appointments; sessions, follow-ups and invoices are the practitioner's
+  const isPractitioner = useIsRole('PRATICIENNE');
+  const { data, isLoading } = useQuery({
     queryKey: ['dashboard'],
-    queryFn: async () => {
-      const { data } = await api.get('/dashboard/summary');
-      return data;
-    },
+    queryFn: async () => (await api.get<DashboardSummary>('/dashboard/summary')).data,
     refetchInterval: 5 * 60 * 1000,
   });
 
-  if (isLoading) return <LoadingSpinner />;
-
-  const today = new Date();
+  if (isLoading || !data) return <LoadingSpinner />;
+  const booked = data.todayAppointments.filter((a) => a.status !== 'CANCELLED');
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Bonjour, {user?.firstName} 👋</h1>
-        <p className="text-sm text-muted-foreground">
-          {today.toLocaleDateString('fr-FR', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })}
-        </p>
-      </div>
+    <>
+      <PageHeader
+        area="home"
+        title={
+          <span className="first-letter:uppercase">
+            {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </span>
+        }
+        // No count when the day is empty: the « Aujourd’hui » card already says so
+        subtitle={booked.length > 0 && `${booked.length} rendez-vous aujourd’hui`}
+      />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          icon={<Users className="w-4 h-4 text-primary" />}
-          label="Patients actifs"
-          value={data?.activePatientCount ?? 0}
-          href="/patients"
-        />
-        <KpiCard
-          icon={<Calendar className="w-4 h-4 text-blue-600" />}
-          label="RDV aujourd'hui"
-          value={data?.todayAppointments.length ?? 0}
-          href="/appointments"
-        />
-        <KpiCard
-          icon={<CheckSquare className="w-4 h-4 text-amber-600" />}
-          label="Tâches en cours"
-          value={data?.pendingTasks.length ?? 0}
-          href="/tasks"
-        />
-        <KpiCard
-          icon={<FileText className="w-4 h-4 text-slate-500" />}
-          label="Brouillons"
-          value={data?.draftNotes.length ?? 0}
-          href="/notes"
-        />
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Today's appointments */}
-        <section className="bg-card rounded-xl border border-border p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-foreground">Rendez-vous du jour</h2>
-            <Link to="/appointments" className="text-xs text-primary hover:underline">
-              Voir tout
-            </Link>
+      <div className="space-y-6">
+        <Today appointments={data.todayAppointments} canStartSessions={isPractitioner} />
+        {/* Follow-ups and invoices need the patients' files: the practitioner's */}
+        {isPractitioner && (
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <FollowUps followUps={data.followUps} />
+            <InvoicesToIssue />
           </div>
-          {!data?.todayAppointments.length ? (
-            <p className="text-sm text-muted-foreground text-center py-6">
-              Aucun rendez-vous aujourd'hui
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {data.todayAppointments.map((appt) => (
-                <Link
-                  key={appt.id}
-                  to={`/appointments/${appt.id}`}
-                  className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-muted transition-colors group"
-                >
-                  <div className="w-1.5 h-8 rounded-full bg-primary/40 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {(appt as any).patient?.firstName} {(appt as any).patient?.lastName}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <Clock className="w-3 h-3 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">
-                        {formatDate(appt.startAt, 'HH:mm')} ({appt.duration}min)
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                      STATUS_COLORS[appt.status]
-                    }`}
-                  >
-                    {STATUS_LABELS[appt.status]}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Pending tasks */}
-        <section className="bg-card rounded-xl border border-border p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-foreground">Tâches à faire</h2>
-            <Link to="/tasks" className="text-xs text-primary hover:underline">
-              Voir tout
-            </Link>
-          </div>
-          {!data?.pendingTasks.length ? (
-            <p className="text-sm text-muted-foreground text-center py-6">
-              Aucune tâche en attente 🎉
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {data.pendingTasks.slice(0, 6).map((task) => (
-                <div key={task.id} className="flex items-start gap-2.5 p-2">
-                  <div
-                    className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${
-                      task.priority === 'URGENT' || task.priority === 'HIGH'
-                        ? 'bg-red-500'
-                        : task.priority === 'MEDIUM'
-                          ? 'bg-amber-500'
-                          : 'bg-slate-300'
-                    }`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-foreground truncate">{task.title}</p>
-                    {task.dueAt && (
-                      <p className="text-xs text-muted-foreground">
-                        Échéance : {formatDate(task.dueAt)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        )}
+        {isPractitioner && <PayerReminders />}
+        <Tasks tasks={data.tasks} />
       </div>
-    </div>
+    </>
   );
 }
 
-function KpiCard({
-  icon,
-  label,
-  value,
-  href,
+// ─── Today ────────────────────────────────────────────────────────────────────
+
+export function Today({
+  appointments,
+  canStartSessions,
 }: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  href: string;
+  appointments: DashboardAppointmentDto[];
+  canStartSessions: boolean;
 }) {
+  const now = Date.now();
+  // The next one still to see gets a « À suivre » mark
+  const nextId = appointments.find(
+    (a) => UPCOMING.includes(a.status) && !a.consultation && new Date(a.startAt).getTime() + a.duration * 60000 > now,
+  )?.id;
+
   return (
-    <Link
-      to={href}
-      className="bg-card rounded-xl border border-border p-4 hover:border-primary/20 transition-colors"
+    <Section
+      icon={CalendarDays}
+      title="Aujourd’hui"
+      action={
+        <Button variant="ghost" asChild>
+          <Link to="/appointments">Ouvrir l’agenda</Link>
+        </Button>
+      }
     >
-      <div className="flex items-center justify-between mb-2">
-        <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
-          {icon}
+      {appointments.length === 0 ? (
+        <EmptyState
+          illustration="pear"
+          className="py-8"
+          title="Aucun rendez-vous aujourd’hui"
+          description="Profitez-en pour avancer sur les factures ou relancer un patient"
+        />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {appointments.map((appt) => (
+            <TodayCard
+              key={appt.id}
+              appt={appt}
+              isNext={appt.id === nextId}
+              past={new Date(appt.startAt).getTime() + appt.duration * 60000 < now}
+              canStartSessions={canStartSessions}
+            />
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function TodayCard({
+  appt,
+  isNext,
+  past,
+  canStartSessions,
+}: {
+  appt: DashboardAppointmentDto;
+  isNext: boolean;
+  past: boolean;
+  canStartSessions: boolean;
+}) {
+  const cancelled = appt.status === 'CANCELLED' || appt.status === 'NO_SHOW';
+  const faded = cancelled || (past && !isNext);
+  // Its type, and where when she consults in several practices
+  const summary = appointmentSummary(appt, useShowPractices());
+
+  return (
+    <li
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border bg-background p-5',
+        isNext ? 'border-primary ring-1 ring-primary' : 'border-border',
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className={cn('text-3xl font-semibold tabular-nums', faded && 'text-muted-foreground')}>
+            {formatTime(appt.startAt)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {appt.duration} min · {TYPE_LABELS[appt.type] ?? appt.type}
+          </p>
         </div>
+        {cancelled ? (
+          <StatusBadge status={appt.status} />
+        ) : appt.consultation ? (
+          <StatusBadge status="STARTED" label="Séance commencée" tone="success" />
+        ) : (
+          isNext && <StatusBadge status="NEXT" label="À suivre" tone="info" />
+        )}
       </div>
-      <p className="text-2xl font-semibold text-foreground">{value}</p>
-      <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
-    </Link>
+
+      <div className="min-w-0">
+        <Link
+          to={`/appointments/${appt.id}`}
+          className={cn(
+            'block truncate text-xl font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            cancelled && 'text-muted-foreground line-through',
+          )}
+        >
+          {appt.patient.firstName} {appt.patient.lastName}
+        </Link>
+        {summary && <p className="mt-1 truncate text-base font-medium">{summary}</p>}
+        {appt.reason && <p className="mt-1 line-clamp-2 text-base text-muted-foreground">{appt.reason}</p>}
+      </div>
+
+      {canStartSessions && !cancelled && (
+        <div className="mt-auto">
+          <SessionButton appt={appt} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** « Démarrer la séance », or « Rouvrir » once the session exists. */
+function SessionButton({ appt }: { appt: DashboardAppointmentDto }) {
+  const start = useStartSession(appt.patientId);
+  if (appt.consultation) {
+    return (
+      <Button variant="outline" className="w-full" asChild>
+        <Link to={`/consultations/${appt.consultation.id}`}>
+          <RotateCcw aria-hidden /> Rouvrir
+        </Link>
+      </Button>
+    );
+  }
+  if (!UPCOMING.includes(appt.status)) return null;
+  return (
+    <Button
+      className="w-full"
+      onClick={() => start.mutate({ appointmentId: appt.id })}
+      disabled={start.isPending}
+    >
+      <Play aria-hidden /> Démarrer la séance
+    </Button>
+  );
+}
+
+// ─── To follow up ─────────────────────────────────────────────────────────────
+
+/** « Vu il y a 9 semaines » */
+function lastSessionText(daysSince: number | null): string {
+  if (daysSince === null) return 'Aucune séance pour l’instant';
+  const weeks = Math.floor(daysSince / 7);
+  if (weeks >= 9) {
+    const months = Math.round(daysSince / 30);
+    return `Dernière séance il y a ${months} mois`;
+  }
+  return `Dernière séance il y a ${weeks} semaines`;
+}
+
+export function FollowUps({ followUps }: { followUps: DashboardSummary['followUps'] }) {
+  const [patientId, setPatientId] = useState<string | null>(null);
+  // Stable object: the dialog resets its form whenever its default values change
+  const defaults = useMemo(() => (patientId ? { patientId } : undefined), [patientId]);
+
+  return (
+    <Section
+      icon={Phone}
+      title="À relancer"
+      description="Sans séance depuis 6 semaines et sans rendez-vous prévu"
+    >
+      {followUps.length === 0 ? (
+        <EmptyState
+          icon={Check}
+          className="py-6"
+          title="Tous vos patients sont suivis"
+          description="Chacun a eu une séance récente ou a un rendez-vous prévu"
+        />
+      ) : (
+        <ul className="-my-3 divide-y divide-border">
+          {followUps.map(({ patient, daysSince }) => (
+            <li key={patient.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0 flex-1">
+                <Link to={`/patients/${patient.id}`} className="block truncate text-base font-medium hover:text-primary">
+                  {patient.firstName} {patient.lastName}
+                </Link>
+                <p className="text-sm text-muted-foreground">
+                  {lastSessionText(daysSince)}
+                  {patient.phone && (
+                    <>
+                      {' · '}
+                      <a href={`tel:${patient.phone.replace(/\s/g, '')}`} className="hover:text-primary">
+                        {patient.phone}
+                      </a>
+                    </>
+                  )}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setPatientId(patient.id)}>
+                <CalendarPlus aria-hidden /> Prendre rendez-vous
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <AppointmentFormDialog
+        open={!!patientId}
+        onOpenChange={(open) => !open && setPatientId(null)}
+        defaultValues={defaults}
+      />
+    </Section>
+  );
+}
+
+// ─── Invoices to issue ────────────────────────────────────────────────────────
+
+export function InvoicesToIssue() {
+  const { data: sessions, isLoading } = useSessionsToInvoice();
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? sessions : sessions?.slice(0, INVOICES_SHOWN);
+  const hidden = (sessions?.length ?? 0) - (shown?.length ?? 0);
+
+  return (
+    <Section
+      icon={Receipt}
+      title="Factures à faire"
+      description={
+        sessions?.length
+          ? `${sessions.length} séance${sessions.length > 1 ? 's' : ''} sans facture`
+          : undefined
+      }
+    >
+      {isLoading ? (
+        <LoadingSpinner />
+      ) : !sessions?.length ? (
+        <EmptyState
+          icon={Check}
+          className="py-6"
+          title="Toutes les séances ont leur facture"
+          description="Une séance terminée sans facture apparaîtra ici"
+        />
+      ) : (
+        <>
+          <ul className="-my-3 divide-y divide-border">
+            {shown?.map((session) => <InvoiceRow key={session.id} session={session} />)}
+          </ul>
+          {hidden > 0 && (
+            <Button variant="ghost" className="mt-3" onClick={() => setShowAll(true)}>
+              Voir {hidden === 1 ? 'l’autre séance' : `les ${hidden} autres séances`}
+            </Button>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function InvoiceRow({ session }: { session: SessionToInvoiceDto }) {
+  const issue = useIssueInvoice();
+  const billing = patientBilling(session);
+  const ready = billing.state === 'ready';
+
+  const run = () =>
+    issue.mutate(session.id, {
+      onSuccess: (invoice) => toast({ title: `Facture n° ${invoice.number} faite` }),
+      onError: (error) =>
+        toast({ title: apiErrorMessage(error, 'La facture n’a pas pu être faite. Réessayez.'), variant: 'destructive' }),
+    });
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0 flex-1">
+        <Link to={`/consultations/${session.id}`} className="block truncate text-base font-medium hover:text-primary">
+          {session.patient.firstName} {session.patient.lastName}
+        </Link>
+        <p className="text-sm text-muted-foreground">
+          {formatLongDate(session.date, true)}
+          {ready ? ` · ${session.formulaLabel} ${formatPrice(billing.cents)}` : ' · formule à choisir'}
+        </p>
+      </div>
+      {ready ? (
+        <Button variant="outline" size="sm" onClick={run} disabled={issue.isPending}>
+          <Receipt aria-hidden /> Faire la facture
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/consultations/${session.id}`}>Choisir la formule</Link>
+        </Button>
+      )}
+    </li>
+  );
+}
+
+// ─── Payers ───────────────────────────────────────────────────────────────────
+
+/**
+ * What the payers need (lot 16): periods ended and not billed yet, and their invoices still « en
+ * attente » more than 60 days after. Nothing when all is up to date.
+ */
+export function PayerReminders() {
+  const { data } = usePayerReminders();
+  if (!data || (data.periodsToBill.length === 0 && data.overdueInvoices.length === 0)) return null;
+  return (
+    <Section icon={Building2} title="Organismes" description="Factures à préparer et règlements à relancer">
+      <ul className="-my-3 divide-y divide-border">
+        {data.periodsToBill.map((p) => (
+          <li key={p.payer.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-medium">{p.payer.name}</p>
+              <p className="text-sm text-muted-foreground">
+                Période terminée {periodText(p.from, p.to)} · {p.sessionCount} séance{p.sessionCount > 1 ? 's' : ''} ·{' '}
+                {formatPrice(p.totalCents)}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/invoices?vue=organismes&preparer=${p.payer.id}`}>
+                <Receipt aria-hidden /> Préparer la facture
+              </Link>
+            </Button>
+          </li>
+        ))}
+        {data.overdueInvoices.map((invoice) => (
+          <li key={invoice.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-medium">
+                Facture n° {invoice.number} · {invoice.payerName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {formatPrice(invoice.amountCents)} · en attente depuis {invoice.days} jours
+              </p>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/invoices?vue=organismes">Voir les factures</Link>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+// ─── Tasks ────────────────────────────────────────────────────────────────────
+
+export function Tasks({ tasks }: { tasks: DashboardSummary['tasks'] }) {
+  const queryClient = useQueryClient();
+  const done = useMutation({
+    mutationFn: (id: string) => api.patch(`/tasks/${id}`, { status: 'DONE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    },
+  });
+  const today = todayISO();
+
+  return (
+    <Section icon={ListChecks} title="Tâches">
+      {tasks.length === 0 ? (
+        <EmptyState
+          icon={Check}
+          className="py-6"
+          title="Aucune tâche en cours"
+          description="Les tâches s’ajoutent depuis le dossier d’un patient"
+        />
+      ) : (
+        <ul className="-my-3 divide-y divide-border">
+          {tasks.map((task) => {
+            const overdue = !!task.dueAt && task.dueAt.slice(0, 10) < today;
+            return (
+              <li key={task.id} className="flex items-center gap-3 py-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 text-muted-foreground hover:text-primary"
+                  onClick={() => done.mutate(task.id)}
+                  disabled={done.isPending}
+                  aria-label={`Marquer « ${task.title} » comme faite`}
+                >
+                  <span className="size-5 rounded-full border-2 border-current" aria-hidden />
+                </Button>
+                <div className="min-w-0 flex-1">
+                  <p className="text-base">{task.title}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {task.patient && (
+                      <Link to={`/patients/${task.patient.id}`} className="hover:text-primary">
+                        {task.patient.firstName} {task.patient.lastName}
+                      </Link>
+                    )}
+                    {task.patient && task.dueAt && ' · '}
+                    {task.dueAt && (
+                      <span className={cn(overdue && 'font-medium text-danger')}>
+                        {overdue && 'En retard · '}
+                        {formatLongDate(task.dueAt, true)}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
   );
 }

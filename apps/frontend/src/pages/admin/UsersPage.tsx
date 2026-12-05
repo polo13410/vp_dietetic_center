@@ -1,0 +1,321 @@
+import type { CreateUserDto, TableSortKey, UpdateUserDto, UserDto } from '@vp/types';
+import { Pencil, Plus, Search, UserX, Users } from 'lucide-react';
+import { useState } from 'react';
+
+import { UserFormDialog } from '../../components/admin/UserFormDialog';
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { Section } from '../../components/shared/Section';
+import { StatusBadge } from '../../components/shared/StatusBadge';
+import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
+import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
+import { SortableHeader } from '../../components/shared/table/SortableHeader';
+import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { LoadingSpinner } from '../../components/ui/loading-screen';
+import { useCurrentUser, useIsRole } from '../../hooks/useAuth';
+import { useClientTable } from '../../hooks/useClientTable';
+import { useCreateUser, useDeleteUser, useResetTwoFactor, useUpdateUser, useUsers } from '../../hooks/useUsers';
+import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
+import { cn } from '../../lib/utils';
+
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: 'Administratrice',
+  PRATICIENNE: 'Praticienne',
+  ASSISTANTE: 'Assistante',
+};
+
+function countLabel(count: number) {
+  return `${count} compte${count > 1 ? 's' : ''}`;
+}
+
+type Column = TableSortKey<'users'>;
+
+const HEADERS: [Column, string][] = [
+  ['name', 'Nom'],
+  ['email', 'E-mail'],
+  ['role', 'Rôle'],
+  ['status', 'Statut'],
+  ['twoFactor', 'Double authentification'],
+];
+
+const FILTERS: Record<Column, ColumnFilterDef> = {
+  name: { type: 'text' },
+  email: { type: 'text' },
+  role: { type: 'enum', options: Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })) },
+  status: {
+    type: 'enum',
+    options: [
+      { value: 'ACTIVE', label: 'Actif' },
+      { value: 'DISABLED', label: 'Désactivé' },
+    ],
+  },
+  twoFactor: {
+    type: 'enum',
+    options: [
+      { value: 'ON', label: 'Active' },
+      { value: 'TODO', label: 'À configurer' },
+    ],
+  },
+};
+
+const COLUMNS: Record<Column, ClientColumn<UserDto>> = {
+  name: { sortValue: (u) => `${u.lastName} ${u.firstName}`, filterValue: (u) => `${u.firstName} ${u.lastName}` },
+  email: { sortValue: (u) => u.email },
+  role: { sortValue: (u) => ROLE_LABELS[u.role] ?? u.role, filterValue: (u) => u.role },
+  status: { sortValue: (u) => (u.isActive ? 'Actif' : 'Désactivé'), filterValue: (u) => (u.isActive ? 'ACTIVE' : 'DISABLED') },
+  twoFactor: {
+    sortValue: (u) => (u.twoFactorEnabledAt ? 'Active' : 'À configurer'),
+    filterValue: (u) => (u.twoFactorEnabledAt ? 'ON' : 'TODO'),
+  },
+};
+
+export default function UsersPage() {
+  const isAdmin = useIsRole('ADMIN');
+  const { data: users, isLoading } = useUsers();
+  const createUser = useCreateUser();
+  const updateUser = useUpdateUser();
+  const deleteUser = useDeleteUser();
+  const resetTwoFactor = useResetTwoFactor();
+  const me = useCurrentUser();
+
+  const [search, setSearch] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserDto | null>(null);
+  const [resetTarget, setResetTarget] = useState<UserDto | null>(null);
+
+  const query = search.trim().toLowerCase();
+  const filtered = users?.filter(
+    (u) =>
+      !query ||
+      u.firstName.toLowerCase().includes(query) ||
+      u.lastName.toLowerCase().includes(query) ||
+      u.email.toLowerCase().includes(query),
+  );
+  const table = useClientTable('users', { key: 'name', dir: 'asc' }, filtered ?? [], COLUMNS);
+
+  if (!isAdmin) return null;
+
+  const handleCreate = () => {
+    setEditingUser(null);
+    setFormOpen(true);
+  };
+
+  const handleEdit = (user: UserDto) => {
+    setEditingUser(user);
+    setFormOpen(true);
+  };
+
+  const handleFormSubmit = (data: CreateUserDto | UpdateUserDto) => {
+    if (editingUser) {
+      updateUser.mutate(
+        { id: editingUser.id, dto: data as UpdateUserDto },
+        { onSuccess: () => setFormOpen(false) },
+      );
+    } else {
+      createUser.mutate(data as CreateUserDto, { onSuccess: () => setFormOpen(false) });
+    }
+  };
+
+  const handleReset = () => {
+    if (!resetTarget) return;
+    resetTwoFactor.mutate(resetTarget.id, { onSuccess: () => setResetTarget(null) });
+  };
+
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    deleteUser.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) });
+  };
+
+  return (
+    <>
+      <PageHeader
+        area="users"
+        title="Utilisateurs"
+        subtitle="Les personnes qui peuvent se connecter à l’application"
+        actions={
+          <Button onClick={handleCreate}>
+            <Plus /> Nouveau compte
+          </Button>
+        }
+      />
+
+      <Section
+        icon={Users}
+        title="Comptes"
+        description={users ? countLabel(users.length) : undefined}
+        flush
+      >
+        <div className="border-b border-border px-5 pb-5 sm:px-6">
+          <label htmlFor="users-search" className="sr-only">
+            Rechercher un compte
+          </label>
+          <div className="relative max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              id="users-search"
+              type="search"
+              placeholder="Rechercher par nom ou e-mail"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+
+        {isLoading ? (
+          <LoadingSpinner />
+        ) : !filtered?.length ? (
+          query ? (
+            <EmptyState
+              icon={UserX}
+              title="Aucun compte ne correspond à cette recherche"
+              description="Vérifiez l’orthographe du nom ou de l’adresse e-mail"
+              action={
+                <Button variant="outline" onClick={() => setSearch('')}>
+                  Effacer la recherche
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              illustration="pear"
+              title="Aucun compte pour l’instant"
+              action={
+                <Button onClick={handleCreate}>
+                  <Plus /> Nouveau compte
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <>
+            <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[56rem] text-base">
+                <thead className="bg-muted text-left text-sm text-muted-foreground">
+                  <tr>
+                    {HEADERS.map(([key, label]) => (
+                      <SortableHeader
+                        key={key}
+                        label={label}
+                        sortKey={key}
+                        sort={table.sort}
+                        onSort={table.toggle}
+                        className={cn(key === 'name' && 'pl-5 sm:pl-6')}
+                        filter={
+                          <ColumnFilter
+                            label={label}
+                            def={FILTERS[key]}
+                            value={table.filters[key]}
+                            onChange={(value) => table.setFilter(key, value)}
+                          />
+                        }
+                      />
+                    ))}
+                    <th scope="col" className="pr-5">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {table.rows.length === 0 && (
+                    <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} />
+                  )}
+                  {table.rows.map((user) => (
+                    <tr key={user.id} className="h-16">
+                      <td className="py-2 pl-5 pr-3 sm:pl-6">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
+                            aria-hidden
+                          >
+                            {user.firstName[0]}
+                            {user.lastName[0]}
+                          </span>
+                          <span className="font-medium">
+                            {user.firstName} {user.lastName}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-muted-foreground">{user.email}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{ROLE_LABELS[user.role] ?? user.role}</td>
+                      <td className="px-3 py-2">
+                        {user.isActive ? (
+                          <StatusBadge status="ACTIVE" label="Actif" tone="success" />
+                        ) : (
+                          <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-sm text-muted-foreground">
+                        {user.twoFactorEnabledAt ? 'Active' : 'À configurer'}
+                      </td>
+                      <td className="py-2 pl-3 pr-5">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
+                            <Pencil /> Modifier
+                          </Button>
+                          {user.twoFactorEnabledAt && user.id !== me?.id && (
+                            <Button variant="ghost" size="sm" onClick={() => setResetTarget(user)}>
+                              Réinitialiser la double authentification
+                            </Button>
+                          )}
+                          {user.isActive && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:bg-danger-soft hover:text-destructive"
+                              onClick={() => setDeleteTarget(user)}
+                            >
+                              Désactiver
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Section>
+
+      <UserFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        user={editingUser}
+        onSubmit={handleFormSubmit}
+        isPending={createUser.isPending || updateUser.isPending}
+      />
+
+      <ConfirmDialog
+        open={!!resetTarget}
+        onOpenChange={(open) => !open && setResetTarget(null)}
+        title={`Réinitialiser la double authentification de ${resetTarget?.firstName ?? ''} ${resetTarget?.lastName ?? ''} ?`}
+        description="À faire si elle a perdu son téléphone. Elle est déconnectée partout et configurera une nouvelle application d’authentification à sa prochaine connexion. Vérifiez d’abord que c’est bien elle qui le demande."
+        confirmLabel="Réinitialiser"
+        variant="destructive"
+        loading={resetTwoFactor.isPending}
+        onConfirm={handleReset}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={`Désactiver le compte de ${deleteTarget?.firstName ?? ''} ${deleteTarget?.lastName ?? ''} ?`}
+        description="Cette personne ne pourra plus se connecter. Ses données restent dans l’application."
+        confirmLabel="Désactiver le compte"
+        variant="destructive"
+        loading={deleteUser.isPending}
+        onConfirm={handleDelete}
+      />
+    </>
+  );
+}

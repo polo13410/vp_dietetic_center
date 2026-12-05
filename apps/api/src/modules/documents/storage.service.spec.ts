@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -5,7 +6,7 @@ import * as path from 'path';
 import { NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const bucketFile = { save: vi.fn(), exists: vi.fn(), createReadStream: vi.fn(), delete: vi.fn() };
+const bucketFile = { save: vi.fn(), exists: vi.fn(), download: vi.fn(), delete: vi.fn() };
 const bucket = { file: vi.fn((..._args: unknown[]) => bucketFile), getFiles: vi.fn() };
 vi.mock('@google-cloud/storage', () => ({
   Storage: vi.fn(function Storage() {
@@ -13,7 +14,12 @@ vi.mock('@google-cloud/storage', () => ({
   }),
 }));
 
+import { encryptFile, isEncryptedFile } from '../../common/crypto/field-crypto';
+
 import { StorageService } from './storage.service';
+
+const dek = { id: 'dek-1', key: randomBytes(32) };
+const keys = { forWriting: async () => dek, byId: async () => dek.key } as any;
 
 const config = (values: Record<string, string | undefined>) => ({ get: (key: string) => values[key] }) as any;
 const file = (name: string) =>
@@ -36,7 +42,7 @@ describe('StorageService', () => {
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
     it('stores the file under a random name in the patient folder, and reads it back', async () => {
-      const storage = new StorageService(config({ UPLOAD_DIR: dir }));
+      const storage = new StorageService(config({ UPLOAD_DIR: dir }), keys);
       const stored = await storage.upload(file('Bilan sanguin Marie.PDF'), 'p1');
 
       expect(stored.storagePath).toMatch(/^patients\/p1\/[0-9a-f-]{36}\.pdf$/);
@@ -45,35 +51,50 @@ describe('StorageService', () => {
     });
 
     it('refuses paths that leave the storage folder', async () => {
-      const storage = new StorageService(config({ UPLOAD_DIR: dir }));
+      const storage = new StorageService(config({ UPLOAD_DIR: dir }), keys);
       await expect(storage.read('../../etc/passwd')).rejects.toThrow(NotFoundException);
       await expect(storage.read('patients/p1/missing.pdf')).rejects.toThrow(NotFoundException);
     });
 
+    it('encrypts a file stored in clear once, and leaves a missing one alone', async () => {
+      const storage = new StorageService(config({ UPLOAD_DIR: dir }), keys);
+      fs.mkdirSync(path.join(dir, 'patients/p1'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'patients/p1/old.pdf'), '%PDF-1.4 test');
+
+      await expect(storage.encryptStored('patients/p1/old.pdf')).resolves.toBe(true);
+      expect(isEncryptedFile(fs.readFileSync(path.join(dir, 'patients/p1/old.pdf')))).toBe(true);
+      await expect(storage.encryptStored('patients/p1/old.pdf')).resolves.toBe(false);
+      expect(await readAll(await storage.read('patients/p1/old.pdf'))).toBe('%PDF-1.4 test');
+      await expect(storage.encryptStored('patients/p1/missing.pdf')).resolves.toBe(false);
+    });
+
     it('refuses to start in production, where the disk is lost on restart', () => {
-      expect(() => new StorageService(config({ nodeEnv: 'production', UPLOAD_DIR: dir }))).toThrow(
+      expect(() => new StorageService(config({ nodeEnv: 'production', UPLOAD_DIR: dir }), keys)).toThrow(
         /GCS_BUCKET_NAME/,
       );
     });
   });
 
   describe('with a bucket', () => {
-    const storage = () => new StorageService(config({ 'gcs.bucketName': 'docs', nodeEnv: 'production' }));
+    const storage = () => new StorageService(config({ 'gcs.bucketName': 'docs', nodeEnv: 'production' }), keys);
 
-    it('saves the file in the bucket with its content type', async () => {
+    it('saves the file encrypted in the bucket, the document type kept in the database only', async () => {
       const stored = await storage().upload(file('scan.pdf'), 'p1');
       expect(bucket.file).toHaveBeenCalledWith(stored.storagePath);
       expect(bucketFile.save).toHaveBeenCalledWith(expect.any(Buffer), {
-        contentType: 'application/pdf',
+        contentType: 'application/octet-stream',
         resumable: false,
       });
+      const saved: Buffer = bucketFile.save.mock.calls[0][0];
+      expect(isEncryptedFile(saved)).toBe(true);
+      expect(saved.includes('%PDF')).toBe(false);
+      expect(stored.sizeBytes).toBe(13);
     });
 
-    it('streams an existing file, and reports a missing one', async () => {
-      const stream = { pipe: vi.fn() };
+    it('decrypts an existing file, and reports a missing one', async () => {
       bucketFile.exists.mockResolvedValueOnce([true]);
-      bucketFile.createReadStream.mockReturnValueOnce(stream);
-      await expect(storage().read('patients/p1/a.pdf')).resolves.toBe(stream);
+      bucketFile.download.mockResolvedValueOnce([encryptFile(Buffer.from('%PDF-1.4 test'), dek, 'patients/p1/a.pdf')]);
+      expect(await readAll(await storage().read('patients/p1/a.pdf'))).toBe('%PDF-1.4 test');
 
       bucketFile.exists.mockResolvedValueOnce([false]);
       await expect(storage().read('patients/p1/b.pdf')).rejects.toThrow(NotFoundException);
@@ -127,7 +148,7 @@ describe('StorageService', () => {
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
     it('removes the patient folder, and only it', async () => {
-      const storage = new StorageService(config({ UPLOAD_DIR: dir }));
+      const storage = new StorageService(config({ UPLOAD_DIR: dir }), keys);
       const a = await storage.upload(file('a.pdf'), 'p1');
       await storage.upload(file('b.pdf'), 'p1');
       const other = await storage.upload(file('c.pdf'), 'p2');
@@ -140,7 +161,7 @@ describe('StorageService', () => {
     });
 
     it('removes single files, a missing one being fine', async () => {
-      const storage = new StorageService(config({ UPLOAD_DIR: dir }));
+      const storage = new StorageService(config({ UPLOAD_DIR: dir }), keys);
       const a = await storage.upload(file('a.pdf'), 'p1');
       await expect(storage.deleteFiles([a.storagePath, 'patients/p1/missing.pdf'])).resolves.toBe(1);
       await expect(storage.read(a.storagePath)).rejects.toThrow(NotFoundException);

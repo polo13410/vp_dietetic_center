@@ -40,6 +40,44 @@ export function dataKeyIdOf(stored: string): string {
   return stored.slice(ENCRYPTED_PREFIX.length).split('.')[0];
 }
 
+/**
+ * Files (the patients' documents): `enc1` | id length (1 byte) | data key id | iv | tag |
+ * ciphertext. The file's storage path is authenticated: a file moved to another path (another
+ * patient's folder) does not decrypt.
+ */
+const FILE_MAGIC = Buffer.from('enc1');
+
+export function isEncryptedFile(stored: Buffer): boolean {
+  return stored.subarray(0, FILE_MAGIC.length).equals(FILE_MAGIC);
+}
+
+export function encryptFile(plain: Buffer, dek: DataKey, storagePath: string): Buffer {
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv(ALGORITHM, dek.key, iv);
+  cipher.setAAD(Buffer.from(storagePath));
+  const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+  const id = Buffer.from(dek.id);
+  return Buffer.concat([FILE_MAGIC, Buffer.from([id.length]), id, iv, cipher.getAuthTag(), ciphertext]);
+}
+
+/** The id of the data key that encrypted the file. */
+export function dataKeyIdOfFile(stored: Buffer): string {
+  if (!isEncryptedFile(stored)) throw new Error('Unknown encrypted file format');
+  const at = FILE_MAGIC.length;
+  return stored.subarray(at + 1, at + 1 + stored[at]).toString();
+}
+
+/** Throws if the file was altered, moved to another path or encrypted with another key. */
+export function decryptFile(stored: Buffer, key: Buffer, storagePath: string): Buffer {
+  const start = FILE_MAGIC.length + 1 + dataKeyIdOfFile(stored).length;
+  const iv = stored.subarray(start, start + IV_BYTES);
+  const tag = stored.subarray(start + IV_BYTES, start + IV_BYTES + 16);
+  const decipher = createDecipheriv(ALGORITHM, key, iv);
+  decipher.setAAD(Buffer.from(storagePath));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(stored.subarray(start + IV_BYTES + 16)), decipher.final()]);
+}
+
 /** Throws if the value was altered, moved to another column or encrypted with another key. */
 export function decryptField(stored: string, key: Buffer, column: string): string {
   const [dekId, iv, tag, ciphertext, ...extra] = stored.slice(ENCRYPTED_PREFIX.length).split('.');

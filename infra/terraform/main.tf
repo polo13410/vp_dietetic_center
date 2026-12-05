@@ -421,6 +421,15 @@ resource "google_cloud_run_v2_job" "api_migrate" {
           name  = "KMS_KEY_NAME"
           value = google_kms_crypto_key.data.id
         }
+        env {
+          # The document files stored in clear are encrypted too (production: the bucket is required)
+          name  = "GCS_BUCKET_NAME"
+          value = google_storage_bucket.documents.name
+        }
+        env {
+          name  = "NODE_ENV"
+          value = local.cfg.node_env
+        }
       }
     }
   }

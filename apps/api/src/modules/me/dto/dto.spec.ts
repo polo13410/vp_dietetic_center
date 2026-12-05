@@ -99,8 +99,9 @@ describe('practice DTOs', () => {
   it('requires a name, and checks the zip code, phone and SIRET', () => {
     expect(check(CreatePracticeDto, { name: 'Cabinet d’Aix', zipCode: '13100', phone: '04 42 00 00 00' }).messages).toEqual([]);
     expect(check(CreatePracticeDto, { name: ' ' }).messages).toEqual(['Donnez un nom au cabinet.']);
-    expect(check(CreatePracticeDto, { name: 'Aix', zipCode: '1310' }).messages).toEqual([
-      'Le code postal compte 5 chiffres.',
+    expect(check(CreatePracticeDto, { name: 'Genève', zipCode: '1204' }).messages).toEqual([]);
+    expect(check(CreatePracticeDto, { name: 'Aix', zipCode: '131' }).messages).toEqual([
+      'Le code postal compte 5 chiffres en France, 4 en Suisse.',
     ]);
     expect(check(UpdatePracticeDto, { phone: 'abc' }).messages).toEqual([
       'Le numéro de téléphone n’est pas valide.',

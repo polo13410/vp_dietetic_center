@@ -1,4 +1,4 @@
-import type { PracticeDto } from '@vp/types';
+import type { Country, PracticeDto } from '@vp/types';
 import { Archive, Building2, ChevronDown, Plus, Star, Undo2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
@@ -20,7 +20,7 @@ const NAME_REQUIRED = 'Donnez un nom au cabinet.';
  * Where she consults (lot 15). Each practice's address, and its own SIRET if it has one, goes on
  * the invoices of the séances held there. The default one is prefilled on new appointments.
  */
-export function PracticesSection({ practices }: { practices: PracticeDto[] }) {
+export function PracticesSection({ practices, country }: { practices: PracticeDto[]; country: Country }) {
   const { state, track } = useSaveTracker();
   const { mutateAsync: update, isPending: archiving } = useUpdatePractice();
   const [toArchive, setToArchive] = useState<PracticeDto | null>(null);
@@ -48,6 +48,7 @@ export function PracticesSection({ practices }: { practices: PracticeDto[] }) {
               key={practice.id}
               practice={practice}
               track={track}
+              withSiret={country === 'FR'}
               // At least one practice stays: the last one cannot be archived
               onArchive={active.length > 1 ? () => setToArchive(practice) : undefined}
             />
@@ -79,10 +80,12 @@ export function PracticesSection({ practices }: { practices: PracticeDto[] }) {
 interface PracticeRowProps {
   practice: PracticeDto;
   track: Track;
+  /** France only: a practice may have its own SIRET */
+  withSiret: boolean;
   onArchive?: () => void;
 }
 
-function PracticeRow({ practice, track, onArchive }: PracticeRowProps) {
+function PracticeRow({ practice, track, withSiret, onArchive }: PracticeRowProps) {
   const { mutateAsync: update } = useUpdatePractice();
   const save = (field: 'name' | 'address' | 'zipCode' | 'city' | 'phone') => (value: string | null) =>
     update({ id: practice.id, dto: { [field]: field === 'name' ? (value ?? '') : value } });
@@ -148,6 +151,7 @@ function PracticeRow({ practice, track, onArchive }: PracticeRowProps) {
           track={track}
           inputProps={{ type: 'tel', inputMode: 'tel' }}
         />
+        {withSiret && (
         <AutosaveField
           className="sm:col-span-3"
           label="SIRET de ce cabinet"
@@ -158,6 +162,7 @@ function PracticeRow({ practice, track, onArchive }: PracticeRowProps) {
           track={track}
           inputProps={{ inputMode: 'numeric' }}
         />
+        )}
       </div>
       {onArchive && (
         <div className="mt-3 flex justify-end">

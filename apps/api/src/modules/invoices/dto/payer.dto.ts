@@ -40,7 +40,7 @@ export class CreatePayerDto {
   @ApiPropertyOptional({ nullable: true, example: '13100' })
   @Transform(trimToNull)
   @nullable
-  @Matches(/^\d{5}$/, { message: 'Le code postal compte 5 chiffres.' })
+  @Matches(/^\d{4,5}$/, { message: 'Le code postal compte 5 chiffres en France, 4 en Suisse.' })
   zipCode?: string | null;
 
   @ApiPropertyOptional({ nullable: true })

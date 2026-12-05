@@ -55,7 +55,7 @@ export class PatientPurgeService {
 
   async purge(id: string, confirmName: string, user: AccessUser): Promise<{ id: string; cleanupPending: boolean }> {
     const patient = await this.prisma.patient.findUnique({
-      where: { id, deletedAt: null },
+      where: { id },
       select: { id: true, practitionerId: true, firstName: true, lastName: true, archivedAt: true },
     });
     if (!patient) throw new NotFoundException('Patient introuvable');

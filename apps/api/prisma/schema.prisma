@@ -373,7 +373,6 @@ model Patient {
   archivedAt DateTime? @map("archived_at")
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
 
   // Relations
   practitioner  User              @relation("PractitionerPatients", fields: [practitionerId], references: [id])

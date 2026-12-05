@@ -249,7 +249,7 @@ export class PayerInvoicesService {
         payerId,
         payerCents: { gt: 0 },
         date: { gte: parisStartOfDay(from), lt: parisStartOfDay(addDays(to, 1)) },
-        patient: { ...this.access.patientScope(user), deletedAt: null },
+        patient: this.access.patientScope(user),
         invoiceLines: { none: { invoice: { type: InvoiceType.INVOICE, cancelledAt: null } } },
       },
       orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
@@ -293,7 +293,7 @@ export class PayerInvoicesService {
         where: {
           payerId: payer.id,
           payerCents: { gt: 0 },
-          patient: { ...this.access.patientScope(user), deletedAt: null },
+          patient: this.access.patientScope(user),
           invoiceLines: { none: { invoice: { type: InvoiceType.INVOICE, cancelledAt: null } } },
         },
         orderBy: { date: 'asc' },

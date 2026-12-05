@@ -137,7 +137,6 @@ export class PatientImportService {
     return this.prisma.patient.findMany({
       where: {
         practitionerId,
-        deletedAt: null,
         ...(first && last
           ? { firstName: same(first), lastName: same(last) }
           : { OR: [{ firstName: same(word) }, { lastName: same(word) }] }),

@@ -154,7 +154,6 @@ describe('PatientImportService', () => {
       expect(mockPrisma.patient.create).not.toHaveBeenCalled();
       expect(mockPrisma.patient.findMany.mock.calls[0][0].where).toEqual({
         practitionerId: 'user-1',
-        deletedAt: null,
         firstName: { equals: 'Marie', mode: 'insensitive' },
         lastName: { equals: 'Durand', mode: 'insensitive' },
       });

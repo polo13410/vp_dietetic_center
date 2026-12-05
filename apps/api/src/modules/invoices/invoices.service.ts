@@ -129,7 +129,7 @@ export class InvoicesService {
   async sessionsToInvoice(user: AccessUser) {
     return this.prisma.consultation.findMany({
       where: {
-        patient: { ...this.access.patientScope(user), deletedAt: null },
+        patient: this.access.patientScope(user),
         invoices: { none: { type: InvoiceType.INVOICE, recipient: InvoiceRecipient.PATIENT, cancelledAt: null } },
         OR: [{ patientCents: null }, { patientCents: { gt: 0 } }],
       },

@@ -228,7 +228,6 @@ export class PatientsService {
     if (archivedOn) and.push({ archivedAt: archivedOn });
 
     return {
-      deletedAt: null,
       archivedAt: archived ? { not: null } : null,
       ...this.access.patientScope(user, 'record'),
       ...(search
@@ -325,7 +324,7 @@ export class PatientsService {
 
   async findOne(id: string, user: User) {
     const patient = await this.prisma.patient.findUnique({
-      where: { id, deletedAt: null },
+      where: { id },
       select: {
         ...PATIENT_SELECT,
         consents: { orderBy: { givenAt: 'desc' } },
@@ -400,7 +399,7 @@ export class PatientsService {
 
   private async findOneRaw(id: string) {
     const patient = await this.prisma.patient.findUnique({
-      where: { id, deletedAt: null },
+      where: { id },
     });
     if (!patient) throw new NotFoundException('Patient introuvable');
     return patient;

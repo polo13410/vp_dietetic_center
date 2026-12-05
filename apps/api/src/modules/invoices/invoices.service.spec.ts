@@ -462,7 +462,7 @@ describe('InvoicesService', () => {
       expect(mockPrisma.consultation.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            patient: { practitionerId: 'user-1', deletedAt: null },
+            patient: { practitionerId: 'user-1' },
             invoices: { none: { type: InvoiceType.INVOICE, recipient: 'PATIENT', cancelledAt: null } },
             // Free sessions and sessions paid in full by a payer need no patient invoice
             OR: [{ patientCents: null }, { patientCents: { gt: 0 } }],

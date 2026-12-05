@@ -21,7 +21,6 @@ export class SearchService {
       this.prisma.patient.findMany({
         where: {
           ...this.access.patientScope(user, 'record'),
-          deletedAt: null,
           OR: [
             { firstName: { contains: q, mode: 'insensitive' } },
             { lastName: { contains: q, mode: 'insensitive' } },

@@ -41,7 +41,7 @@ gcloud services enable --project "$PROJECT" \
   secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   storage.googleapis.com logging.googleapis.com monitoring.googleapis.com \
   cloudresourcemanager.googleapis.com firebase.googleapis.com firebasehosting.googleapis.com \
-  calendar-json.googleapis.com
+  calendar-json.googleapis.com cloudkms.googleapis.com
 
 say "Service accounts"
 create_sa vp-github-deploy "GitHub Actions deploy (images only)"

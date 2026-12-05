@@ -35,7 +35,6 @@ export class SearchService {
         where: {
           ...apptScope,
           OR: [
-            { reason: { contains: q, mode: 'insensitive' } },
             { formula: { label: { contains: q, mode: 'insensitive' } } },
             { patient: { firstName: { contains: q, mode: 'insensitive' } } },
             { patient: { lastName: { contains: q, mode: 'insensitive' } } },
@@ -48,27 +47,35 @@ export class SearchService {
         take: 5,
         orderBy: { startAt: 'desc' },
       }),
-      // Session records: only the practitioner's own
-      this.prisma.consultation.findMany({
-        where: {
-          practitionerId: user.id,
-          OR: [
-            { habits: { contains: q, mode: 'insensitive' } },
-            { sessionWork: { contains: q, mode: 'insensitive' } },
-            { advice: { contains: q, mode: 'insensitive' } },
-          ],
-        },
-        select: {
-          id: true,
-          date: true,
-          patient: { select: { id: true, firstName: true, lastName: true } },
-        },
-        orderBy: { date: 'desc' },
-        take: 5,
-      }),
+      this.searchSessions(q, user),
     ]);
 
     return { patients, appointments, consultations };
   }
 
+  /**
+   * Her session notes are encrypted in the database (src/common/crypto): they are decrypted and
+   * searched here, newest first.
+   * shortcut: reads all her sessions' notes on each search; fine for one practice's thousands of
+   * sessions, move to a search index kept encrypted if it gets slow.
+   */
+  private async searchSessions(q: string, user: User) {
+    const needle = q.toLocaleLowerCase('fr');
+    const sessions = await this.prisma.consultation.findMany({
+      where: { practitionerId: user.id },
+      select: {
+        id: true,
+        date: true,
+        habits: true,
+        sessionWork: true,
+        advice: true,
+        patient: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+    return sessions
+      .filter((s) => [s.habits, s.sessionWork, s.advice].some((text) => text?.toLocaleLowerCase('fr').includes(needle)))
+      .slice(0, 5)
+      .map(({ id, date, patient }) => ({ id, date, patient }));
+  }
 }

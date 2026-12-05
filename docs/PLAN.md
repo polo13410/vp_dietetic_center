@@ -1,7 +1,7 @@
 # Plan directeur — VP Dietetic Center
 
 > Référence pour toute personne (ou agent) qui travaille sur le projet : ce que fait l'app, comment elle est construite et déployée, ce qui reste à faire.
-> Mis à jour le 2026-11-29, après la refonte métier et UX ([REFONTE.md](REFONTE.md), lots 0 à 10 et 12 à 16) et l'ajout des rendez-vous dans Google Agenda ([AGENDA_GOOGLE.md](AGENDA_GOOGLE.md), lot 17). La charte visuelle est dans [DESIGN.md](DESIGN.md).
+> Mis à jour le 2026-12-05 : prod en ligne, praticiennes exerçant en Suisse, export complet du dossier. Avant : la refonte métier et UX ([REFONTE.md](REFONTE.md), lots 0 à 10 et 12 à 16) et les rendez-vous dans Google Agenda ([AGENDA_GOOGLE.md](AGENDA_GOOGLE.md), lot 17). La charte visuelle est dans [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -45,7 +45,7 @@ Six onglets :
 | Factures          | Prise en charge par un organisme, factures et avoirs du patient, total.                                                                          |
 | Documents         | Fichiers (PDF, images, documents bureautiques, liste blanche de formats, 10 Mo max), aperçu dans le navigateur.                                  |
 
-Le menu « … » de l'en-tête donne l'historique des accès au dossier, l'export du dossier en PDF et l'archivage. Un patient archivé sort de la liste (filtre « Archivés »).
+Le menu « … » de l'en-tête donne l'historique des accès au dossier, l'export du dossier en PDF et l'archivage. L'export contient **tout** ce que l'app garde du patient (`GET /patients/:id/export`, praticienne seulement, journalisé) : identité, consentements, dossier médical, mesures, événements, rendez-vous, séances avec leurs notes et leur tarif, comptes rendus, prises en charge, factures et avoirs, liste des documents (les fichiers se téléchargent un par un), tâches. C'est la réponse à une demande d'accès d'un patient (RGPD art. 15, nLPD art. 25). Un patient archivé sort de la liste (filtre « Archivés »).
 
 **Création** : un assistant en cinq étapes (qui est-ce ?, le joindre, sa situation, dossier médical, c'est prêt). Le patient est créé dès la première étape (prénom et nom suffisent) ; les suivantes peuvent être passées. Depuis l'agenda, une version courte crée le patient sans quitter la prise de rendez-vous.
 
@@ -74,8 +74,8 @@ Ne sont pas repris : la feuille « Facture », les colonnes calculées (IMC, MB,
 
 ### Cabinets et types de rendez-vous
 
-- **Mon activité** (Paramètres) : nom affiché sur les factures, SIRET, ADELI ou RPPS, mention TVA, pied de facture.
-- **Mes cabinets** : elle peut consulter dans plusieurs cabinets (nom, adresse, téléphone, SIRET s'il diffère) ; un est le cabinet par défaut. La facture porte l'adresse du cabinet de la séance.
+- **Mon activité** (Paramètres) : nom affiché sur les factures, pays d'exercice, SIRET, ADELI ou RPPS (France) ou GLN et RCC (Suisse), mention TVA, pied de facture.
+- **Mes cabinets** : elle peut consulter dans plusieurs cabinets (nom, adresse, téléphone, SIRET s'il diffère, en France) ; un est le cabinet par défaut. La facture porte l'adresse du cabinet de la séance.
 - **Mes tarifs** = les types de rendez-vous : libellé, prix, durée (ex. Bilan 60 €, 1 h ; Suivi 50 €, 45 min). Deux formules sont créées pour chaque nouvelle praticienne.
 - **Prise de rendez-vous** en trois choix : patient, type (qui donne la durée, modifiable), créneau. Le cabinet n'est demandé que s'il y en a plusieurs.
 
@@ -91,6 +91,16 @@ Ne sont pas repris : la feuille « Facture », les colonnes calculées (IMC, MB,
 ### Paramètres
 
 Mon profil · Mon activité · Mes cabinets · Mes tarifs · Sécurité (information sur la connexion Google et la validation en deux étapes) · Apparence (clair, sombre, comme l'appareil). Tout est enregistré en base, automatiquement.
+
+### France et Suisse
+
+Une praticienne choisit son pays dans Mon activité (`PractitionerProfile.country`, France par défaut). Les deux pays partagent le même déploiement et le même hébergement (Paris : la Suisse reconnaît la France comme pays à protection adéquate), sans infrastructure en plus.
+
+- **Identifiants** : SIRET, ADELI, RPPS en France ; GLN (13 chiffres, clé GS1 vérifiée) et n° RCC (une lettre et 6 chiffres) en Suisse. Le GLN figure aussi sur l'en-tête du compte rendu au médecin.
+- **Devise** : euros en France, francs suisses en Suisse. Chaque facture garde la devise de son émission (`Invoice.currency`) ; le frontend affiche les montants dans celle de la praticienne (`lib/money.ts`, chargée avec `/me`).
+- **Codes postaux** : 5 chiffres en France, 4 en Suisse (les deux sont acceptés).
+- Changer de pays ne convertit pas les tarifs (60 € deviennent 60 CHF).
+- Pas encore fait : la facture conforme à la LAMal (médecin prescripteur, n° d'assuré, positions tarifaires), la QR-facture.
 
 ### Décisions produit
 
@@ -192,7 +202,8 @@ AuditLog ─── qui, quoi, quand, sur quel patient
 - **En-têtes** : helmet côté API ; CSP (avec `'wasm-unsafe-eval'` pour le moteur de mise en page des PDF, jamais `'unsafe-eval'`), X-Frame-Options, nosniff côté nginx. Les réponses `/api` sont `no-store`.
 - **Secrets** : uniquement dans Secret Manager (prod/staging) ou `.env` (local). Aucune clé de compte de service (interdit par une règle d'organisation). Tous les secrets ont été renouvelés le 2026-11-20 après l'incident du 16 octobre.
 - **Google Agenda** (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : la praticienne autorise l'accès à son agenda depuis Paramètres, avec le compte Google de sa connexion, et seulement `calendar.events.owned` (les événements de ses propres agendas). Le jeton de renouvellement est chiffré en AES-256-GCM (`TOKEN_ENCRYPTION_KEY`). Les événements ne contiennent que la date, le lieu et son nom : jamais la note ni le dossier. Les logs n'écrivent jamais une erreur Google entière (elle contient le jeton). Pas de tâche de fond : ce que Google n'a pas pris se renvoie depuis l'app.
-- **RGPD** : minimisation (seulement ce qui sert à son suivi), consentements tracés, accès réservé à la praticienne du patient, journal des accès.
+- **Textes cliniques chiffrés** en base (motif, notes de séance, dossier médical, comptes rendus…, liste dans `ENCRYPTED_FIELDS`) et fichiers des documents chiffrés, avec des clés de données enveloppées par Cloud KMS (`common/crypto`). Une contrainte SQL refuse un texte clinique en clair.
+- **RGPD et nLPD** : minimisation (seulement ce qui sert à son suivi), consentements tracés, accès réservé à la praticienne du patient, journal des accès, export complet du dossier pour le droit d'accès.
 
 ---
 
@@ -241,26 +252,22 @@ Authentification à Google Cloud par Workload Identity Federation (pas de clé).
 - Refonte métier et UX terminée ([REFONTE.md](REFONTE.md), lots 0 à 10 et 12 à 16) : charte visuelle, modèle de données tiré de sa feuille, paramètres réels, dossier en six onglets avec onglet Mesures et règles des moins de 18 ans, création guidée, séance en deux temps, factures avec avoirs, remises et tiers payant, plusieurs cabinets et types de rendez-vous, accueil, compte rendu au médecin, connexion Google seule.
 - Nettoyage, tests de bout en bout en CI, seuils de couverture remontés, documentation à jour (lot 9).
 - Documents dans Cloud Storage avec aperçu, journal d'accès, API accessible uniquement par le frontend.
-- Staging en ligne sur son domaine, région Paris, coupure budgétaire.
-- Secret du client OAuth Google renouvelé le 2026-11-21 (Google Agenda est la première fonction qui s'en sert).
+- Textes cliniques et fichiers chiffrés avec Cloud KMS.
 - Import de ses patients existants depuis ses fichiers Numbers (un par patient), relus avant l'enregistrement.
 - Rendez-vous dans le Google Agenda de la praticienne, avec l'invitation au patient (lot 17, [AGENDA_GOOGLE.md](AGENDA_GOOGLE.md)) : codé, à activer par environnement.
+- **Prod en ligne** depuis le 2026-12-05 (https://app.dietetiquecenter.fr), Google Agenda désactivé.
+- Praticiennes exerçant en Suisse (§ 1, France et Suisse) et export complet du dossier (droit d'accès).
+- Lint sans avertissement : `any` interdit hors des tests.
 
 ### À faire
 
-1. **Recette avec Valérie** ([REFONTE.md](REFONTE.md), lot 11) : compte de démonstration sur staging, parcours sans aide sur son iPad, questions encore ouvertes (§ 5), liste d'ajustements classés qui devient le plan suivant.
+1. **Recette avec Valérie** ([REFONTE.md](REFONTE.md), lot 11) : parcours sans aide sur son iPad, questions encore ouvertes (§ 5), liste d'ajustements classés qui devient le plan suivant.
 2. **Activer Google Agenda** sur staging, puis en prod ([infra/terraform/README.md](../infra/terraform/README.md) § Google Calendar) : écran de consentement « In production » avec `calendar.events.owned`, bootstrap, secret OAuth, `terraform apply -var="calendar_sync_enabled=true"`. Recette sur staging avec un vrai compte : créer, déplacer, annuler (le patient de test reçoit invitation, mise à jour, annulation), retirer l'accès depuis le compte Google (le bandeau apparaît).
-3. **Mise en production** :
-   - `ENVS=prod` pour le bootstrap ;
-   - `terraform apply` avec `env=prod` ;
-   - CNAME `app.dietetiquecenter.fr` → `vp-dietetic-prod.web.app` chez LWS ;
-   - origine ajoutée au client OAuth ;
-   - comptes créés avec `create-user.cjs` ;
-   - activité, cabinets et tarifs saisis dans Paramètres ;
-   - ses patients existants importés un par un depuis ses fichiers Numbers (après les tarifs : ses formules Bilan et Suivi sont reconnues à l'import) ;
-   - mention TVA, numérotation et avoirs validés avec son comptable ;
-   - merge `staging` → `prod`.
-4. **Plus tard** :
+3. **Suisse, quand une praticienne suisse arrive** : facture conforme à la LAMal (GLN du médecin prescripteur, n° d'assuré, positions tarifaires), QR-facture.
+4. **Dette connue** (commentaires `shortcut:` dans le code) :
+   - le chiffrement lie une valeur à sa colonne, pas à sa ligne (`common/crypto/field-crypto.ts`) : à ajouter si quelqu'un qui peut écrire en base entre dans le modèle de menace ;
+   - la recherche déchiffre toutes les notes de séance à chaque requête (`search.service.ts`) : un index chiffré le jour où c'est lent.
+5. **Plus tard** :
    - rédaction du compte rendu assistée par IA (à cadrer avant : données pseudonymisées, hébergement dans l'UE, information du patient, question de l'HDS) ;
    - envoi des factures par e-mail si elle le demande (la connexion Google seule a retiré l'envoi d'e-mails) ;
    - refaire le site vitrine en site statique sur un bucket, quitter LWS pour le domaine.

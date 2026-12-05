@@ -381,4 +381,32 @@ describe('PatientsService', () => {
       expect(mockPrisma.patient.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('exportAll (right of access)', () => {
+    it('gives her practitioner every record of the patient, measurements as numbers', async () => {
+      mockPrisma.patient.findUnique.mockResolvedValue({ practitionerId: 'user-1' });
+      mockPrisma.patient.findUniqueOrThrow.mockResolvedValue({
+        firstName: 'Marie',
+        measurements: [{ measuredAt: new Date('2026-11-02'), type: 'WEIGHT', value: { toString: () => '72.5' }, note: null }],
+      });
+
+      const data = await service.exportAll('p1', user as any);
+
+      expect(data.measurements[0].value).toBe(72.5);
+      const { select } = mockPrisma.patient.findUniqueOrThrow.mock.calls[0][0];
+      for (const relation of ['consents', 'appointments', 'consultations', 'measurements', 'fileEntries', 'lifeEvents', 'gpReports', 'documents', 'tasks', 'coverages', 'invoices']) {
+        expect(select[relation]).toBeTruthy();
+      }
+      // Whitelisted: no storage path, no deleted document, no internal id
+      expect(select.documents.select.gcsPath).toBeUndefined();
+      expect(select.documents.where).toEqual({ deletedAt: null });
+      expect(select.id).toBe(false);
+    });
+
+    it('refuses another practitioner’s patient', async () => {
+      mockPrisma.patient.findUnique.mockResolvedValue({ practitionerId: 'someone-else' });
+      await expect(service.exportAll('p1', user as any)).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.patient.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+  });
 });

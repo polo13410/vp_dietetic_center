@@ -18,7 +18,7 @@ import {
   useSetPayerInvoicePaid,
 } from '../../lib/invoices';
 import { currencySymbol } from '../../lib/money';
-import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
+import { type ClientColumn, type ColumnFilterDef, valuesFilter } from '../../lib/table';
 import { cn, formatLongDate, todayISO } from '../../lib/utils';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { DatePicker } from '../shared/DatePicker';
@@ -56,10 +56,10 @@ const STATUSES = [
   { value: 'CREDIT_NOTE', label: 'Avoir' },
 ];
 
-const FILTERS: Record<Column, ColumnFilterDef> = {
+/** « Organisme »: a list of the payers of the invoices shown (in the table) */
+const FILTERS: Record<Exclude<Column, 'payer'>, ColumnFilterDef> = {
   number: { type: 'text', placeholder: '2026-0012' },
   issuedAt: { type: 'date' },
-  payer: { type: 'text' },
   period: { type: 'date' },
   // a getter: the currency is known once /me is loaded
   amount: {
@@ -91,6 +91,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
   const [pending, setPending] = useState<string | null>(null);
   const [action, setAction] = useState<Action>(null);
   const close = () => setAction(null);
+  const filters: Record<Column, ColumnFilterDef> = { ...FILTERS, payer: valuesFilter(invoices, (i) => i.payerName) };
 
   const download = async (invoice: PayerInvoiceListItemDto) => {
     setPending(invoice.id);
@@ -122,7 +123,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                   filter={
                     <ColumnFilter
                       label={label}
-                      def={FILTERS[key]}
+                      def={filters[key]}
                       value={table.filters[key]}
                       onChange={(value) => table.setFilter(key, value)}
                     />

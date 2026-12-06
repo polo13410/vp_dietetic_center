@@ -19,4 +19,10 @@ export class AuditController {
   findAll(@Query() query: AuditQueryDto) {
     return this.service.findAll(query);
   }
+
+  @Get('ip-addresses')
+  @ApiOperation({ summary: "Adresses IP présentes dans le journal (filtre, admin)" })
+  ipAddresses() {
+    return this.service.ipAddresses();
+  }
 }

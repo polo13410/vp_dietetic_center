@@ -13,7 +13,7 @@ function parse(query: object) {
 
 describe('AuditQueryDto', () => {
   it('accepts a listed column and filters given once or several times', () => {
-    const { value, invalid } = parse({ sort: 'action', dir: 'asc', actions: 'READ', entities: ['patient', 'document'], patientRef: '#1a2b', ip: '192.168' });
+    const { value, invalid } = parse({ sort: 'action', dir: 'asc', actions: 'READ', entities: ['patient', 'document'], patientRef: '#1a2b', ips: '192.168.1.10' });
     expect(invalid).toEqual([]);
     expect(value.actions).toEqual(['READ']);
   });
@@ -26,7 +26,7 @@ describe('AuditQueryDto', () => {
 
   it('refuses filters that are not a reference or an address', () => {
     expect(parse({ patientRef: 'Dupont' }).invalid).toEqual(['patientRef']);
-    expect(parse({ ip: '1.2.3.4; DROP' }).invalid).toEqual(['ip']);
+    expect(parse({ ips: ['1.2.3.4', '1.2.3.4; DROP'] }).invalid).toEqual(['ips']);
     expect(parse({ actions: ['STEAL'] }).invalid).toEqual(['actions']);
     expect(parse({ userIds: ['not-a-uuid'] }).invalid).toEqual(['userIds']);
   });

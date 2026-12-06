@@ -55,6 +55,9 @@ describe('AppointmentsPage list view', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset();
     vi.mocked(api.post).mockResolvedValue({ data: { data: [listed], meta: { total: 1, page: 1, totalPages: 1 } } });
+    vi.mocked(api.get).mockImplementation(async (url: string) =>
+      url === '/appointments/formula-labels' ? { data: ['Bilan', 'Suivi 45 min'] } : { data: { data: [] } },
+    );
   });
 
   it('opens on the appointments to come, by date, and sorts by a column', async () => {
@@ -81,6 +84,10 @@ describe('AppointmentsPage list view', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Confirmé' }));
     await waitFor(() => expect(lastBody()).toMatchObject({ statuses: ['CONFIRMED'] }));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Type' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Suivi 45 min' }));
+    await waitFor(() => expect(lastBody()).toMatchObject({ formulas: ['Suivi 45 min'] }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Patient' }));
     fireEvent.change(screen.getByLabelText('Patient contient'), { target: { value: 'dupont' } });
     await waitFor(() => expect(lastBody()).toMatchObject({ patient: 'dupont' }));
@@ -90,6 +97,7 @@ describe('AppointmentsPage list view', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Réinitialiser les filtres' })[0]);
     await waitFor(() => expect(lastBody()).not.toHaveProperty('patient'));
     expect(lastBody()).not.toHaveProperty('statuses');
+    expect(lastBody()).not.toHaveProperty('formulas');
     expect(lastBody().from).toEqual(expect.any(String));
   });
 });

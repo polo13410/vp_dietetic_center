@@ -48,6 +48,11 @@ export class AuditQueryDto {
 
   /** Start of a file reference: « #1a2b3c4d » */
   @IsOptional() @Matches(/^#?[0-9a-f-]{1,36}$/i) patientRef?: string;
-  /** Part of an IP address */
-  @IsOptional() @Matches(/^[0-9a-f.:]{1,45}$/i) ip?: string;
+  /** IP addresses, as GET /audit-logs/ip-addresses gives them */
+  @IsOptional()
+  @toArray()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @Matches(/^[0-9a-f.:]{1,45}$/i, { each: true })
+  ips?: string[];
 }

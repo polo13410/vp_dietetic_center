@@ -16,7 +16,7 @@ import {
 } from '../../lib/invoices';
 import { currencySymbol } from '../../lib/money';
 import { PAYMENT_METHODS } from '../../lib/patient-file';
-import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
+import { type ClientColumn, type ColumnFilterDef, valuesFilter } from '../../lib/table';
 import { cn, formatLongDate } from '../../lib/utils';
 import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
@@ -37,11 +37,11 @@ const STATUSES = [
   { value: 'CREDIT_NOTE', label: 'Avoir' },
 ];
 
-const FILTERS: Record<Column, ColumnFilterDef> = {
+/** « Prestation »: a list of the services of the invoices shown (in the table) */
+const FILTERS: Record<Exclude<Column, 'service'>, ColumnFilterDef> = {
   number: { type: 'text', placeholder: '2026-0012' },
   issuedAt: { type: 'date' },
   patient: { type: 'text' },
-  service: { type: 'text' },
   // a getter: the currency is known once /me is loaded
   amount: {
     type: 'number',
@@ -86,6 +86,8 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
     }
   };
 
+  const filters: Record<Column, ColumnFilterDef> = { ...FILTERS, service: valuesFilter(invoices, (i) => i.serviceLabel) };
+
   const columns: [Column, string][] = [
     ['number', 'N°'],
     ['issuedAt', 'Date'],
@@ -114,7 +116,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                   filter={
                     <ColumnFilter
                       label={label}
-                      def={FILTERS[key]}
+                      def={filters[key]}
                       value={table.filters[key]}
                       onChange={(value) => table.setFilter(key, value)}
                     />

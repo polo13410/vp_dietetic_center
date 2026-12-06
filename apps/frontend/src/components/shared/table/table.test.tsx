@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ColumnFilterDef, FilterValue } from '../../../lib/table';
+import { type ColumnFilterDef, type FilterValue, listFilter } from '../../../lib/table';
 
 import { ColumnFilter, parseNumber } from './ColumnFilter';
 import { SortableHeader } from './SortableHeader';
@@ -58,6 +58,17 @@ describe('ColumnFilter', () => {
     expect(screen.getByRole('button', { name: 'Filtrer la colonne Statut (filtre actif)' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Effacer ce filtre' }));
     expect(value()).toBeNull();
+  });
+
+  it('narrows a long list of values as she types, and ticks one', () => {
+    render(<Filter def={listFilter(['Suivi 45 min', 'Bilan', 'Suivi 30 min', 'Bilan', null, 'A', 'B', 'C', 'D', 'E', 'F'])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
+    // Each value once
+    expect(screen.getAllByRole('checkbox')).toHaveLength(9);
+    fireEvent.change(screen.getByLabelText('Chercher parmi les valeurs de Statut'), { target: { value: 'suivi 45' } });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suivi 45 min' }));
+    expect(value()).toEqual({ type: 'enum', values: ['Suivi 45 min'] });
   });
 
   it('filters a text as she types', () => {

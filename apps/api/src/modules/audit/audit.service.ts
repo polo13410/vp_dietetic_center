@@ -32,8 +32,8 @@ export interface AuditQuery {
   entities?: string[];
   /** Start of the file reference (« #1a2b3c4d » or « 1a2b ») */
   patientRef?: string;
-  /** Part of the IP address */
-  ip?: string;
+  /** IP addresses */
+  ips?: string[];
 }
 
 const USER = { select: { id: true, firstName: true, lastName: true, email: true, role: true } };
@@ -73,14 +73,14 @@ export class AuditService {
   /** The whole trail (admin), newest first unless sorted by another column. */
   async findAll(query: AuditQuery) {
     const { page = 1, limit = 50, userId, action, entity, patientId, from, to, sort = 'createdAt', dir = 'desc' } = query;
-    const { userIds, actions, entities, patientRef, ip } = query;
+    const { userIds, actions, entities, patientRef, ips } = query;
     const and: Prisma.AuditLogWhereInput[] = [];
     if (userIds?.length) and.push({ userId: { in: userIds } });
     if (actions?.length) and.push({ action: { in: actions } });
     if (entities?.length) and.push({ entity: { in: entities } });
     const ref = patientRef?.trim().replace(/^#/, '').toLowerCase();
     if (ref) and.push({ patientId: { startsWith: ref } });
-    if (ip?.trim()) and.push({ ipAddress: { contains: ip.trim() } });
+    if (ips?.length) and.push({ ipAddress: { in: ips } });
 
     const where: Prisma.AuditLogWhereInput = {
       ...(userId ? { userId } : {}),
@@ -101,6 +101,18 @@ export class AuditService {
       }),
     ]);
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  }
+
+  /** The addresses the journal holds, each once, to filter it by them. */
+  async ipAddresses(): Promise<string[]> {
+    // shortcut: a scan of the whole journal, fine for a few practitioners; past that, limit it to a period
+    const rows = await this.prisma.auditLog.findMany({
+      where: { ipAddress: { not: null } },
+      select: { ipAddress: true },
+      distinct: ['ipAddress'],
+      orderBy: { ipAddress: 'asc' },
+    });
+    return rows.map((r) => r.ipAddress!);
   }
 
   /** Who read or changed one patient's file, newest first. */

@@ -23,6 +23,17 @@ export type ColumnFilterDef =
   | { type: 'date' }
   | { type: 'number'; unit?: string; integer?: boolean };
 
+/** A list to tick whose choices are the values found in the rows (a formula, a practice, a payer). */
+export function valuesFilter<Row>(rows: readonly Row[], read: (row: Row) => string | null | undefined): ColumnFilterDef {
+  return listFilter(rows.map(read));
+}
+
+/** A list to tick of these values, each once, in alphabetical order. */
+export function listFilter(values: readonly (string | null | undefined)[]): ColumnFilterDef {
+  const unique = [...new Set(values.filter((v): v is string => !!v))].sort(collator.compare);
+  return { type: 'enum', options: unique.map((value) => ({ value, label: value })) };
+}
+
 export type Filters<K extends string = string> = Partial<Record<K, FilterValue>>;
 
 /** Whether a filter keeps some rows out (an empty one does nothing). */

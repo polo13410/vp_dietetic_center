@@ -13,7 +13,7 @@ import {
   sessionName,
   useConsultations,
 } from '../../lib/patient-file';
-import type { ClientColumn, ColumnFilterDef } from '../../lib/table';
+import { type ClientColumn, type ColumnFilterDef, valuesFilter } from '../../lib/table';
 import { cn, formatLongDate, formatNumber } from '../../lib/utils';
 import { EmptyState } from '../shared/EmptyState';
 import { Section } from '../shared/Section';
@@ -41,11 +41,10 @@ const columns = (withPractice: boolean): [Column, string][] => [
   ['bmrKcal', 'MB (kcal)'],
 ];
 
-const FILTERS: Record<Column, ColumnFilterDef> = {
+/** Formula and practice: a list of the values of her sessions (in the component) */
+const FILTERS: Record<Exclude<Column, 'formula' | 'practice'>, ColumnFilterDef> = {
   sequence: { type: 'text', placeholder: 'Bilan, Suivi 2…' },
   date: { type: 'date' },
-  formula: { type: 'text' },
-  practice: { type: 'text' },
   payment: {
     type: 'enum',
     options: (Object.keys(PAYMENT_METHODS) as (keyof typeof PAYMENT_METHODS)[]).map((m) => ({
@@ -92,6 +91,11 @@ export function SessionsPanel({
   const navigate = useNavigate();
   const showPractice = useShowPractices();
   const COLUMNS = columns(showPractice);
+  const filters: Record<Column, ColumnFilterDef> = {
+    ...FILTERS,
+    formula: valuesFilter(sessions, (s) => s.formulaLabel),
+    practice: valuesFilter(sessions, (s) => s.practice?.name),
+  };
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -139,7 +143,7 @@ export function SessionsPanel({
                       filter={
                         <ColumnFilter
                           label={label}
-                          def={FILTERS[key]}
+                          def={filters[key]}
                           value={table.filters[key]}
                           onChange={(value) => table.setFilter(key, value)}
                         />

@@ -16,6 +16,7 @@ import {
   type FilterValue,
   type Filters,
   instantsOf,
+  listFilter,
   textOf,
   valuesOf,
 } from '../../lib/table';
@@ -54,10 +55,10 @@ const TYPES = [
   { value: 'PHONE', label: 'Téléphone' },
 ];
 
-const COLUMN_FILTERS: Record<Column, ColumnFilterDef> = {
+/** « Type »: a list of the formulas of her appointments (in the component) */
+const COLUMN_FILTERS: Record<Exclude<Column, 'formula'>, ColumnFilterDef> = {
   startAt: { type: 'date' },
   patient: { type: 'text' },
-  formula: { type: 'text' },
   type: { type: 'enum', options: TYPES },
   duration: { type: 'number', unit: 'min', integer: true },
   status: { type: 'enum', options: STATUSES },
@@ -82,7 +83,7 @@ function searchBody(filters: Filters<Column>): AppointmentSearchDto {
   return compact({
     ...instantsOf(filters.startAt),
     patient: textOf(filters.patient),
-    formula: textOf(filters.formula),
+    formulas: valuesOf(filters.formula),
     types: valuesOf(filters.type) as AppointmentType[] | undefined,
     statuses: valuesOf(filters.status) as AppointmentStatus[] | undefined,
     durationMin: duration.min,
@@ -106,6 +107,12 @@ export function AppointmentsTable() {
     startAt: { type: 'date', from: todayISO() },
   });
   const sentFilters = useDebouncedValue(filters);
+
+  const { data: formulaLabels = [] } = useQuery({
+    queryKey: ['appointments', 'formula-labels'],
+    queryFn: async () => (await api.get<string[]>('/appointments/formula-labels')).data,
+  });
+  const columnFilters: Record<Column, ColumnFilterDef> = { ...COLUMN_FILTERS, formula: listFilter(formulaLabels) };
 
   const body: AppointmentSearchDto = { ...searchBody(sentFilters), page, limit: 20, sort: sort.key, dir: sort.dir };
   const { data, isLoading } = useQuery({
@@ -146,7 +153,7 @@ export function AppointmentsTable() {
       sort={sort}
       onSort={sortBy}
       className="first:pl-5"
-      filter={<ColumnFilter label={label} def={COLUMN_FILTERS[key]} value={filters[key]} onChange={filterBy(key)} />}
+      filter={<ColumnFilter label={label} def={columnFilters[key]} value={filters[key]} onChange={filterBy(key)} />}
     />
   );
 

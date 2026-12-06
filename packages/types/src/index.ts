@@ -1292,7 +1292,8 @@ export interface AppointmentSearchDto {
   statuses?: AppointmentStatus[];
   types?: AppointmentType[];
   patient?: string;
-  formula?: string;
+  /** Labels of formulas, as GET /appointments/formula-labels gives them */
+  formulas?: string[];
   durationMin?: number;
   durationMax?: number;
 }

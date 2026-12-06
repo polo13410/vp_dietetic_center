@@ -1,7 +1,7 @@
 import { Filter } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
-import { type ColumnFilterDef, type FilterValue, isActiveFilter } from '../../../lib/table';
+import { type ColumnFilterDef, type FilterValue, isActiveFilter, matchesFilter } from '../../../lib/table';
 import { cn } from '../../../lib/utils';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
@@ -81,27 +81,8 @@ function FilterInput({
           />
         </>
       );
-    case 'enum': {
-      const ticked = value?.type === 'enum' ? value.values : [];
-      const toggle = (option: string, on: boolean) =>
-        onChange({ type: 'enum', values: on ? [...ticked, option] : ticked.filter((v) => v !== option) });
-      return (
-        <fieldset className="max-h-72 overflow-y-auto">
-          <legend className="sr-only">{label}</legend>
-          {def.options.map((option) => (
-            <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 hover:bg-accent">
-              <input
-                type="checkbox"
-                className="size-5 shrink-0 accent-primary"
-                checked={ticked.includes(option.value)}
-                onChange={(e) => toggle(option.value, e.target.checked)}
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
-      );
-    }
+    case 'enum':
+      return <ValueList id={id} label={label} def={def} value={value} onChange={onChange} />;
     case 'date': {
       const range = value?.type === 'date' ? value : { type: 'date' as const };
       return (
@@ -124,6 +105,60 @@ function FilterInput({
     case 'number':
       return <NumberRange id={id} def={def} value={value} onChange={onChange} />;
   }
+}
+
+/** Beyond this many choices, a field narrows the list as she types. */
+const SEARCH_FROM = 8;
+
+/** Boxes to tick, one per value; a long list (formulas, payers, addresses) gets a field to find one. */
+function ValueList({
+  id,
+  label,
+  def,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  def: Extract<ColumnFilterDef, { type: 'enum' }>;
+  value: FilterValue | undefined;
+  onChange: (value: FilterValue | undefined) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const ticked = value?.type === 'enum' ? value.values : [];
+  const toggle = (option: string, on: boolean) =>
+    onChange({ type: 'enum', values: on ? [...ticked, option] : ticked.filter((v) => v !== option) });
+  const withSearch = def.options.length > SEARCH_FROM;
+  const shown = withSearch ? def.options.filter((o) => matchesFilter(o.label, { type: 'text', value: search })) : def.options;
+  return (
+    <>
+      {withSearch && (
+        <>
+          <label htmlFor={id} className="sr-only">
+            Chercher parmi les valeurs de {label}
+          </label>
+          <Input id={id} type="search" autoFocus placeholder="Chercher…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </>
+      )}
+      <fieldset className="max-h-72 overflow-y-auto">
+        <legend className="sr-only">{label}</legend>
+        {shown.map((option) => (
+          <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 hover:bg-accent">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-primary"
+              checked={ticked.includes(option.value)}
+              onChange={(e) => toggle(option.value, e.target.checked)}
+            />
+            <span className="min-w-0 break-words">{option.label}</span>
+          </label>
+        ))}
+        {shown.length === 0 && (
+          <p className="px-1 py-2 text-sm text-muted-foreground">{def.options.length ? 'Aucune valeur ne correspond.' : 'Aucune valeur.'}</p>
+        )}
+      </fieldset>
+    </>
+  );
 }
 
 /** « 1,5 » or « 1.5 »; empty: no bound; anything else: not a number. */

@@ -78,11 +78,14 @@ export class AppointmentSearchDto {
   @MaxLength(100)
   patient?: string;
 
-  @ApiPropertyOptional({ description: 'Type de rendez-vous (formule) contient' })
+  @ApiPropertyOptional({ description: 'Types de rendez-vous (libellés des formules)', isArray: true })
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  formula?: string;
+  @toArray()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  formulas?: string[];
 
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1440) durationMin?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1440) durationMax?: number;

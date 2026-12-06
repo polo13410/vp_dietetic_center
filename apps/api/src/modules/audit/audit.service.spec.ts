@@ -50,13 +50,19 @@ describe('AuditService', () => {
     expect(prisma.auditLog.findMany.mock.calls[1][0].orderBy[0]).toEqual({ ipAddress: { sort: 'desc', nulls: 'last' } });
   });
 
+  it('lists each address of the journal once', async () => {
+    prisma.auditLog.findMany.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
+    await expect(service.ipAddresses()).resolves.toEqual(['10.0.0.1', '::1']);
+    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ distinct: ['ipAddress'], where: { ipAddress: { not: null } } }));
+  });
+
   it('filters by several users, actions, entities, a file reference and an IP', async () => {
     await service.findAll({
       userIds: ['u1', 'u2'],
       actions: ['READ', 'EXPORT'],
       entities: ['patient'],
       patientRef: '#1A2B',
-      ip: '10.0.',
+      ips: ['10.0.0.1', '::1'],
     });
     expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
       AND: [
@@ -64,7 +70,7 @@ describe('AuditService', () => {
         { action: { in: ['READ', 'EXPORT'] } },
         { entity: { in: ['patient'] } },
         { patientId: { startsWith: '1a2b' } },
-        { ipAddress: { contains: '10.0.' } },
+        { ipAddress: { in: ['10.0.0.1', '::1'] } },
       ],
     });
   });

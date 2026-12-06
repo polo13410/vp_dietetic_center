@@ -82,7 +82,7 @@ export class AppointmentsService {
   /** A page of appointments, sorted by a column of the list and filtered by its columns. */
   async findAll(user: User, query: AppointmentSearchDto | AppointmentQueryDto) {
     const { page = 1, limit = 20, patientId, status, from, to, sort = 'startAt', dir = 'asc' } = query;
-    const { statuses, types, formula, durationMin, durationMax } = query;
+    const { statuses, types, formulas, durationMin, durationMax } = query;
     const patient = 'patient' in query ? query.patient : undefined;
     const skip = (page - 1) * limit;
 
@@ -98,7 +98,7 @@ export class AppointmentsService {
         },
       });
     }
-    if (formula?.trim()) and.push({ formula: { label: { contains: formula.trim(), mode: 'insensitive' } } });
+    if (formulas?.length) and.push({ formula: { label: { in: formulas } } });
     if (statuses?.length) and.push({ status: { in: statuses } });
     if (types?.length) and.push({ type: { in: types } });
     const duration = range(durationMin, durationMax);
@@ -127,6 +127,17 @@ export class AppointmentsService {
       data: data.map((appt) => this.redact(appt, user)),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
+  }
+
+  /** The labels of the formulas her appointments have, to filter the list by them. */
+  async formulaLabels(user: User): Promise<string[]> {
+    const formulas = await this.prisma.formula.findMany({
+      where: { appointments: { some: this.access.appointmentScope(user) } },
+      select: { label: true },
+      distinct: ['label'],
+      orderBy: { label: 'asc' },
+    });
+    return formulas.map((f) => f.label);
   }
 
   async findOne(id: string, user: User) {

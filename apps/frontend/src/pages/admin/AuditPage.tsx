@@ -25,6 +25,7 @@ import {
   type FilterValue,
   type Filters,
   instantsOf,
+  listFilter,
   textOf,
   valuesOf,
 } from '../../lib/table';
@@ -35,15 +36,14 @@ type Column = TableSortKey<'audit'>;
 /** What the journal's columns send to the API (ids, actions, references: nothing about patients). */
 function auditParams(filters: Filters<Column>) {
   const ref = textOf(filters.patientId)?.replace(/^#/, '');
-  const ip = textOf(filters.ipAddress);
   return compact({
     ...instantsOf(filters.createdAt),
     userIds: valuesOf(filters.user),
     actions: valuesOf(filters.action),
     entities: valuesOf(filters.entity),
-    // Only what the API accepts: a reference is hexadecimal, an address digits, dots and colons
+    // Only what the API accepts: a reference is hexadecimal
     patientRef: ref && /^[0-9a-f-]{1,36}$/i.test(ref) ? ref : undefined,
-    ip: ip && /^[0-9a-f.:]{1,45}$/i.test(ip) ? ip : undefined,
+    ips: valuesOf(filters.ipAddress),
   });
 }
 
@@ -54,6 +54,10 @@ function auditParams(filters: Filters<Column>) {
  */
 export default function AuditPage() {
   const { data: users = [] } = useUsers();
+  const { data: ipAddresses = [] } = useQuery({
+    queryKey: ['audit-logs', 'ip-addresses'],
+    queryFn: async () => (await api.get<string[]>('/audit-logs/ip-addresses')).data,
+  });
   const [page, setPage] = useState(1);
   const { sort, toggle, ready } = useTableSort('audit', { key: 'createdAt', dir: 'desc' });
   const { filters, setFilter, reset, activeCount } = useTableFilters<Column>();
@@ -71,7 +75,7 @@ export default function AuditPage() {
     },
     entity: { type: 'enum', options: Object.entries(AUDIT_ENTITIES).map(([value, label]) => ({ value, label })) },
     patientId: { type: 'text', placeholder: '#1a2b3c4d' },
-    ipAddress: { type: 'text', placeholder: '192.168.' },
+    ipAddress: listFilter(ipAddresses),
   };
 
   const params = { ...auditParams(sentFilters), page: String(page), limit: '50', sort: sort.key, dir: sort.dir };

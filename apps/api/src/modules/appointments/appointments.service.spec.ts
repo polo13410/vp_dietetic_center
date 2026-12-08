@@ -78,7 +78,7 @@ describe('AppointmentsService', () => {
       mockPrisma.appointment.findMany.mockResolvedValue([]);
       await service.findAll(user as any, {
         patient: 'marie dupont',
-        formula: 'suivi',
+        formulas: ['Suivi 45 min'],
         statuses: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED],
         types: ['VIDEO' as any],
         durationMin: 30,
@@ -87,11 +87,21 @@ describe('AppointmentsService', () => {
       expect(AND).toEqual([
         { patient: { OR: [{ firstName: { contains: 'marie', mode: 'insensitive' } }, { lastName: { contains: 'marie', mode: 'insensitive' } }] } },
         { patient: { OR: [{ firstName: { contains: 'dupont', mode: 'insensitive' } }, { lastName: { contains: 'dupont', mode: 'insensitive' } }] } },
-        { formula: { label: { contains: 'suivi', mode: 'insensitive' } } },
+        { formula: { label: { in: ['Suivi 45 min'] } } },
         { status: { in: ['SCHEDULED', 'CONFIRMED'] } },
         { type: { in: ['VIDEO'] } },
         { duration: { gte: 30 } },
       ]);
+    });
+  });
+
+  describe('formulaLabels', () => {
+    it('lists the labels of the formulas of the appointments she may see, once each', async () => {
+      mockPrisma.formula.findMany.mockResolvedValue([{ label: 'Bilan' }, { label: 'Suivi 45 min' }]);
+      await expect(service.formulaLabels(user as any)).resolves.toEqual(['Bilan', 'Suivi 45 min']);
+      const args = mockPrisma.formula.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({ appointments: { some: mockAccess.appointmentScope(user) } });
+      expect(args.distinct).toEqual(['label']);
     });
   });
 

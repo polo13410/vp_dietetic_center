@@ -28,7 +28,9 @@ describe('AuditPage', () => {
     vi.mocked(api.get).mockImplementation(async (url: string) =>
       url === '/users'
         ? { data: [{ id: 'u1', firstName: 'Valérie', lastName: 'Pera' }] }
-        : { data: { data: [entry], meta: { total: 1, totalPages: 1 } } },
+        : url === '/audit-logs/ip-addresses'
+          ? { data: ['10.0.0.1', '192.168.1.10'] }
+          : { data: { data: [entry], meta: { total: 1, totalPages: 1 } } },
     );
   });
 
@@ -53,8 +55,13 @@ describe('AuditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Voir tous les accès au dossier #1a2b3c4d' }));
     await waitFor(() => expect(lastParams()).toMatchObject({ patientRef: entry.patientId }));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Adresse IP' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: '192.168.1.10' }));
+    await waitFor(() => expect(lastParams()).toMatchObject({ ips: ['192.168.1.10'] }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
     await waitFor(() => expect(lastParams()).not.toHaveProperty('actions'));
     expect(lastParams()).not.toHaveProperty('patientRef');
+    expect(lastParams()).not.toHaveProperty('ips');
   });
 });

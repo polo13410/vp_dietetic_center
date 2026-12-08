@@ -43,6 +43,12 @@ export class AppointmentsController {
     return this.service.options(user, query.patientId);
   }
 
+  @Get('formula-labels')
+  @ApiOperation({ summary: 'Libellés des formules de ses rendez-vous (filtre de la liste)' })
+  formulaLabels(@CurrentUser() user: User) {
+    return this.service.formulaLabels(user);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: "Detail d'un rendez-vous" })
   findOne(@Param('id') id: string, @CurrentUser() user: User) {

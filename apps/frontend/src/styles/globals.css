@@ -197,6 +197,9 @@
     /* 16 px base: every rem-based size scales with the user's browser setting */
     font-size: 100%;
     -webkit-text-size-adjust: 100%;
+    /* No rubber band or pull-to-refresh on the page: in the app only `<main>` scrolls, and a swipe
+       chained to the page moved the whole app, sidebar included, on iPad and phones */
+    overscroll-behavior: none;
   }
 
   /* iPad and phone: everything (text, spacing, components) at 75 %, the app felt zoomed in there.
@@ -230,6 +233,7 @@
   }
 
   body {
+    overscroll-behavior: none;
     @apply bg-background text-foreground font-sans text-base antialiased;
     font-feature-settings:
       'rlig' 1,

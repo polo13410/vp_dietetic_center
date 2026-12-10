@@ -18,7 +18,7 @@ export function AppLayout() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
-        <main className="relative flex-1 overflow-y-auto">
+        <main className="relative flex-1 overflow-y-auto overscroll-y-contain">
           <PageShell>
             <Outlet />
           </PageShell>

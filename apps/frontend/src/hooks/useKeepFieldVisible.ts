@@ -1,34 +1,37 @@
 import { type KeyboardEvent, useEffect, useState } from 'react';
 
 const MARGIN = 24;
-/** Time for the iPad keyboard to slide up before measuring what it hides */
+/** Time for the iPad keyboard to slide up (and Safari to scroll) before measuring what it hides */
 const KEYBOARD_DELAY = 350;
 
 /**
  * How far to scroll so a field is visible between `top` and `bottom` (the part of the screen the
- * keyboard leaves free): 0 when it already is, else enough to bring it to the middle of that area.
+ * keyboard leaves free): 0 when it already is, else just enough to bring it `MARGIN` inside the
+ * edge it crossed. Small moves only: a field Safari has already scrolled into view stays put.
  */
 export function revealOffset(field: { top: number; bottom: number }, top: number, bottom: number): number {
-  if (field.top >= top + MARGIN && field.bottom <= bottom - MARGIN) return 0;
-  const middle = (field.top + field.bottom) / 2;
-  const offset = middle - (top + bottom) / 2;
-  // A field taller than the free area: show its top
-  return field.bottom - field.top > bottom - top - 2 * MARGIN ? field.top - top - MARGIN : offset;
+  if (field.top >= top && field.bottom <= bottom) return 0;
+  // Above the free area, or taller than it: show its top
+  if (field.top < top || field.bottom - field.top > bottom - top - 2 * MARGIN) return field.top - top - MARGIN;
+  return field.bottom - bottom + MARGIN;
 }
 
-function scrollParent(el: HTMLElement): HTMLElement {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+/** What scrolls the field (`<main>`, a dialog), never the page: moving the page moves the whole app. */
+export function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) return node;
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
   }
-  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  return null;
 }
 
 /**
  * Keeps the field being typed in visible above the iPad's virtual keyboard (docs/DESIGN.md § 5).
- * The app scrolls inside `<main>`, which the keyboard covers without resizing: this scrolls it
- * when a field is focused, when the keyboard opens and while a text area grows. `keyboardInset`
- * is the height hidden by the keyboard, to add below the content so the last field can rise.
+ * The app scrolls inside `<main>`, which the keyboard covers without resizing: once a field is
+ * focused, and when the keyboard opens further, this scrolls it just above the keyboard if Safari
+ * left it hidden. Never while typing: Safari keeps the caret visible itself, and scrolling on
+ * every key made the page jump. `keyboardInset` is the height hidden by the keyboard, to add
+ * below the content so the last field can rise.
  * `ref` is a callback ref, so it also works on an element mounted later (a dialog's content).
  */
 export function useKeepFieldVisible<T extends HTMLElement>() {
@@ -39,6 +42,7 @@ export function useKeepFieldVisible<T extends HTMLElement>() {
     if (!root) return;
     const viewport = window.visualViewport;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let inset = 0;
 
     const reveal = () => {
       const el = document.activeElement;
@@ -48,30 +52,31 @@ export function useKeepFieldVisible<T extends HTMLElement>() {
       const rect = el.getBoundingClientRect();
       if (rect.height === 0) return; // not laid out (hidden)
       const offset = revealOffset(rect, top, bottom);
-      if (offset === 0) return;
-      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      scrollParent(el).scrollBy?.({ top: offset, behavior: smooth ? 'smooth' : 'auto' });
+      // Instant: a smooth scroll measured while Safari scrolls too lands anywhere
+      if (offset !== 0) scrollParent(el)?.scrollBy?.({ top: offset });
     };
-    const onFocus = () => {
+    const revealLater = () => {
       clearTimeout(timer);
       timer = setTimeout(reveal, KEYBOARD_DELAY);
     };
-    const onInput = () => requestAnimationFrame(reveal);
     const onResize = () => {
       if (!viewport) return;
       // Zooming also shrinks the visual viewport: only count the keyboard at normal scale
       const hidden = viewport.scale > 1.01 ? 0 : window.innerHeight - viewport.height - viewport.offsetTop;
-      setKeyboardInset(Math.max(0, Math.round(hidden)));
-      reveal();
+      const next = Math.max(0, Math.round(hidden));
+      if (next === inset) return;
+      const opened = next > inset;
+      inset = next;
+      setKeyboardInset(next);
+      // Only when the keyboard covers more: other resizes (closing it, toolbars) hide nothing new
+      if (opened) revealLater();
     };
 
-    root.addEventListener('focusin', onFocus);
-    root.addEventListener('input', onInput);
+    root.addEventListener('focusin', revealLater);
     viewport?.addEventListener('resize', onResize);
     return () => {
       clearTimeout(timer);
-      root.removeEventListener('focusin', onFocus);
-      root.removeEventListener('input', onInput);
+      root.removeEventListener('focusin', revealLater);
       viewport?.removeEventListener('resize', onResize);
     };
   }, [root]);

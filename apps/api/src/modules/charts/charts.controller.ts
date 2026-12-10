@@ -18,6 +18,12 @@ import { ChartsService } from './charts.service';
 export class ChartsController {
   constructor(private readonly service: ChartsService) {}
 
+  @Get('sources')
+  @ApiOperation({ summary: 'Les sources de graphiques que je peux utiliser' })
+  sources(@CurrentUser() user: AccessUser) {
+    return this.service.sources(user);
+  }
+
   @Get('sources/:source')
   @ApiOperation({ summary: 'Mesures et dimensions d’une source de graphiques' })
   describe(@Param('source') source: string, @CurrentUser() user: AccessUser) {

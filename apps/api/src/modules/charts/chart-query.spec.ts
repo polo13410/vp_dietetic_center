@@ -56,7 +56,27 @@ describe('chart query', () => {
 
   it('is for admins only on the audit trail', () => {
     expect(() => CHART_SOURCES.audit.rows({ id: 'u', role: UserRole.PRATICIENNE })).toThrow(ForbiddenException);
+    expect(() => CHART_SOURCES.audit.rows({ id: 'u', role: UserRole.ASSISTANTE })).toThrow(ForbiddenException);
     expect(CHART_SOURCES.audit.rows({ id: 'u', role: UserRole.ADMIN }).sql).toBe('TRUE');
+  });
+
+  it('scopes the practice’s sources as PatientAccessService does; admins see no patient data', () => {
+    const rows = (source: string, role: UserRole) => CHART_SOURCES[source].rows({ id: 'me', role });
+    for (const source of ['appointments', 'measurements', 'invoices']) {
+      expect(rows(source, UserRole.PRATICIENNE).values).toEqual(['me']);
+      expect(() => rows(source, UserRole.ADMIN)).toThrow(ForbiddenException);
+    }
+    // An assistant schedules for everyone; the files and the invoices are the practitioner's
+    expect(rows('appointments', UserRole.ASSISTANTE).sql).toBe('TRUE');
+    expect(() => rows('measurements', UserRole.ASSISTANTE)).toThrow(ForbiddenException);
+    expect(() => rows('invoices', UserRole.ASSISTANTE)).toThrow(ForbiddenException);
+  });
+
+  it('takes no filter parameter on the practice’s sources', () => {
+    const q = { source: 'appointments', metric: 'appointments', x: 'status', range: '30d' };
+    expect(parseChart(q, TODAY).x).toEqual({ dimension: 'status' });
+    expect(() => parseChart({ ...q, userIds: 'x' }, TODAY)).toThrow();
+    expect(() => parseChart({ ...q, metric: 'accesses' }, TODAY)).toThrow('Mesure inconnue');
   });
 });
 
@@ -76,6 +96,11 @@ describe('chart sources', () => {
     expect(() => checkSource('rdv', fake({ reason: { label: 'Motif', sql: Prisma.sql`p.reason` } }))).toThrow(/encrypted column reason/);
     expect(() => checkSource('rdv', fake({}, { n: { label: 'Motifs', fn: 'distinct', of: Prisma.sql`p."reason"` } }))).toThrow(/encrypted/);
     expect(() => checkSource('rdv', fake({ status: { label: 'Statut', sql: Prisma.sql`p.status::text` } }))).not.toThrow();
+  });
+
+  it('refuses an encrypted column of a joined table too (a measurement’s patient)', () => {
+    expect(() => checkSource('rdv', fake({ why: { label: 'Motif', sql: Prisma.sql`pa.consultation_reason` } }))).toThrow(/consultation_reason/);
+    expect(() => checkSource('rdv', fake({ note: { label: 'Note', sql: Prisma.sql`m.note` } }))).toThrow(/encrypted column note/);
   });
 
   it('refuses a dimension named like a time step', () => {

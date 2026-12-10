@@ -22,8 +22,8 @@ export interface ChartDimension {
   filter?: string;
 }
 
-/** What a chart measures: rows, distinct values of `of`, or the sum or mean of a numeric `of`. */
-export type ChartMetric = { label: string } & ({ fn: 'count' } | { fn: 'distinct' | 'sum' | 'avg'; of: Prisma.Sql });
+/** What a chart measures: rows, distinct values of `of`, or the sum, mean, min or max of a numeric `of`. */
+export type ChartMetric = { label: string } & ({ fn: 'count' } | { fn: 'distinct' | 'sum' | 'avg' | 'min' | 'max'; of: Prisma.Sql });
 
 /**
  * A dataset charts can be drawn from. A new one (appointments, invoices…): an entry in
@@ -32,7 +32,7 @@ export type ChartMetric = { label: string } & ({ fn: 'count' } | { fn: 'distinct
  */
 export interface ChartSource<F extends object = object> {
   label: string;
-  /** Prisma model of `from`: none of its encrypted fields may be a dimension or a measure */
+  /** Prisma model of `from` (it may join others: no encrypted field of any model may be a dimension or a measure) */
   model: string;
   /** FROM clause, with an alias the expressions use */
   from: Prisma.Sql;
@@ -45,10 +45,12 @@ export interface ChartSource<F extends object = object> {
   metrics: Record<string, ChartMetric>;
 }
 
-/** Database columns of a model's encrypted fields. */
-function encryptedColumns(model: string): string[] {
-  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields ?? [];
-  return (ENCRYPTED_FIELDS[model] ?? []).map((name) => fields.find((f) => f.name === name)?.dbName ?? name);
+/** Database columns of every encrypted field: a source may join other tables (a measurement's patient). */
+function encryptedColumns(): string[] {
+  return Object.entries(ENCRYPTED_FIELDS).flatMap(([model, names]) => {
+    const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields ?? [];
+    return names.map((name) => fields.find((f) => f.name === name)?.dbName ?? name);
+  });
 }
 
 /**
@@ -57,7 +59,7 @@ function encryptedColumns(model: string): string[] {
  */
 export function checkSource(id: string, source: ChartSource): void {
   if (!Prisma.dmmf.datamodel.models.some((m) => m.name === source.model)) throw new Error(`Chart source ${id}: unknown model ${source.model}`);
-  const columns = encryptedColumns(source.model);
+  const columns = encryptedColumns();
   const exprs = [
     ...Object.entries(source.dimensions).map(([key, d]) => [`dimension ${key}`, d.sql] as const),
     ...Object.entries(source.metrics).flatMap(([key, m]) => ('of' in m ? [[`metric ${key}`, m.of] as const] : [])),
@@ -96,7 +98,7 @@ function timeSql(bucket: TimeBucket, date: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`to_char(${bucket === 'week' ? Prisma.sql`date_trunc('week', ${p})` : p}, ${TIME_FORMAT[bucket]})`;
 }
 
-const AGGREGATE = { count: 'count(*)', distinct: 'count(DISTINCT v)', sum: 'sum(v)', avg: 'avg(v)' } as const;
+const AGGREGATE = { count: 'count(*)', distinct: 'count(DISTINCT v)', sum: 'sum(v)', avg: 'avg(v)', min: 'min(v)', max: 'max(v)' } as const;
 
 /** One row per (x, breakdown) cell, per x, per breakdown value and for all: GROUPING tells which. */
 export interface AggregateRow {
@@ -139,6 +141,40 @@ export function aggregateSql<F extends object>(q: ChartQuery<F>, rows: Prisma.Sq
     SELECT x, xo AS "xOther", b, bo AS "bOther", ${agg} AS value, GROUPING(x, xo, b, bo)::int AS g
     FROM tagged GROUP BY GROUPING SETS ((x, xo, b, bo), (x, xo), (b, bo), ())`;
 }
+
+// ─── Shared by the sources ────────────────────────────────────────────────────
+
+/** A source without a filter of its own (the practice's sources). */
+export class NoChartFilter {}
+export const NO_FILTER = { dto: NoChartFilter, sql: () => Prisma.sql`TRUE` };
+
+/** Labels known in advance (statuses, actions). */
+export const fixedLabels = (labels: Record<string, string>) => () => new Map(Object.entries(labels));
+
+/** A user's name (who did it, the practitioner). */
+export const userNames: ChartDimension['labels'] = async (db, keys) => {
+  const users = await db.user.findMany({ where: { id: { in: keys } }, select: { id: true, firstName: true, lastName: true } });
+  return new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`]));
+};
+
+/** A patient as a file reference, never a name. */
+export const patientRefs: ChartDimension['labels'] = (_, keys) => new Map(keys.map((k) => [k, `#${k.slice(0, 8)}`]));
+
+const WEEKDAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+/** The weekday and the hour of a row, in Paris. */
+export const weekdayAndHour = (date: Prisma.Sql): Record<'weekday' | 'hourOfDay', ChartDimension> => ({
+  weekday: {
+    label: 'Jour de la semaine',
+    sql: Prisma.sql`extract(isodow FROM ${parisTime(date)})::int::text`,
+    domain: WEEKDAYS.map((label, i) => ({ key: String(i + 1), label })),
+  },
+  hourOfDay: {
+    label: 'Heure',
+    sql: Prisma.sql`extract(hour FROM ${parisTime(date)})::int::text`,
+    domain: Array.from({ length: 24 }, (_, h) => ({ key: String(h), label: `${h} h` })),
+  },
+});
 
 /** Copies of ChartSourceInfo and ChartData (@vp/types, which documents them). */
 export interface ChartSourceInfo {

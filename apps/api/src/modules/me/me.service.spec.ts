@@ -136,7 +136,7 @@ describe('MeService', () => {
       );
       mockPrisma.userPreferences.upsert.mockClear();
 
-      const refused = (who: typeof ADMIN | typeof USER, tab: 'audit' | 'mesures', patch: object, message: string) =>
+      const refused = (who: typeof ADMIN | typeof USER, tab: 'audit' | 'mesures' | 'charts', patch: object, message: string) =>
         expect(
           service.updateLayout(who, { tab, blocks: [{ id: 'chart:abc1', size: 'M', hidden: false, chart: { ...chart, ...patch } }] }),
         ).rejects.toThrow(message);
@@ -147,6 +147,14 @@ describe('MeService', () => {
       await refused(ADMIN, 'mesures', {}, 'ne prend pas de graphiques');
       // The audit trail is the admins'
       await refused(USER, 'audit', {}, 'réservé aux administrateurs');
+      // Her own dashboard takes her sources, never the audit trail
+      await refused(USER, 'charts', {}, 'réservé aux administrateurs');
+      await refused(ADMIN, 'charts', { source: 'invoices', metric: 'invoices', breakdown: 'status' }, 'réservées à la praticienne');
+      expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
+      const rdv = { title: 'Rendez-vous par statut', source: 'appointments', metric: 'appointments', x: 'status', range: 'month' };
+      await service.updateLayout(USER, { tab: 'charts', blocks: [{ id: 'chart:r1', size: 'M', hidden: false, chart: rdv }] });
+      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledTimes(1);
+      mockPrisma.userPreferences.upsert.mockClear();
       expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
     });
 

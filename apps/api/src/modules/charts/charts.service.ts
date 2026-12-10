@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { AccessUser } from '../../common/access/patient-access.service';
 import { parisDay, parisDays } from '../../common/paris-time';
@@ -21,6 +21,19 @@ const num = (v: AggregateRow['value']) => (v === null ? 0 : Number(v));
 @Injectable()
 export class ChartsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The sources this user may draw from (the others are not even named). */
+  sources(user: AccessUser): { key: string; label: string }[] {
+    return Object.entries(CHART_SOURCES).flatMap(([key, source]) => {
+      try {
+        source.rows(user);
+        return [{ key, label: source.label }];
+      } catch (error) {
+        if (error instanceof ForbiddenException) return [];
+        throw error;
+      }
+    });
+  }
 
   /** The measures and dimensions of a source, for the chart editor's menus. */
   describe(sourceId: string, user: AccessUser): ChartSourceInfo {

@@ -1269,6 +1269,8 @@ export const PATIENT_LAYOUTS = {
     { id: 'users', title: 'Utilisateurs', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
     { id: 'history', title: 'Historique des actions', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
   ],
+  // Her charts on the home dashboard: only the ones she pins
+  charts: [],
 } as const satisfies Record<string, readonly LayoutBlockDef[]>;
 
 export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
@@ -1283,7 +1285,7 @@ export interface LayoutBlock {
 }
 
 /** The tabs whose grid also takes the charts she pins (« chart:… » blocks) */
-export const CHART_LAYOUT_TABS: readonly LayoutTab[] = ['audit'];
+export const CHART_LAYOUT_TABS: readonly LayoutTab[] = ['audit', 'charts'];
 export const CHART_BLOCK_ID = /^chart:[a-z0-9]{1,24}$/;
 export const MAX_CHART_TILES = 20;
 

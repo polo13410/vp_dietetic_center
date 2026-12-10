@@ -4,6 +4,8 @@ import { mockPrisma } from '../../test/setup';
 
 import { MeService } from './me.service';
 
+const USER = { id: 'user-1', role: 'PRATICIENNE' as const };
+
 const user = {
   id: 'user-1',
   email: 'michelle@example.fr',
@@ -122,6 +124,32 @@ describe('MeService', () => {
       expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
     });
 
+    it('saves a pinned chart the admin can draw, and refuses one she cannot', async () => {
+      const ADMIN = { id: 'user-1', role: 'ADMIN' as const };
+      const chart = { title: ' Accès par action ', source: 'audit', metric: 'accesses', x: 'day', breakdown: 'action', range: '30d' };
+      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
+      await service.updateLayout(ADMIN, { tab: 'audit', blocks: [{ id: 'chart:abc1', size: 'M', hidden: false, chart }] });
+      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: { userId: 'user-1', ui: { layouts: { audit: { blocks: [{ id: 'chart:abc1', size: 'M', hidden: false, chart: { ...chart, title: 'Accès par action' } }] } } } },
+        }),
+      );
+      mockPrisma.userPreferences.upsert.mockClear();
+
+      const refused = (who: typeof ADMIN | typeof USER, tab: 'audit' | 'mesures', patch: object, message: string) =>
+        expect(
+          service.updateLayout(who, { tab, blocks: [{ id: 'chart:abc1', size: 'M', hidden: false, chart: { ...chart, ...patch } }] }),
+        ).rejects.toThrow(message);
+      await refused(ADMIN, 'audit', { metric: 'nope' }, 'Mesure inconnue');
+      await refused(ADMIN, 'audit', { breakdown: 'day' }, 'Répartition inconnue');
+      await refused(ADMIN, 'audit', { range: '2026-02-30..2026-03-01' }, 'Période inconnue');
+      await refused(ADMIN, 'audit', { source: 'nope' }, 'Bad Request');
+      await refused(ADMIN, 'mesures', {}, 'ne prend pas de graphiques');
+      // The audit trail is the admins'
+      await refused(USER, 'audit', {}, 'réservé aux administrateurs');
+      expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
+    });
+
     it('refuses to grow her preferences past their bound', async () => {
       mockPrisma.userPreferences.findUnique.mockResolvedValue({ ui: { layouts: { big: 'x'.repeat(70 * 1024) } } });
       await expect(
@@ -171,7 +199,7 @@ describe('MeService', () => {
       const tables = { audit: { key: 'user', dir: 'asc' } };
       const mesures = { blocks: [{ id: 'timeline', size: 'full', hidden: false }] };
       mockPrisma.userPreferences.findUnique.mockResolvedValue({ ui: { tables, layouts: { mesures }, other: 1 } });
-      await service.updateLayout('user-1', { tab: 'recapitulatif', blocks });
+      await service.updateLayout(USER, { tab: 'recapitulatif', blocks });
       const ui = { tables, layouts: { mesures, recapitulatif: { blocks } }, other: 1 };
       expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
@@ -182,7 +210,7 @@ describe('MeService', () => {
 
     it('stores only the id, width and visibility of each block', async () => {
       mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      await service.updateLayout('user-1', {
+      await service.updateLayout(USER, {
         tab: 'mesures',
         blocks: [{ id: 'weight', size: 'M', hidden: false, note: 'Mme X' } as never],
       });
@@ -197,7 +225,7 @@ describe('MeService', () => {
       mockPrisma.userPreferences.findUnique.mockResolvedValue({
         ui: { tables: {}, layouts: { recapitulatif: { blocks }, dossier: { blocks: [] } } },
       });
-      await service.updateLayout('user-1', { tab: 'recapitulatif', blocks: null });
+      await service.updateLayout(USER, { tab: 'recapitulatif', blocks: null });
       expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith(
         expect.objectContaining({ update: { ui: { tables: {}, layouts: { dossier: { blocks: [] } } } } }),
       );
@@ -205,7 +233,7 @@ describe('MeService', () => {
 
     it('refuses a block of another tab, twice the same, a width it does not take, hidden allergies', async () => {
       const refused = async (tab: 'recapitulatif' | 'dossier' | 'mesures', list: unknown[], message: string) =>
-        expect(service.updateLayout('user-1', { tab, blocks: list as never })).rejects.toThrow(message);
+        expect(service.updateLayout(USER, { tab, blocks: list as never })).rejects.toThrow(message);
       await refused('recapitulatif', [{ id: 'timeline', size: 'full', hidden: false }], 'n’existe pas');
       await refused('recapitulatif', [{ id: '__proto__', size: 'full', hidden: false }], 'n’existe pas');
       await refused(
@@ -224,7 +252,7 @@ describe('MeService', () => {
 
     it('refuses to grow her preferences past their bound', async () => {
       mockPrisma.userPreferences.findUnique.mockResolvedValue({ ui: { big: 'x'.repeat(70 * 1024) } });
-      await expect(service.updateLayout('user-1', { tab: 'mesures', blocks: [] })).rejects.toThrow('trop volumineuses');
+      await expect(service.updateLayout(USER, { tab: 'mesures', blocks: [] })).rejects.toThrow('trop volumineuses');
       expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
     });
   });

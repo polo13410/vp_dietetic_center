@@ -3,7 +3,15 @@
  * an optional breakdown and a period kept relative (« 30d ») so that it stays current. The filter
  * is the page's. The same shape can be saved as a dashboard tile.
  */
-import { CHART_RANGE_PRESETS, CHART_TIME_BUCKETS, type ChartSourceInfo, type ChartTimeBucket, resolveChartRange } from '@vp/types';
+import {
+  CHART_RANGE_PRESETS,
+  CHART_TIME_BUCKETS,
+  type ChartSourceInfo,
+  type ChartTile,
+  type ChartTimeBucket,
+  MAX_TILE_TITLE,
+  resolveChartRange,
+} from '@vp/types';
 
 import { parisDay } from './audit';
 
@@ -58,6 +66,36 @@ export function chartFromSearch(search: URLSearchParams): ChartConfig {
   };
 }
 
+/** A saved tile as the editor holds it. */
+export const tileToConfig = ({ source, metric, x, breakdown, range }: ChartTile): ChartConfig => ({
+  source,
+  metric,
+  x: isTime(x) ? { time: x } : { dimension: x },
+  ...(breakdown && { breakdown }),
+  range,
+});
+
+/** The chart as a tile, under this title. */
+export const configToTile = (config: ChartConfig, title: string): ChartTile => ({
+  title: title.trim().slice(0, MAX_TILE_TITLE),
+  source: config.source,
+  metric: config.metric,
+  x: xKey(config.x),
+  ...(config.breakdown && { breakdown: config.breakdown }),
+  range: config.range,
+});
+
+/** A title that says what the chart shows: « Accès par jour, par action ». */
+export function chartTitle(config: ChartConfig, info: ChartSourceInfo): string {
+  const label = (key?: string) => info.dimensions.find((d) => d.key === key)?.label.toLowerCase() ?? key;
+  const metric = info.metrics.find((m) => m.key === config.metric)?.label ?? config.metric;
+  const x = 'time' in config.x ? TIME_LABELS[config.x.time].toLowerCase() : `par ${label(config.x.dimension)}`;
+  return `${metric} ${x}${config.breakdown ? `, par ${label(config.breakdown)}` : ''}`;
+}
+
+/** A new tile's block id (« chart:… », as the API takes it). */
+export const newTileId = () => `chart:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
 /** What GET /charts/aggregate takes: the chart and the filter's parameters. */
 export const chartParams = (config: ChartConfig, filter: Record<string, string | string[]>) => ({
   ...filter,
@@ -108,3 +146,13 @@ export function rangeLabel(range: string): string {
 
 /** The colour of the i-th breakdown value; « Autres » in grey. */
 export const seriesColor = (i: number, other?: boolean) => (other ? 'hsl(var(--muted-foreground) / 0.55)' : `var(--series-${i + 1})`);
+
+/** A round top for the axis and its steps (1, 2 or 5 × 10ⁿ), four steps at most. */
+export function niceScale(max: number): number[] {
+  if (max <= 0) return [0];
+  const raw = max / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+}

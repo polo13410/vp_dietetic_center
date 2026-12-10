@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { niceScale } from './ActivityChart';
+import { niceScale } from '../../lib/chart-config';
+
 import { heatmapRows } from './HourHeatmap';
 
 describe('niceScale', () => {

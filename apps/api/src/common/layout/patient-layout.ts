@@ -21,6 +21,30 @@ export interface LayoutBlock {
   id: string;
   size: LayoutSize;
   hidden: boolean;
+  chart?: ChartTile;
+}
+
+/** Copy of ChartTile / readChartTile (@vp/types): a chart pinned on a dashboard. */
+export interface ChartTile {
+  title: string;
+  source: string;
+  metric: string;
+  x: string;
+  breakdown?: string;
+  range: string;
+}
+const CHART_KEY = /^[a-zA-Z]{1,40}$/;
+const CHART_RANGE = /^[a-z0-9.-]{2,30}$/;
+export const MAX_TILE_TITLE = 80;
+
+export function readChartTile(value: unknown): ChartTile | null {
+  if (!value || typeof value !== 'object') return null;
+  const { title, source, metric, x, breakdown, range } = value as Record<string, unknown>;
+  const key = (v: unknown): v is string => typeof v === 'string' && CHART_KEY.test(v);
+  if (typeof title !== 'string' || !title.trim() || title.length > MAX_TILE_TITLE) return null;
+  if (!key(source) || !key(metric) || !key(x) || (breakdown !== undefined && !key(breakdown))) return null;
+  if (typeof range !== 'string' || !CHART_RANGE.test(range)) return null;
+  return { title: title.trim(), source, metric, x, ...(breakdown !== undefined && { breakdown }), range };
 }
 
 const ANY_SIZE = ['S', 'M', 'L', 'full'] as const;
@@ -74,6 +98,14 @@ export const LAYOUT_TABS = Object.keys(PATIENT_LAYOUTS) as LayoutTab[];
 /** More than any tab has blocks: bounds what a request may hold */
 export const MAX_LAYOUT_BLOCKS = 40;
 
+/** Copies of CHART_LAYOUT_TABS, CHART_BLOCK_ID, MAX_CHART_TILES, chartBlockDef (@vp/types). */
+export const CHART_LAYOUT_TABS: readonly LayoutTab[] = ['audit'];
+export const CHART_BLOCK_ID = /^chart:[a-z0-9]{1,24}$/;
+export const MAX_CHART_TILES = 20;
+export function chartBlockDef(id: string, chart: ChartTile): LayoutBlockDef {
+  return { id, title: chart.title, sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true };
+}
+
 export function isLayoutTab(value: unknown): value is LayoutTab {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PATIENT_LAYOUTS, value);
 }
@@ -88,7 +120,17 @@ export function layoutBlockDef(tab: LayoutTab, id: unknown): LayoutBlockDef | un
  */
 export function layoutError(tab: LayoutTab, blocks: readonly LayoutBlock[]): string | null {
   const seen = new Set<string>();
+  if (blocks.filter((b) => b.chart).length > MAX_CHART_TILES) return `Pas plus de ${MAX_CHART_TILES} graphiques par tableau de bord.`;
   for (const block of blocks) {
+    if (block.chart || CHART_BLOCK_ID.test(block.id)) {
+      if (!CHART_LAYOUT_TABS.includes(tab)) return 'Cet onglet ne prend pas de graphiques.';
+      const chart = readChartTile(block.chart);
+      if (!CHART_BLOCK_ID.test(block.id) || !chart) return 'Ce graphique est mal formé.';
+      if (seen.has(block.id)) return 'Un bloc ne peut apparaître qu’une fois.';
+      seen.add(block.id);
+      if (!chartBlockDef(block.id, chart).sizes.includes(block.size)) return `Cette largeur n’est pas possible pour « ${chart.title} ».`;
+      continue;
+    }
     const def = layoutBlockDef(tab, block.id);
     if (!def) return 'Ce bloc n’existe pas dans cet onglet.';
     if (seen.has(def.id)) return 'Un bloc ne peut apparaître qu’une fois.';
@@ -110,7 +152,15 @@ export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null
   const result: LayoutBlock[] = [];
   for (const raw of blocks) {
     if (!raw || typeof raw !== 'object') continue;
-    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const { id, size, hidden, chart: rawChart } = raw as { id?: unknown; size?: unknown; hidden?: unknown; chart?: unknown };
+    const chart = readChartTile(rawChart);
+    if (CHART_LAYOUT_TABS.includes(tab) && typeof id === 'string' && CHART_BLOCK_ID.test(id) && chart) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const def = chartBlockDef(id, chart);
+      result.push({ id, size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size, hidden: hidden === true, chart });
+      continue;
+    }
     const def = layoutBlockDef(tab, id);
     if (!def || seen.has(def.id)) continue;
     seen.add(def.id);

@@ -19,7 +19,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { LayoutBlockId, LayoutSize, LayoutTab, ResolvedLayoutBlock } from '@vp/types';
+import type { ChartTile, LayoutBlock, LayoutBlockId, LayoutSize, LayoutTab, ResolvedLayoutBlock } from '@vp/types';
 import { Check, Eye, EyeOff, GripVertical, LayoutGrid, RotateCcw } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
@@ -39,6 +39,8 @@ interface CustomizableGridProps<T extends LayoutTab> {
   profile: GridProfile;
   /** The content of each block; a block left out is not part of this screen */
   blocks: { [K in LayoutBlockId<T>]?: GridBlock };
+  /** How a chart she pinned shows (tabs that take charts); it can change or remove itself */
+  tile?: (chart: ChartTile, edit: { change: (chart: ChartTile) => void; remove: () => void }) => ReactNode;
   /** Offers « Personnaliser »; otherwise her layout is only applied */
   customizable?: boolean;
   /** Where her layout applies, said while arranging (default: every patient's file) */
@@ -61,13 +63,26 @@ export function CustomizableGrid<T extends LayoutTab>({
   tab,
   profile,
   blocks: content,
+  tile,
   customizable = true,
   scope = 'Cette disposition vaut pour tous vos patients.',
   className,
 }: CustomizableGridProps<T>) {
   const layout = useLayout(tab);
   const [editing, setEditing] = useState(false);
-  const contentOf = (id: string) => (content as Record<string, GridBlock | undefined>)[id];
+  const contentOf = (b: LayoutBlock): GridBlock | undefined => {
+    const { chart } = b;
+    if (!chart) return (content as Record<string, GridBlock | undefined>)[b.id];
+    if (!tile) return undefined;
+    const others = () => layout.blocks.filter((o) => o.id !== b.id);
+    return {
+      render: () =>
+        tile(chart, {
+          change: (next) => layout.setBlocks(layout.blocks.map((o) => (o.id === b.id ? { ...o, chart: next } : o))),
+          remove: () => layout.setBlocks(others()),
+        }),
+    };
+  };
   const editButton = useRef<HTMLButtonElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -97,7 +112,7 @@ export function CustomizableGrid<T extends LayoutTab>({
   }
 
   const shown = layout.blocks.filter((b) => {
-    const block = contentOf(b.id);
+    const block = contentOf(b);
     return !b.hidden && block && block.available !== false;
   });
   const classes = blockClasses(
@@ -118,7 +133,7 @@ export function CustomizableGrid<T extends LayoutTab>({
         {shown.map((b, i) => (
           // A block with nothing to show today takes no room; a card fills its row's height
           <div key={b.id} className={cn(classes[i], 'min-w-0 empty:hidden [&>section]:h-full')} data-layout-block={b.id}>
-            {contentOf(b.id)!.render()}
+            {contentOf(b)!.render()}
           </div>
         ))}
       </div>
@@ -139,7 +154,7 @@ function EditGrid({
 }: {
   layout: ReturnType<typeof useLayout>;
   profile: GridProfile;
-  contentOf: (id: string) => GridBlock | undefined;
+  contentOf: (b: LayoutBlock) => GridBlock | undefined;
   className?: string;
   scope: string;
   doneButton: React.RefObject<HTMLButtonElement | null>;
@@ -147,7 +162,7 @@ function EditGrid({
 }) {
   const all = layout.blocks;
   const hiddenTitle = useId();
-  const onScreen = all.filter((b) => contentOf(b.id));
+  const onScreen = all.filter((b) => contentOf(b));
   const visible = onScreen.filter((b) => !b.hidden);
   const hidden = onScreen.filter((b) => b.hidden);
   const classes = blockClasses(
@@ -216,7 +231,7 @@ function EditGrid({
                 key={b.id}
                 block={b}
                 className={classes[i]}
-                content={contentOf(b.id)!}
+                content={contentOf(b)!}
                 onSize={(size) => change(b.id, { size })}
                 onHide={() => change(b.id, { hidden: true })}
               />

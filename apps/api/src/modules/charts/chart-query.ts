@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { IsIn, IsOptional, Matches, validateSync } from 'class-validator';
 
+import type { AccessUser } from '../../common/access/patient-access.service';
+import type { ChartTile } from '../../common/layout/patient-layout';
 import { auditChartSource } from '../audit/audit-chart-source';
 
 import { resolveRange, timeBuckets } from './chart-range';
@@ -72,4 +74,10 @@ export function parseChart(query: Record<string, unknown>, today: string): Chart
     range,
     filter: validated(source.filter.dto, rest),
   };
+}
+
+/** Throws when this user could not draw this pinned chart: unknown measure or axis, bad period, source not hers. */
+export function checkTile(tile: ChartTile, user: AccessUser, today: string): void {
+  const { source, metric, x, breakdown, range } = tile;
+  parseChart({ source, metric, x, ...(breakdown && { breakdown }), range }, today).source.rows(user);
 }

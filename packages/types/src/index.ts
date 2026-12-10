@@ -676,6 +676,35 @@ export interface ChartData {
   total: number;
 }
 
+/**
+ * A chart saved on a dashboard: the parameters of GET /charts/aggregate (the filter is the page's)
+ * and its title. The period stays relative (« 30d ») so that the tile stays current.
+ */
+export interface ChartTile {
+  title: string;
+  source: string;
+  metric: string;
+  /** A time step (CHART_TIME_BUCKETS) or a dimension */
+  x: string;
+  breakdown?: string;
+  range: string;
+}
+
+const CHART_KEY = /^[a-zA-Z]{1,40}$/;
+const CHART_RANGE = /^[a-z0-9.-]{2,30}$/;
+export const MAX_TILE_TITLE = 80;
+
+/** A saved tile of the right shape, or null; whether its source still knows it is checked when drawn. */
+export function readChartTile(value: unknown): ChartTile | null {
+  if (!value || typeof value !== 'object') return null;
+  const { title, source, metric, x, breakdown, range } = value as Record<string, unknown>;
+  const key = (v: unknown): v is string => typeof v === 'string' && CHART_KEY.test(v);
+  if (typeof title !== 'string' || !title.trim() || title.length > MAX_TILE_TITLE) return null;
+  if (!key(source) || !key(metric) || !key(x) || (breakdown !== undefined && !key(breakdown))) return null;
+  if (typeof range !== 'string' || !CHART_RANGE.test(range)) return null;
+  return { title: title.trim(), source, metric, x, ...(breakdown !== undefined && { breakdown }), range };
+}
+
 // ─── Common ───────────────────────────────────────────────────────────────────
 
 export interface PaginatedResponse<T> {
@@ -1245,11 +1274,22 @@ export const PATIENT_LAYOUTS = {
 export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
 export type LayoutBlockId<T extends LayoutTab = LayoutTab> = (typeof PATIENT_LAYOUTS)[T][number]['id'];
 
-/** One block as she arranged it: the order is the array's. */
+/** One block as she arranged it: the order is the array's. A chart she pinned carries its chart. */
 export interface LayoutBlock {
   id: string;
   size: LayoutSize;
   hidden: boolean;
+  chart?: ChartTile;
+}
+
+/** The tabs whose grid also takes the charts she pins (« chart:… » blocks) */
+export const CHART_LAYOUT_TABS: readonly LayoutTab[] = ['audit'];
+export const CHART_BLOCK_ID = /^chart:[a-z0-9]{1,24}$/;
+export const MAX_CHART_TILES = 20;
+
+/** A pinned chart's block: its title is the chart's, never a third wide */
+export function chartBlockDef(id: string, chart: ChartTile): LayoutBlockDef {
+  return { id, title: chart.title, sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true };
 }
 
 /** A block of a tab with its definition and how she arranged it */
@@ -1277,7 +1317,15 @@ export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null
   const result: LayoutBlock[] = [];
   for (const raw of blocks) {
     if (!raw || typeof raw !== 'object') continue;
-    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const { id, size, hidden, chart: rawChart } = raw as { id?: unknown; size?: unknown; hidden?: unknown; chart?: unknown };
+    const chart = readChartTile(rawChart);
+    if (CHART_LAYOUT_TABS.includes(tab) && typeof id === 'string' && CHART_BLOCK_ID.test(id) && chart) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const def = chartBlockDef(id, chart);
+      result.push({ id, size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size, hidden: hidden === true, chart });
+      continue;
+    }
     const def = layoutBlockDef(tab, id);
     if (!def || seen.has(def.id)) continue;
     seen.add(def.id);
@@ -1307,7 +1355,10 @@ export function defaultLayout(tab: LayoutTab): ResolvedLayoutBlock[] {
 export function mergeLayout(tab: LayoutTab, saved: unknown): ResolvedLayoutBlock[] {
   const kept = readLayout(tab, saved);
   if (!kept) return defaultLayout(tab);
-  const result: ResolvedLayoutBlock[] = kept.map((block) => ({ ...block, def: layoutBlockDef(tab, block.id)! }));
+  const result: ResolvedLayoutBlock[] = kept.map((block) => ({
+    ...block,
+    def: block.chart ? chartBlockDef(block.id, block.chart) : layoutBlockDef(tab, block.id)!,
+  }));
   const defaults = defaultLayout(tab);
   defaults.forEach((block, index) => {
     if (result.some((b) => b.id === block.id)) return;

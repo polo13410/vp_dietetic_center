@@ -27,6 +27,28 @@ describe('patient file layouts whitelist', () => {
     expect(readLayout('mesures', ['weight'])).toBeNull();
   });
 
+  it('reads pinned charts the same way as the frontend, on the tabs that take them only', () => {
+    const chart = { title: 'Accès', source: 'audit', metric: 'accesses', x: 'day', range: '30d' };
+    const saved = {
+      blocks: [
+        { id: 'chart:a1', size: 'S', hidden: false, chart },
+        { id: 'chart:a1', size: 'M', hidden: false, chart },
+        { id: 'chart:b2', size: 'M', hidden: false, chart: { ...chart, metric: 'a b' } },
+        { id: 'chart:C3', size: 'M', hidden: false, chart },
+        { id: 'activity', size: 'L', hidden: false },
+      ],
+    };
+    expect(readLayout('audit', saved)).toEqual(sharedReadLayout('audit', saved));
+    expect(readLayout('audit', saved)).toEqual([
+      { id: 'chart:a1', size: 'M', hidden: false, chart },
+      { id: 'activity', size: 'L', hidden: false },
+    ]);
+    expect(readLayout('mesures', { blocks: [{ id: 'chart:a1', size: 'M', hidden: false, chart }] })).toBeNull();
+    expect(layoutError('audit', [{ id: 'chart:a1', size: 'S', hidden: false, chart }])).toMatch('largeur');
+    expect(layoutError('audit', [{ id: 'chart:a1', size: 'M', hidden: false }])).toMatch('mal formé');
+    expect(layoutError('audit', [{ id: 'chart:a1', size: 'M', hidden: false, chart }])).toBeNull();
+  });
+
   it('knows its tabs only', () => {
     expect(isLayoutTab('mesures')).toBe(true);
     expect(isLayoutTab('suivi')).toBe(false);

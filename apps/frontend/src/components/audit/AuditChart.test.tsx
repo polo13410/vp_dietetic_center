@@ -4,9 +4,10 @@ import type { ChartData, ChartSourceInfo } from '@vp/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuditPage from '../../pages/admin/AuditPage';
+import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/patient-fixtures';
 
-const api = vi.hoisted(() => ({ get: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock('../../lib/api', () => ({ default: api, api }));
 
 const CLAIRE = '2c9d4e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
@@ -49,6 +50,7 @@ function serve() {
     if (url === '/charts/aggregate') {
       return { data: config!.params.x === 'ip' ? BY_IP : BY_DAY };
     }
+    if (url === '/me') return { data: { id: 'u1', role: 'ADMIN', ui: {} } };
     if (url === '/users') return { data: [{ id: CLAIRE, firstName: 'Claire', lastName: 'Martin' }] };
     if (url === '/audit-logs/ip-addresses') return { data: IPS };
     if (url === '/audit-logs/devices') return { data: [] };
@@ -110,6 +112,26 @@ describe('AuditChart', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mois dernier' }));
     await userEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
     await waitFor(() => expect(chartCalls().at(-1)).toMatchObject({ range: 'last-month' }));
+  });
+
+  it('pins the chart on her Surveillance dashboard, its period kept relative', async () => {
+    useAuthStore.setState({ user: { id: 'u1', email: 'a@b.fr', firstName: 'V', lastName: 'A', role: 'ADMIN' as never }, isAuthenticated: true });
+    api.patch.mockResolvedValue({ data: { id: 'u1', role: 'ADMIN', ui: {} } });
+    renderWithProviders(<AuditPage />, '/admin/audit?tab=journal&by=ip');
+    await screen.findByRole('list', { name: 'Répartition' });
+    await userEvent.click(screen.getByRole('button', { name: 'Épingler au tableau de bord' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled(), { timeout: 2000 });
+    const [url, body] = api.patch.mock.calls[0];
+    expect(url).toBe('/me/preferences/layout');
+    expect(body.tab).toBe('audit');
+    expect(body.blocks.at(-1)).toEqual({
+      id: expect.stringMatching(/^chart:[a-z0-9]+$/),
+      size: 'L',
+      hidden: false,
+      chart: { title: 'Accès par jour, par adresse ip', source: 'audit', metric: 'accesses', x: 'day', breakdown: 'ip', range: '30d' },
+    });
+    // The app's panels stay where they were
+    expect(body.blocks[0]).toMatchObject({ id: 'activity' });
   });
 
   it('explains a chart it cannot draw instead of breaking', async () => {

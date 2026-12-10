@@ -1,9 +1,8 @@
 import type { ChartData } from '@vp/types';
 import { useRef, useState } from 'react';
 
-import { type ChartConfig, seriesColor, timeLabel } from '../../lib/chart-config';
+import { type ChartConfig, niceScale, seriesColor, timeLabel } from '../../lib/chart-config';
 import { cn } from '../../lib/utils';
-import { niceScale } from '../audit/ActivityChart';
 import { anchorOf, ChartTip, type TipAnchor, TipRow } from '../audit/ChartTip';
 
 /** A value that can be added to the filter (a click on a bar), and whether it is. */
@@ -36,7 +35,7 @@ export function ChartView({ data, x, metric, pick }: Props) {
   return (
     <>
       {data.series.length > 0 && <Legend series={data.series} pick={pick?.series} />}
-      {'time' in x ? <Columns data={data} bucket={x.time} metric={metric} pick={pick?.series} /> : <Ranking data={data} metric={metric} pick={pick} />}
+      {'time' in x ? <Columns data={data} bucket={x.time} metric={metric} pick={pick?.series} pickX={pick?.x} /> : <Ranking data={data} metric={metric} pick={pick} />}
     </>
   );
 }
@@ -72,13 +71,30 @@ function Legend({ series, pick }: { series: ChartData['series']; pick?: Pick }) 
   );
 }
 
+const columns0 = (data: ChartData) => data.buckets.flatMap((b) => (b.key === null ? [] : [b.key]));
+
 /** The parts of a bucket, by breakdown value (one part without a breakdown). */
 const partsOf = (data: ChartData, i: number) =>
   data.series.length
     ? data.series.map((s, j) => ({ key: s.key, other: s.other, label: s.label, value: s.values[i], color: seriesColor(j, s.other) }))
     : [{ key: null, other: undefined, label: '', value: data.buckets[i].total, color: seriesColor(0) }];
 
-function Columns({ data, bucket, metric, pick }: { data: ChartData; bucket: Extract<ChartConfig['x'], { time: unknown }>['time']; metric: string; pick?: Pick }) {
+function Columns({
+  data,
+  bucket,
+  metric,
+  pick: seriesPick,
+  pickX,
+}: {
+  data: ChartData;
+  bucket: Extract<ChartConfig['x'], { time: unknown }>['time'];
+  metric: string;
+  pick?: Pick;
+  /** A click on a column picks its step (a day): the breakdown is then picked in the legend */
+  pickX?: Pick;
+}) {
+  const pick = pickX ? undefined : seriesPick;
+  const anyX = !!pickX && columns0(data).some((key) => pickX.active(key));
   const [tip, setTip] = useState<{ i: number; anchor: TipAnchor | null } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const columns = data.buckets.map((b, i) => {
@@ -109,20 +125,27 @@ function Columns({ data, bucket, metric, pick }: { data: ChartData; bucket: Extr
             aria-hidden
           />
         ))}
-        <div className="absolute inset-0 flex items-end gap-px" role="list" aria-label={`${metric} ${bucket === 'hour' ? 'par heure' : `par ${bucket === 'day' ? 'jour' : bucket === 'week' ? 'semaine' : 'mois'}`}`}>
-          {columns.map((c, i) => (
-            <div
+        <div className="absolute inset-0 flex items-end gap-px" role={pickX ? 'group' : 'list'} aria-label={`${metric} ${bucket === 'hour' ? 'par heure' : `par ${bucket === 'day' ? 'jour' : bucket === 'week' ? 'semaine' : 'mois'}`}`}>
+          {columns.map((c, i) => {
+            const Column = pickX ? 'button' : 'div';
+            return (
+            <Column
               key={c.key}
-              role="listitem"
+              {...(pickX
+                ? { type: 'button' as const, 'aria-pressed': pickX.active(c.key!), onClick: () => pickX.toggle(c.key!) }
+                : { role: 'listitem' })}
               // An empty step is not a stop for the keyboard (up to 400 of them)
               tabIndex={c.total ? 0 : -1}
               aria-label={`${timeLabel(bucket, c.key!, true)} : ${fmt(c.total)} ${metric.toLowerCase()}${
-                data.series.length ? ` — ${c.parts.filter((p) => p.value).map((p) => `${p.label} ${fmt(p.value)}`).join(', ')}` : ''
+                data.series.length && c.total ? ` — ${c.parts.filter((p) => p.value).map((p) => `${p.label} ${fmt(p.value)}`).join(', ')}` : ''
               }`}
               onMouseEnter={(e) => setTip({ i, anchor: anchorOf(e.currentTarget.lastElementChild ?? e.currentTarget, box.current) })}
               onFocus={(e) => setTip({ i, anchor: anchorOf(e.currentTarget, box.current) })}
               onBlur={() => setTip(null)}
-              className="flex h-full min-w-0 flex-1 flex-col-reverse items-center rounded-t-[3px] hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(
+                'flex h-full min-w-0 flex-1 flex-col-reverse items-center rounded-t-[3px] hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                anyX && !pickX!.active(c.key!) && 'opacity-35',
+              )}
             >
               {c.parts.map((p, j) =>
                 p.value ? (
@@ -138,8 +161,9 @@ function Columns({ data, bucket, metric, pick }: { data: ChartData; bucket: Extr
                   />
                 ) : null,
               )}
-            </div>
-          ))}
+            </Column>
+            );
+          })}
         </div>
         <ChartTip anchor={tip?.anchor ?? null}>
           {hovered && (
@@ -150,8 +174,10 @@ function Columns({ data, bucket, metric, pick }: { data: ChartData; bucket: Extr
               </p>
               {data.series.length > 0 &&
                 hovered.parts.filter((p) => p.value).map((p) => <TipRow key={`${p.key}-${p.label}`} color={p.color} label={p.label} value={fmt(p.value)} />)}
-              {pick && data.series.length > 0 && (
-                <p className="mt-1.5 border-t pt-1.5 text-xs text-muted-foreground">Cliquez sur une couleur pour filtrer</p>
+              {(pickX || (pick && data.series.length > 0)) && (
+                <p className="mt-1.5 border-t pt-1.5 text-xs text-muted-foreground">
+                  {pickX ? (pickX.active(hovered.key!) ? 'Cliquez pour revenir à la période' : 'Cliquez pour filtrer sur ce jour') : 'Cliquez sur une couleur pour filtrer'}
+                </p>
               )}
             </>
           )}

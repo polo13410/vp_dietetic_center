@@ -1,10 +1,12 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuditAction, UserRole } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { SIGN_IN_LIMIT } from '../auth/auth.controller';
 
 import { AuditQueryDto, SignalHistoryQueryDto } from './audit-query.dto';
 import { AuditService } from './audit.service';
@@ -62,6 +64,8 @@ export class AuditController {
   // Not @Audited: the service traces the acknowledgement and a wrong code itself
   @Post('signals/ack')
   @HttpCode(HttpStatus.NO_CONTENT)
+  // A 2FA code is checked here: same limit as the sign-in routes
+  @Throttle(SIGN_IN_LIMIT)
   @ApiOperation({ summary: 'Acquitter un signal (« C’est moi »), code 2FA exigé pour un signal fort ou à vérifier (admin)' })
   acknowledgeSignal(@Body() dto: SignalAckDto, @CurrentUser() user: { id: string; deviceId?: string }, @Req() req: Request) {
     return this.signalsService.acknowledge(dto.key, dto.code, user, req.ip, req.headers['user-agent']);

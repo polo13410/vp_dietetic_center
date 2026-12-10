@@ -44,13 +44,14 @@ export class SignalsService {
   async acknowledge(key: string, code: string | undefined, by: { id: string; deviceId?: string }, ip?: string, ua?: string) {
     const signal = (await this.evaluate()).find((s) => s.key === key);
     if (!signal) throw new NotFoundException('Ce signal n’existe plus.');
+    if (signal.acknowledged) return;
     const entry = { userId: by.id, entity: 'security_signal', entityId: key, ipAddress: ip, userAgent: ua, deviceId: by.deviceId };
     if (signal.level !== 'info') {
       if (!code) throw new UnauthorizedException('Code de votre application d’authentification requis.');
       try {
         await this.auth.checkSecondFactor(by.id, code);
       } catch (err) {
-        await this.audit.log({ ...entry, action: AuditAction.LOGIN_FAILED });
+        if (err instanceof UnauthorizedException) await this.audit.log({ ...entry, action: AuditAction.LOGIN_FAILED });
         throw err;
       }
     }
@@ -123,10 +124,10 @@ export class SignalsService {
     const start = new Date(since.getTime() - BASELINE_DAYS * DAY_MS);
     const inUsers = Prisma.join(userIds);
     const [seen, first, peaks, hours] = await Promise.all([
-      this.prisma.auditLog.findMany({
+      // GROUP BY in SQL: findMany's distinct would load every row of the 90 days
+      this.prisma.auditLog.groupBy({
+        by: ['userId', 'deviceId', 'userAgent', 'ipAddress'],
         where: { userId: { in: userIds }, createdAt: { gte: start, lt: since } },
-        select: { userId: true, deviceId: true, userAgent: true, ipAddress: true },
-        distinct: ['userId', 'deviceId', 'userAgent', 'ipAddress'],
       }),
       this.prisma.auditLog.groupBy({ by: ['userId'], where: { userId: { in: userIds } }, _min: { createdAt: true } }),
       this.prisma.$queryRaw<{ userId: string; peak: number | bigint }[]>`

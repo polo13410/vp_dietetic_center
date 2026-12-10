@@ -31,13 +31,15 @@ const accountChange = { ...fails[0], id: 'c1', action: 'UPDATE', entity: 'user',
 function prismaMock(events: unknown[], acks: string[] = []) {
   return {
     auditLog: {
-      findMany: vi.fn(async (args: { where: { entity?: string; OR?: unknown }; distinct?: unknown }) => {
+      findMany: vi.fn(async (args: { where: { entity?: string; OR?: unknown } }) => {
         if (args.where.entity === 'security_signal') return acks.map((entityId) => ({ entityId }));
-        if (args.distinct || args.where.OR) return [];
+        if (args.where.OR) return [];
         return events;
       }),
-      // Under 14 days of history: the "unusual" rules stay silent
-      groupBy: vi.fn().mockResolvedValue([{ userId: 'u1', _min: { createdAt: new Date(now.getTime() - DAY) } }]),
+      // by userId: the first entry (under 14 days of history, so the "unusual" rules stay silent); else the baseline's devices
+      groupBy: vi.fn(async (args: { by: string[] }) =>
+        args.by.length === 1 ? [{ userId: 'u1', _min: { createdAt: new Date(now.getTime() - DAY) } }] : [],
+      ),
       count: vi.fn().mockResolvedValue(45),
       create: vi.fn(),
     },
@@ -64,7 +66,8 @@ describe('SignalsService', () => {
   it('reads the events of the last 7 days and the baseline of the 90 days before', async () => {
     await make(fails).list();
     expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { createdAt: { gte: new Date(now.getTime() - 7 * DAY) } } });
-    const baseline = prisma.auditLog.findMany.mock.calls.find((c) => c[0].distinct)![0];
+    const baseline = prisma.auditLog.groupBy.mock.calls.find((c) => c[0].by.length > 1)![0] as any;
+    expect(baseline.by).toEqual(['userId', 'deviceId', 'userAgent', 'ipAddress']);
     expect(baseline.where).toMatchObject({
       userId: { in: ['u1'] },
       createdAt: { gte: new Date(now.getTime() - 97 * DAY), lt: new Date(now.getTime() - 7 * DAY) },
@@ -109,6 +112,18 @@ describe('SignalsService', () => {
       userAgent: 'UA',
       deviceId: 'd1',
     });
+  });
+
+  it('does not trace an error that is not a wrong code', async () => {
+    auth.checkSecondFactor.mockRejectedValueOnce(new Error('database down'));
+    await expect(make(fails).acknowledge(failedKey, '123456', by)).rejects.toThrow('database down');
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing for a signal already acknowledged', async () => {
+    await make(fails, [failedKey]).acknowledge(failedKey, '123456', by);
+    expect(auth.checkSecondFactor).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
   });
 
   it('acknowledges with a right code', async () => {
@@ -178,9 +193,11 @@ describe('signal routes', () => {
     expect(route(name)).toEqual({ path, method, audited: undefined });
   });
 
-  it('are for admins only; the acknowledgement answers 204', () => {
+  it('are for admins only; the acknowledgement answers 204 and is throttled', () => {
     expect(Reflect.getMetadata(ROLES_KEY, AuditController)).toEqual(['ADMIN']);
     expect(Reflect.getMetadata(HTTP_CODE_METADATA, proto.acknowledgeSignal)).toBe(HttpStatus.NO_CONTENT);
+    // A 2FA code is checked: the sign-in limit (10 a minute)
+    expect(Reflect.getMetadata('THROTTLER:LIMITdefault', proto.acknowledgeSignal)).toBe(10);
   });
 
   it('passes the acknowledging user, the address and the device to the service', async () => {

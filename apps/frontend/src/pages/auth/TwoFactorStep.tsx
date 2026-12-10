@@ -42,6 +42,8 @@ export function TwoFactorStep({ challenge, onRestart }: { challenge: TwoFactorCh
   const { mutate, isPending, error } = useTwoFactor();
   const openSession = useOpenSession();
   const [code, setCode] = useState('');
+  // Recovery codes hold letters: the digit keypad is the default, the letters keyboard is one tap away.
+  const [recovery, setRecovery] = useState(false);
   const [session, setSession] = useState<LoginResponse>();
   const qr = useQrCode(challenge.setup?.otpauthUrl);
   const status = (error as { response?: { status?: number } } | null)?.response?.status;
@@ -101,11 +103,20 @@ export function TwoFactorStep({ challenge, onRestart }: { challenge: TwoFactorCh
       )}
 
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <Field label={challenge.setup ? 'Code affiché par l’application' : 'Code à 6 chiffres ou code de secours'}>
+        <Field
+          label={
+            challenge.setup
+              ? 'Code affiché par l’application'
+              : recovery
+                ? 'Code de secours'
+                : 'Code à 6 chiffres ou code de secours'
+          }
+        >
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            inputMode={challenge.setup ? 'numeric' : 'text'}
+            inputMode={recovery ? 'text' : 'numeric'}
+            pattern={recovery ? undefined : '[0-9]*'}
             autoComplete="one-time-code"
             autoCapitalize="characters"
             autoFocus
@@ -122,10 +133,19 @@ export function TwoFactorStep({ challenge, onRestart }: { challenge: TwoFactorCh
 
       <div className="mt-6 space-y-3 text-sm text-muted-foreground">
         {!challenge.setup && (
-          <p>
-            Téléphone perdu ? Tapez l’un de vos codes de secours. Sans eux, demandez à l’administratrice de
-            réinitialiser votre double authentification.
-          </p>
+          <>
+            <p>
+              Téléphone perdu ? Tapez l’un de vos codes de secours. Sans eux, demandez à l’administratrice de
+              réinitialiser votre double authentification.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRecovery((r) => !r)}
+              className="min-h-11 font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {recovery ? 'Revenir au clavier numérique' : 'Saisir un code de secours (lettres)'}
+            </button>
+          </>
         )}
         <button type="button" onClick={onRestart} className="min-h-11 font-medium text-primary underline-offset-4 hover:underline">
           Recommencer avec Google

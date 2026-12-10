@@ -291,7 +291,7 @@ function Review({
       )}
 
       <Section title="Identité" icon={UserRound} description={`Lue dans ${name}. Corrigez si besoin.`}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-fields gap-4">
           <Field label="Prénom" required error={showErrors ? errors.firstName : undefined}>
             <Input value={draft.firstName} onChange={(e) => set('firstName', e.target.value)} />
           </Field>

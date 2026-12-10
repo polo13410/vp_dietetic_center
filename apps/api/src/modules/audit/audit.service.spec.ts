@@ -14,7 +14,8 @@ describe('auditOrder', () => {
 
 describe('AuditService', () => {
   const prisma = {
-    auditLog: { create: vi.fn(), count: vi.fn().mockResolvedValue(120), findMany: vi.fn().mockResolvedValue([]) },
+    auditLog: { create: vi.fn(), count: vi.fn().mockResolvedValue(120), findMany: vi.fn().mockResolvedValue([]), groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
   };
   let service: AuditService;
 
@@ -51,9 +52,9 @@ describe('AuditService', () => {
   });
 
   it('lists each address of the journal once', async () => {
-    prisma.auditLog.findMany.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
+    prisma.auditLog.groupBy.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
     await expect(service.ipAddresses()).resolves.toEqual(['10.0.0.1', '::1']);
-    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ distinct: ['ipAddress'], where: { ipAddress: { not: null } } }));
+    expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['ipAddress'], where: { ipAddress: { not: null } } }));
   });
 
   it('filters by several users, actions, entities, a file reference and an IP', async () => {
@@ -72,6 +73,13 @@ describe('AuditService', () => {
         { patientId: { startsWith: '1a2b' } },
         { ipAddress: { in: ['10.0.0.1', '::1'] } },
       ],
+    });
+  });
+
+  it('keeps the addresses containing a text', async () => {
+    await service.findAll({ ipContains: '2a01:cb15' });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
+      AND: [{ ipAddress: { contains: '2a01:cb15', mode: 'insensitive' } }],
     });
   });
 
@@ -103,5 +111,57 @@ describe('AuditService', () => {
   it("gives one patient's history", async () => {
     await service.forPatient('p1');
     expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { patientId: 'p1' }, take: 100 });
+  });
+
+  it('filters by device and labels each row', async () => {
+    prisma.auditLog.findMany.mockResolvedValueOnce([{ id: 'a', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537' }]);
+    const result = await service.findAll({ deviceIds: ['d1'] });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({ AND: [{ deviceId: { in: ['d1'] } }] });
+    expect(result.data[0].deviceLabel).toBe('Chrome · Windows');
+  });
+
+  it('sorts by device, unknown devices last', () => {
+    expect(auditOrder('device', 'asc')[0]).toEqual({ deviceId: { sort: 'asc', nulls: 'last' } });
+  });
+
+  it('lists each device once with the latest user agent and user', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([
+      { id: 'd1', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Firefox/120', firstName: 'Ada', lastName: 'Lovelace' },
+      { id: 'd2', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537', firstName: 'Bob', lastName: 'Ray' },
+    ]);
+    await expect(service.devices()).resolves.toEqual([
+      { id: 'd2', label: 'Chrome · Windows', user: 'Bob Ray' },
+      { id: 'd1', label: 'Firefox · Windows', user: 'Ada Lovelace' },
+    ]);
+    expect(prisma.$queryRaw.mock.calls[0][0].join('?')).toContain('DISTINCT ON (a.device_id)');
+  });
+
+  describe('exportCsv', () => {
+    it('refuses more than 10 000 rows', async () => {
+      prisma.auditLog.count.mockResolvedValueOnce(10_001);
+      await expect(service.exportCsv({})).rejects.toThrow(
+        'L’export est limité à 10 000 lignes. Réduisez la période ou ajoutez un filtre.',
+      );
+    });
+
+    it('writes the headers and a row with a file reference, never a name or the full id', async () => {
+      prisma.auditLog.count.mockResolvedValueOnce(1);
+      prisma.auditLog.findMany.mockResolvedValueOnce([
+        {
+          createdAt: new Date('2026-12-01T08:30:00Z'),
+          user: { firstName: 'Ada', lastName: 'Lovelace' },
+          action: 'READ',
+          entity: 'patient',
+          patientId: '1a2b3c4d-1111-2222-3333-444455556666',
+          ipAddress: '203.0.113.7',
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537',
+        },
+      ]);
+      const csv = await service.exportCsv({});
+      const [head, row] = csv.replace('\uFEFF', '').split('\r\n');
+      expect(head).toBe('Date;Utilisateur;Action;Sur;Dossier;Adresse IP;Réseau;Appareil');
+      expect(row).toBe('2026-12-01T08:30:00.000Z;Ada Lovelace;Consultation;Dossier patient;#1a2b3c4d;203.0.113.7;203.0.113.0/24;Chrome · Windows');
+      expect(csv).not.toContain('1a2b3c4d-1111');
+    });
   });
 });

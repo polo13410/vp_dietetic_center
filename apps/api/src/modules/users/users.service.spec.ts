@@ -82,6 +82,34 @@ describe('UsersService two-step verification reset', () => {
   });
 });
 
+describe('UsersService session cut-off', () => {
+  let service: UsersService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new UsersService(mockPrisma as any);
+  });
+
+  it('revokes her refresh tokens and cuts her access tokens now, also for oneself', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ id: 'admin' });
+    await expect(service.revokeSessions('admin')).resolves.toEqual({ id: 'admin' });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'admin' },
+      data: { sessionsRevokedAt: expect.any(Date) },
+    });
+    expect(mockPrisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'admin', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it('refuses an unknown account', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    await expect(service.revokeSessions('u9')).rejects.toThrow(/introuvable/);
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('UsersService self-lockout', () => {
   let service: UsersService;
 

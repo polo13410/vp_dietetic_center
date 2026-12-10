@@ -6,13 +6,11 @@ import type { CookieOptions, Request, Response } from 'express';
 
 import { Public } from '../../common/decorators/public.decorator';
 import { Audited, type AuditedOptions } from '../audit/audited.decorator';
+import { SESSION_COOKIE, parseSessionCookie, sessionCookieValue } from '../audit/device';
 
 import { AuthService } from './auth.service';
 import { GoogleLoginDto } from './dto/google-login.dto';
 import { TwoFactorDto } from './dto/two-factor.dto';
-
-// Firebase Hosting (in front of the app) only guarantees to forward a cookie with this name
-const REFRESH_COOKIE = '__session';
 
 /** Sign-in endpoints: few attempts per IP. */
 export const SIGN_IN_LIMIT = { default: { limit: 10, ttl: 60_000 } };
@@ -33,14 +31,28 @@ const REFRESH_COOKIE_OPTIONS: CookieOptions = {
   path: '/api/v1/auth',
 };
 
+// The device id outlives sessions (Chrome's maximum); the refresh token still expires server-side
+const SESSION_COOKIE_MAX_AGE = 400 * 24 * 3600 * 1000;
+
+/** `<deviceId>.<refresh token>`, or `<deviceId>.` once signed out. */
+function setSessionCookie(res: Response, deviceId: string, refreshToken?: string) {
+  res.cookie(SESSION_COOKIE, sessionCookieValue(deviceId, refreshToken), {
+    ...REFRESH_COOKIE_OPTIONS,
+    maxAge: SESSION_COOKIE_MAX_AGE,
+  });
+}
+
+/** The device id kept by this browser, if any. */
+export function cookieDeviceId(req: Request): string | undefined {
+  return parseSessionCookie(req.cookies[SESSION_COOKIE]).deviceId;
+}
+
 type Session = Awaited<ReturnType<AuthService['login']>>;
 
-/** Sets the refresh cookie, which expires with the session, and returns the rest to the app. */
+/** Sets the session cookie, gives the device to the audit trail, and returns the rest to the app. */
 export function sendSession(res: Response, session: Session) {
-  res.cookie(REFRESH_COOKIE, session.refreshToken, {
-    ...REFRESH_COOKIE_OPTIONS,
-    expires: session.refreshExpiresAt,
-  });
+  setSessionCookie(res, session.deviceId, session.refreshToken);
+  res.locals.deviceId = session.deviceId;
   return { accessToken: session.accessToken, expiresIn: session.expiresIn, user: session.user };
 }
 
@@ -72,6 +84,7 @@ export class AuthController {
       dto.code,
       req.ip,
       req.headers['user-agent'],
+      cookieDeviceId(req),
     );
     return { ...sendSession(res, session), recoveryCodes };
   }
@@ -83,7 +96,7 @@ export class AuthController {
   @ApiOperation({ summary: "Rafraichir le token d'acces" })
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const session = await this.authService.refreshTokens(
-      req.cookies[REFRESH_COOKIE],
+      parseSessionCookie(req.cookies[SESSION_COOKIE]).refreshToken,
       req.ip,
       req.headers['user-agent'],
     );
@@ -96,10 +109,11 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Déconnexion' })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const rawToken = req.cookies[REFRESH_COOKIE];
-    if (rawToken) {
-      await this.authService.logout(rawToken);
+    const { deviceId, refreshToken } = parseSessionCookie(req.cookies[SESSION_COOKIE]);
+    if (refreshToken) {
+      await this.authService.logout(refreshToken);
     }
-    res.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
+    if (deviceId) setSessionCookie(res, deviceId);
+    else res.clearCookie(SESSION_COOKIE, REFRESH_COOKIE_OPTIONS);
   }
 }

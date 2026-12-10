@@ -1,8 +1,10 @@
 import { InvoiceRecipient, InvoiceType, PaymentMethod } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
+import { parisDay } from '../../common/paris-time';
+
 import { type CsvInvoice, invoiceMismatches, invoicesCsv, invoiceStatus, summarize } from './invoice-rules';
-import { formatInvoiceNumber, parisDay, parisYear } from './numbering';
+import { formatInvoiceNumber, parisYear } from './numbering';
 
 const d = (iso: string) => new Date(iso);
 

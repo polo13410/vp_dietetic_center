@@ -1,6 +1,8 @@
 import { Invoice, InvoiceRecipient, InvoiceType, PaymentMethod } from '@prisma/client';
 
-import { parisDay } from './numbering';
+import { toCsv } from '../../common/csv';
+import { parisDay } from '../../common/paris-time';
+
 import { splitOf } from './session-split';
 
 /** What an invoice no longer matches in its session (shown in a banner on the session). */
@@ -247,13 +249,7 @@ export function invoicesCsv(invoices: CsvInvoice[]): string {
     CSV_COLUMNS.map(([label]) => label),
     ...invoices.map((invoice) => CSV_COLUMNS.map(([, value]) => value(invoice))),
   ];
-  return '﻿' + lines.map((cells) => cells.map(csvCell).join(';')).join('\r\n') + '\r\n';
-}
-
-function csvCell(value: string): string {
-  // A text starting like a formula would run in the accountant's spreadsheet (amounts never start so)
-  if (/^[=+@\t\r]/.test(value)) value = `'${value}`;
-  return /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  return toCsv(lines);
 }
 
 /** "22/11/2026" in Paris. */

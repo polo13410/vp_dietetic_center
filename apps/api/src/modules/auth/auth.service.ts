@@ -1,12 +1,13 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { User } from '@prisma/client';
+import { AuditAction, Prisma, User } from '@prisma/client';
 import { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { decryptToken, encryptToken } from '../google-calendar/token-crypto';
 import { UsersService } from '../users/users.service';
 
@@ -42,6 +43,7 @@ export interface TwoFactorChallenge {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly googleClient: OAuth2Client;
   /** Encrypts the secrets of the authenticator apps stored in the database */
   private readonly secretKey: Buffer;
@@ -51,6 +53,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
   ) {
     this.googleClient = new OAuth2Client(this.config.get<string>('google.clientId'));
     this.secretKey = this.config.getOrThrow<Buffer>('twoFactor.key');
@@ -59,9 +62,10 @@ export class AuthService {
   /**
    * Issues an access token and a new refresh token. `sessionExpiresAt` keeps the expiry of the
    * session being refreshed, so a session ends `jwt.refreshExpiresIn` after sign-in at the latest.
+   * `deviceId` identifies the browser across sessions (kept in its cookie); a new one if absent.
    */
-  async login(user: User, ipAddress?: string, userAgent?: string, sessionExpiresAt?: Date) {
-    const payload = { sub: user.id, email: user.email, role: user.role };
+  async login(user: User, ipAddress?: string, userAgent?: string, sessionExpiresAt?: Date, deviceId: string = randomUUID()) {
+    const payload = { sub: user.id, email: user.email, role: user.role, did: deviceId };
 
     const accessToken = this.jwtService.sign(payload);
 
@@ -79,6 +83,7 @@ export class AuthService {
         expiresAt,
         ipAddress: ipAddress ?? null,
         userAgent: userAgent ?? null,
+        deviceId,
       },
     });
 
@@ -86,6 +91,7 @@ export class AuthService {
       accessToken,
       refreshToken: rawToken,
       refreshExpiresAt: expiresAt,
+      deviceId,
       expiresIn: this.parseExpiry(this.config.get('jwt.expiresIn', '15m')) / 1000,
       user: {
         id: user.id,
@@ -114,8 +120,12 @@ export class AuthService {
 
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: stored.userId } });
     if (!user.isActive) throw new UnauthorizedException('Compte désactivé');
+    // Issued before her sessions were cut (e.g. a refresh racing the cut-off): refused too
+    if (user.sessionsRevokedAt && stored.createdAt <= user.sessionsRevokedAt) {
+      throw new UnauthorizedException('Refresh token invalide ou expiré');
+    }
 
-    return this.login(user, ipAddress, userAgent, stored.expiresAt);
+    return this.login(user, ipAddress, userAgent, stored.expiresAt, stored.deviceId ?? undefined);
   }
 
   async logout(rawToken: string) {
@@ -164,59 +174,101 @@ export class AuthService {
    * challenge given after Google. The first code confirms the enrolment and returns her
    * recovery codes, shown once.
    */
-  async completeTwoFactor(challengeToken: string, code: string, ipAddress?: string, userAgent?: string) {
+  async completeTwoFactor(
+    challengeToken: string,
+    code: string,
+    ipAddress?: string,
+    userAgent?: string,
+    deviceId?: string,
+  ) {
     const userId = await this.readChallenge(challengeToken);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.isActive) throw new UnauthorizedException(ACCOUNT_DISABLED);
     if (!user.twoFactorSecret) throw new UnauthorizedException(CHALLENGE_EXPIRED);
 
     const enrolling = !user.twoFactorEnabledAt;
-    // An unreadable secret matches no code of her app, but her recovery codes still work
-    const secret = this.readSecret(user.twoFactorSecret);
-    const step = secret === null ? null : verifyCode(secret, code, user.twoFactorLastStep);
-    let recoveryCodes: string[] | undefined;
-
-    if (step !== null) {
-      // Conditional update: two requests with the same code cannot both pass
-      if (enrolling) recoveryCodes = generateRecoveryCodes();
-      const { count } = await this.prisma.user.updateMany({
-        where: {
-          id: user.id,
-          OR: [{ twoFactorLastStep: null }, { twoFactorLastStep: { lt: step } }],
-        },
-        data: {
-          twoFactorLastStep: step,
-          ...(recoveryCodes && {
-            twoFactorEnabledAt: new Date(),
-            twoFactorRecoveryCodes: recoveryCodes.map(hashRecoveryCode),
-          }),
-        },
-      });
-      if (count === 0) throw new UnauthorizedException(WRONG_CODE);
-    } else {
-      // A recovery code works only once enrolled, and only once
-      const hash = hashRecoveryCode(code);
-      if (enrolling || !user.twoFactorRecoveryCodes.includes(hash)) {
-        throw new UnauthorizedException(WRONG_CODE);
-      }
-      const { count } = await this.prisma.user.updateMany({
-        where: { id: user.id, twoFactorRecoveryCodes: { has: hash } },
-        data: { twoFactorRecoveryCodes: user.twoFactorRecoveryCodes.filter((h) => h !== hash) },
-      });
-      if (count === 0) throw new UnauthorizedException(WRONG_CODE);
+    const recoveryCodes = enrolling ? await this.confirmEnrolment(user, code) : undefined;
+    const passed = enrolling ? recoveryCodes !== undefined : await this.secondFactorPasses(user, code);
+    if (!passed) {
+      // Never turns a refused code into a server error: a failed write is only logged
+      await this.audit
+        .log({
+          userId: user.id,
+          action: AuditAction.LOGIN_FAILED,
+          entity: 'session',
+          ipAddress,
+          userAgent,
+          deviceId,
+          // Kept in the trail, but the failed_2fa signal skips it
+          ...(enrolling && { metadata: { enrolling: true } }),
+        })
+        .catch(() => this.logger.error('Audit entry not written'));
+      throw new UnauthorizedException(WRONG_CODE);
     }
 
-    const session = await this.startSession(user, ipAddress, userAgent);
+    const session = await this.startSession(user, ipAddress, userAgent, deviceId);
     return { ...session, recoveryCodes };
+  }
+
+  /**
+   * A code of her app, or one of her recovery codes, for a signed-in user who confirmed her app.
+   * Records nothing: the caller does, with what was being confirmed.
+   */
+  async checkSecondFactor(userId: string, code: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user?.twoFactorEnabledAt || !user.twoFactorSecret || !(await this.secondFactorPasses(user, code))) {
+      throw new UnauthorizedException(WRONG_CODE);
+    }
+  }
+
+  /** The first code of her app confirms it: her recovery codes, shown once; undefined if wrong. */
+  private async confirmEnrolment(user: User, code: string): Promise<string[] | undefined> {
+    const step = this.appCodeStep(user, code);
+    if (step === null) return undefined;
+    const recoveryCodes = generateRecoveryCodes();
+    const confirmed = await this.useAppCode(user, step, {
+      twoFactorEnabledAt: new Date(),
+      twoFactorRecoveryCodes: recoveryCodes.map(hashRecoveryCode),
+    });
+    return confirmed ? recoveryCodes : undefined;
+  }
+
+  /** Once enrolled: the current code of her app, else one of her recovery codes, each once. */
+  private async secondFactorPasses(user: User, code: string): Promise<boolean> {
+    const step = this.appCodeStep(user, code);
+    if (step !== null) return this.useAppCode(user, step);
+
+    const hash = hashRecoveryCode(code);
+    if (!user.twoFactorRecoveryCodes.includes(hash)) return false;
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: user.id, twoFactorRecoveryCodes: { has: hash } },
+      data: { twoFactorRecoveryCodes: user.twoFactorRecoveryCodes.filter((h) => h !== hash) },
+    });
+    return count > 0;
+  }
+
+  /** The step of a valid code of her app; an unreadable secret matches none. */
+  private appCodeStep(user: User, code: string): number | null {
+    const secret = user.twoFactorSecret ? this.readSecret(user.twoFactorSecret) : null;
+    return secret === null ? null : verifyCode(secret, code, user.twoFactorLastStep);
+  }
+
+  /** Conditional update: two requests with the same code cannot both pass. */
+  private async useAppCode(user: User, step: number, data: Prisma.UserUpdateManyMutationInput = {}): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: user.id, OR: [{ twoFactorLastStep: null }, { twoFactorLastStep: { lt: step } }] },
+      data: { twoFactorLastStep: step, ...data },
+    });
+    return count > 0;
   }
 
   /**
    * Local development and end-to-end tests only (see DevLoginModule, which exists only there):
    * signs in a registered, active user by e-mail, with the same checks as Google.
    */
-  async devLogin(email: string, ipAddress?: string, userAgent?: string) {
+  async devLogin(email: string, ipAddress?: string, userAgent?: string, deviceId?: string) {
     const user = await this.findRegisteredUser(email);
-    return this.startSession(user, ipAddress, userAgent);
+    return this.startSession(user, ipAddress, userAgent, deviceId);
   }
 
   private async findRegisteredUser(email: string): Promise<User> {
@@ -273,9 +325,9 @@ export class AuthService {
     return `${this.config.getOrThrow<string>('jwt.secret')}:two-factor`;
   }
 
-  private async startSession(user: User, ipAddress?: string, userAgent?: string) {
+  private async startSession(user: User, ipAddress?: string, userAgent?: string, deviceId?: string) {
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    return this.login(user, ipAddress, userAgent);
+    return this.login(user, ipAddress, userAgent, undefined, deviceId);
   }
 
   private parseExpiry(expiry: string): number {

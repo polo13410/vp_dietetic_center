@@ -60,6 +60,12 @@ api.interceptors.response.use(
       }
       // A refused refresh is handled where it was asked for (below)
       if (original.url?.includes('/auth/refresh')) return Promise.reject(error);
+      // A wrong 2FA code on « C’est moi » carries its own message (an expired token says
+      // « Unauthorized »): replaying it would log a second wrong code
+      const message = (error.response.data as { message?: unknown } | undefined)?.message;
+      if (original.url?.includes('/audit-logs/signals/ack') && message !== 'Unauthorized') {
+        return Promise.reject(error);
+      }
 
       if (isRefreshing) {
         return new Promise((resolve, reject) => {

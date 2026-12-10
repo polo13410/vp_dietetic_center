@@ -194,21 +194,24 @@ function PeriodBar({ period, onChange }: { period: Period; onChange: (period: Pe
 function Totals({ totals }: { totals: InvoiceListDto['totals'] }) {
   const { patients, payers } = totals;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-      <div className="rounded-xl border bg-card p-5 shadow-sm sm:col-span-2">
-        <p className="text-base text-muted-foreground">Encaissé</p>
-        <p className="text-3xl font-semibold tabular-nums">{formatAmount(totals.collectedCents)}</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {totals.count} facture{totals.count > 1 ? 's' : ''} en vigueur
-          {payers.count > 0 &&
-            ` · patients ${formatAmount(patients.collectedCents)}, organismes ${formatAmount(payers.collectedCents)}`}
-        </p>
+    <div className="space-y-3">
+      {/* The tiles share the row; the lines below are outside the grid so its empty columns collapse */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
+        <div className="rounded-xl border bg-card p-5 shadow-sm sm:col-span-2">
+          <p className="text-base text-muted-foreground">Encaissé</p>
+          <p className="text-3xl font-semibold tabular-nums">{formatAmount(totals.collectedCents)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {totals.count} facture{totals.count > 1 ? 's' : ''} en vigueur
+            {payers.count > 0 &&
+              ` · patients ${formatAmount(patients.collectedCents)}, organismes ${formatAmount(payers.collectedCents)}`}
+          </p>
+        </div>
+        {PAID_METHODS.map((method) => (
+          <Tile key={method} label={PAYMENT_METHODS[method]} cents={totals.byPaymentMethod[method]} />
+        ))}
       </div>
-      {PAID_METHODS.map((method) => (
-        <Tile key={method} label={PAYMENT_METHODS[method]} cents={totals.byPaymentMethod[method]} />
-      ))}
       {payers.count > 0 && (
-        <div className="rounded-xl border bg-card p-4 shadow-sm sm:col-span-2 lg:col-span-6">
+        <div className="rounded-xl border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted-foreground">Facturé aux organismes</p>
           <p className="text-base">
             <span className="text-xl font-semibold tabular-nums">{formatAmount(payers.invoicedCents)}</span>
@@ -221,7 +224,7 @@ function Totals({ totals }: { totals: InvoiceListDto['totals'] }) {
         </div>
       )}
       {totals.unpaidCents > 0 && (
-        <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-warning sm:col-span-2 lg:col-span-6">
+        <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-warning">
           <p className="text-base font-medium">
             {patients.unpaidCents > 0 && `Non réglé par les patients : ${formatAmount(patients.unpaidCents)}`}
             {patients.unpaidCents > 0 && payers.unpaidCents > 0 && ' · '}

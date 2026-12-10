@@ -1,6 +1,6 @@
 import { ShareKind } from '@prisma/client';
 
-import { parisDay } from './numbering';
+import { parisDay } from '../../common/paris-time';
 
 /** A discount or a coverage: cents (AMOUNT) or percent (PERCENT). */
 export interface Share {

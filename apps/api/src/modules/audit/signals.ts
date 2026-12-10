@@ -1,4 +1,4 @@
-import { AuditAction } from '@prisma/client';
+import { AuditAction, type Prisma } from '@prisma/client';
 
 import { deviceLabel, ipFamily, networkOf } from './device';
 import {
@@ -6,7 +6,7 @@ import {
   FAILED_2FA_COUNT,
   FAILED_2FA_WINDOW_MS,
   MIN_HISTORY_MS,
-  OFF_HOURS_SHARE,
+  OFF_HOURS_RATIO,
   SIGNAL_LEVEL,
   SIGNAL_TIME_ZONE,
   type SignalLevel,
@@ -23,6 +23,8 @@ export interface SignalEvent {
   userId: string;
   action: AuditAction;
   entity: string;
+  entityId: string | null;
+  metadata: Prisma.JsonValue;
   patientId: string | null;
   ipAddress: string | null;
   userAgent: string | null;
@@ -109,7 +111,9 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
       });
     };
 
-    const fails = evs.filter((e) => e.action === AuditAction.LOGIN_FAILED);
+    // Wrong codes while setting up the app are a user learning it, not someone guessing
+    const enrolling = (e: SignalEvent) => (e.metadata as { enrolling?: boolean } | null)?.enrolling === true;
+    const fails = evs.filter((e) => e.action === AuditAction.LOGIN_FAILED && !enrolling(e));
     for (let i = 0; i < fails.length; ) {
       const end = fails[i].createdAt.getTime() + FAILED_2FA_WINDOW_MS;
       let j = i;
@@ -141,7 +145,7 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
     }
 
     // No activity in the baseline period (e.g. back after 97+ days): no profile, so no hour is unusual
-    const hasHourProfile = !!b && b.hourOfWeekShare.length === 168 && b.hourOfWeekShare.some((x) => x > 0);
+    const busiest = b?.hourOfWeekShare.length === 168 ? Math.max(...b.hourOfWeekShare) : 0;
     const labelsByDevice = new Map<string, Map<string, number>>();
     let prev: SignalEvent | undefined;
     for (const e of evs) {
@@ -158,7 +162,7 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
 
         const weekday = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;
         const share = b.hourOfWeekShare[weekday * 24 + p.hour] ?? 0;
-        if (hasHourProfile && share < OFF_HOURS_SHARE) {
+        if (busiest > 0 && share < OFF_HOURS_RATIO * busiest) {
           const hh = String(p.hour).padStart(2, '0');
           add('off_hours', `off_hours:${userId}:${p.day}:${hh}`, e, { usual: Math.round(share * 1000) / 10, detail: `${hh} h` });
         }
@@ -192,7 +196,8 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
       prev = e;
 
       const isChange = e.action === AuditAction.CREATE || e.action === AuditAction.UPDATE || e.action === AuditAction.DELETE;
-      if (e.entity === 'user' && isChange) add('account_change', `account_change:${e.id}`, e, { detail: e.action });
+      // Her own account (PATCH /me) is not a change to watch
+      if (e.entity === 'user' && isChange && e.entityId !== userId) add('account_change', `account_change:${e.id}`, e, { detail: e.action });
     }
   }
   return [...signals.values()];

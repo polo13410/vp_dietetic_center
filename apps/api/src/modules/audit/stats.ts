@@ -41,14 +41,14 @@ function parisStart(day: string): Date {
 }
 
 /** Inclusive Paris days as instants, like the journal's date filter (start of the first day, end of the last one). */
-const instants = (from: string, to: string) =>
+export const parisDays = (from: string, to: string) =>
   dateRange(parisStart(from).toISOString(), new Date(parisStart(addDays(to, 1)).getTime() - 1).toISOString()) as Range;
 
 /** The period and the previous one of the same number of days, as days and as instants. */
 export function statsPeriod(from: string, to: string) {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) + 1;
   const period = { from, to, previousFrom: addDays(from, -days), previousTo: addDays(from, -1) };
-  return { period, current: instants(from, to), previous: instants(period.previousFrom, period.previousTo) };
+  return { period, current: parisDays(from, to), previous: parisDays(period.previousFrom, period.previousTo) };
 }
 
 const iso = (d: Date) => d.toISOString();

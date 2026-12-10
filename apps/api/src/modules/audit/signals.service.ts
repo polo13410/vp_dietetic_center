@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuditAction, Prisma } from '@prisma/client';
 
-import { dateRange } from '../../common/table/table-query';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -9,6 +8,7 @@ import { AuditService } from './audit.service';
 import { deviceLabel, networkOf } from './device';
 import { BASELINE_DAYS, SIGNAL_TIME_ZONE, SIGNAL_WINDOW_DAYS } from './signal-rules';
 import { type Baseline, evaluateSignals, type Signal } from './signals';
+import { parisDays } from './stats';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HISTORY_PAGE = 20;
@@ -61,7 +61,7 @@ export class SignalsService {
   /** Acknowledgements, failed codes on them and session cut-offs over the period, newest first. */
   async history(from: string, to: string, page = 1) {
     const where: Prisma.AuditLogWhereInput = {
-      createdAt: dateRange(from, to)!,
+      createdAt: parisDays(from, to),
       OR: [{ entity: 'security_signal' }, { entity: 'session', action: AuditAction.UPDATE }],
     };
     const [total, rows] = await Promise.all([
@@ -99,6 +99,8 @@ export class SignalsService {
         userId: true,
         action: true,
         entity: true,
+        entityId: true,
+        metadata: true,
         patientId: true,
         ipAddress: true,
         userAgent: true,

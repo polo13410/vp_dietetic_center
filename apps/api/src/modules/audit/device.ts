@@ -57,8 +57,8 @@ export function parseSessionCookie(value: string | undefined): { deviceId?: stri
   if (dot === -1) return { refreshToken: value };
   const deviceId = value.slice(0, dot);
   const refreshToken = value.slice(dot + 1);
-  // Sent by the browser: only an id shaped like ours reaches the tokens and the trail
-  const valid = /^[\w-]{1,64}$/.test(deviceId);
+  // Sent by the browser: only a UUID (ours come from randomUUID; the journal filter takes UUIDs) reaches the tokens and the trail
+  const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(deviceId);
   return { ...(valid && { deviceId }), ...(refreshToken && { refreshToken }) };
 }
 

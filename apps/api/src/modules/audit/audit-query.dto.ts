@@ -63,7 +63,8 @@ export class AuditQueryDto {
 
 /** The history of acknowledgements and session cut-offs over a period, 20 a page. */
 export class SignalHistoryQueryDto {
-  @IsDateString() from!: string;
-  @IsDateString() to!: string;
+  // Paris days: turned into whole-day instants
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) from!: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) to!: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
 }

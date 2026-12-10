@@ -345,6 +345,14 @@ describe('AuthService two-step verification', () => {
     });
   });
 
+  it('marks a wrong code typed while setting up the app, so it never reads as an attack', async () => {
+    const pending = { ...enrolled, twoFactorEnabledAt: null, twoFactorRecoveryCodes: [] };
+    const token = await challengeFor(pending);
+    mockPrisma.user.findUnique.mockResolvedValue(pending);
+    await expect(service.completeTwoFactor(token, '000000')).rejects.toThrow(WRONG_CODE);
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGIN_FAILED', metadata: { enrolling: true } }));
+  });
+
   it('still refuses a wrong code when the failure cannot be recorded', async () => {
     const token = await challengeFor(enrolled);
     mockPrisma.user.findUnique.mockResolvedValue(enrolled);

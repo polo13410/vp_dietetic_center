@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthController, sendSession } from './auth.controller';
 
+const DEV = '0b6a1c2e-4f3d-4a5b-9c8d-7e6f5a4b3c2d';
 const DAYS_400 = 400 * 24 * 3600 * 1000;
 
 const response = () => ({ cookie: vi.fn(), clearCookie: vi.fn(), locals: {} as Record<string, unknown> });
@@ -11,7 +12,7 @@ const session = {
   refreshToken: 'abc',
   refreshExpiresAt: new Date('2026-12-10T20:00:00Z'),
   expiresIn: 900,
-  deviceId: 'dev-1',
+  deviceId: DEV,
   user: { id: 'u1' },
 };
 
@@ -26,19 +27,19 @@ describe('AuthController session cookie', () => {
     expect(sendSession(res as any, session as any)).toEqual({ accessToken: 'access-token', expiresIn: 900, user: { id: 'u1' } });
     expect(res.cookie).toHaveBeenCalledWith(
       '__session',
-      'dev-1.abc',
+      `${DEV}.abc`,
       expect.objectContaining({ httpOnly: true, sameSite: 'strict', path: '/api/v1/auth', maxAge: DAYS_400 }),
     );
     expect(res.cookie.mock.calls[0][2]).not.toHaveProperty('expires');
-    expect(res.locals.deviceId).toBe('dev-1');
+    expect(res.locals.deviceId).toBe(DEV);
   });
 
   it('signs in on the device the cookie names', async () => {
     authService.completeTwoFactor.mockResolvedValue({ ...session, recoveryCodes: undefined });
     const res = response();
-    await controller.twoFactor({ challengeToken: 'c', code: '123456' } as any, request('dev-1.') as any, res as any);
-    expect(authService.completeTwoFactor).toHaveBeenCalledWith('c', '123456', '1.2.3.4', 'Safari', 'dev-1');
-    expect(res.cookie).toHaveBeenCalledWith('__session', 'dev-1.abc', expect.any(Object));
+    await controller.twoFactor({ challengeToken: 'c', code: '123456' } as any, request(`${DEV}.`) as any, res as any);
+    expect(authService.completeTwoFactor).toHaveBeenCalledWith('c', '123456', '1.2.3.4', 'Safari', DEV);
+    expect(res.cookie).toHaveBeenCalledWith('__session', `${DEV}.abc`, expect.any(Object));
   });
 
   it('refreshes a session whose cookie predates the device id', async () => {
@@ -51,15 +52,15 @@ describe('AuthController session cookie', () => {
 
   it('reads the refresh token out of the new cookie', async () => {
     authService.refreshTokens.mockResolvedValue(session);
-    await controller.refresh(request('dev-1.abc') as any, response() as any);
+    await controller.refresh(request(`${DEV}.abc`) as any, response() as any);
     expect(authService.refreshTokens).toHaveBeenCalledWith('abc', '1.2.3.4', 'Safari');
   });
 
   it('keeps the device id at sign-out, without the refresh token', async () => {
     const res = response();
-    await controller.logout(request('dev-1.abc') as any, res as any);
+    await controller.logout(request(`${DEV}.abc`) as any, res as any);
     expect(authService.logout).toHaveBeenCalledWith('abc');
-    expect(res.cookie).toHaveBeenCalledWith('__session', 'dev-1.', expect.objectContaining({ httpOnly: true, maxAge: DAYS_400 }));
+    expect(res.cookie).toHaveBeenCalledWith('__session', `${DEV}.`, expect.objectContaining({ httpOnly: true, maxAge: DAYS_400 }));
     expect(res.clearCookie).not.toHaveBeenCalled();
   });
 

@@ -94,7 +94,7 @@ Les règles sont fixes dans le code, regroupées dans un seul fichier de constan
 | `device_mismatch` | même `deviceId` vu avec deux libellés navigateur/OS différents en 24 h (jeton ou cookie copié sur une autre machine) | 🟠 à vérifier |
 | `two_networks` | deux réseaux **de même famille** (IPv4/IPv4 ou IPv6/IPv6) pour un compte en moins de 10 min : un passage IPv4 ↔ IPv6 sur une même box est normal | info |
 | `new_network` | réseau jamais vu sur ce compte, depuis un appareil connu | info |
-| `off_hours` | activité dans une heure de la semaine où l'utilisateur fait < 2 % de son activité habituelle | info |
+| `off_hours` | activité dans une heure de la semaine dont la part de l'activité habituelle de l'utilisateur est < 10 % de celle de son heure la plus chargée | info |
 | `account_change` | CREATE/UPDATE/DELETE sur l'entité `user` | info |
 
 - **Identité d'un signal :** une clé stable `règle:userId:bucket` (le bucket est l'heure, le jour, l'appareil ou le réseau selon la règle), pour pouvoir l'acquitter.

@@ -27,15 +27,18 @@ describe('networkOf', () => {
 });
 
 describe('session cookie', () => {
+  const DEV = '0b6a1c2e-4f3d-4a5b-9c8d-7e6f5a4b3c2d';
   it('splits on the first dot', () => {
-    expect(parseSessionCookie('dev-1.abc')).toEqual({ deviceId: 'dev-1', refreshToken: 'abc' });
+    expect(parseSessionCookie(`${DEV}.abc`)).toEqual({ deviceId: DEV, refreshToken: 'abc' });
     expect(parseSessionCookie('abc')).toEqual({ refreshToken: 'abc' }); // old format, before this change
-    expect(parseSessionCookie('dev-1.')).toEqual({ deviceId: 'dev-1' }); // after sign-out
+    expect(parseSessionCookie(`${DEV}.`)).toEqual({ deviceId: DEV }); // after sign-out
     expect(parseSessionCookie(undefined)).toEqual({});
     // Sent by the browser: a device id that is not one of ours is dropped (a new one is issued)
     expect(parseSessionCookie(`${'x'.repeat(65)}.abc`)).toEqual({ refreshToken: 'abc' });
     expect(parseSessionCookie('<script>.abc')).toEqual({ refreshToken: 'abc' });
-    expect(sessionCookieValue('dev-1', 'abc')).toBe('dev-1.abc');
-    expect(sessionCookieValue('dev-1')).toBe('dev-1.');
+    expect(parseSessionCookie('dev-1.abc')).toEqual({ refreshToken: 'abc' }); // ours are UUIDs, as the journal filter expects
+    expect(parseSessionCookie(`${DEV.toUpperCase()}.abc`)).toEqual({ deviceId: DEV.toUpperCase(), refreshToken: 'abc' });
+    expect(sessionCookieValue(DEV, 'abc')).toBe(`${DEV}.abc`);
+    expect(sessionCookieValue(DEV)).toBe(`${DEV}.`);
   });
 });

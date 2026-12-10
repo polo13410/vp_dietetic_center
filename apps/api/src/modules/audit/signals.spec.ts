@@ -17,6 +17,8 @@ function ev(overrides: Partial<SignalEvent> = {}): SignalEvent {
     userId: 'u1',
     action: AuditAction.READ,
     entity: 'patient',
+    entityId: null,
+    metadata: null,
     patientId: null,
     ipAddress: '77.130.249.59',
     userAgent: CHROME_WIN,
@@ -58,6 +60,11 @@ describe('evaluateSignals', () => {
     });
     expect(run([fail(0), fail(30), fail(61)], null, 'failed_2fa')).toEqual([]);
     expect(run([fail(0), fail(30), fail(60)], null, 'failed_2fa')).toEqual([]);
+  });
+
+  it('failed_2fa: wrong codes typed while setting up the app do not count', () => {
+    const enrolment = (m: number) => ev({ action: AuditAction.LOGIN_FAILED, entity: 'session', metadata: { enrolling: true }, createdAt: at(m) });
+    expect(run([enrolment(0), enrolment(1), enrolment(2)], null, 'failed_2fa')).toEqual([]);
   });
 
   it('volume: distinct patients in one hour above max(3 × peak, 20)', () => {
@@ -116,16 +123,16 @@ describe('evaluateSignals', () => {
     expect(run([ev({ ipAddress: null })], baseline(), 'new_network')).toEqual([]);
   });
 
-  it('off_hours: an hour of the week under 2 % of usual activity, once per day and hour', () => {
+  it('off_hours: an hour of the week under 10 % of the user’s busiest hour, once per day and hour', () => {
     const share = Array<number>(168).fill(0.05);
-    share[24 + 10] = 0.01; // Tuesday 10 h in Paris
+    share[24 + 10] = 0.004; // Tuesday 10 h in Paris, under 0.1 × 5 %
     const signals = run([ev(), ev({ createdAt: at(20) })], baseline({ hourOfWeekShare: share }), 'off_hours');
     expect(signals).toHaveLength(1);
-    expect(signals[0]).toMatchObject({ key: 'off_hours:u1:2026-12-08:10', level: 'info', at: T0 });
+    expect(signals[0]).toMatchObject({ key: 'off_hours:u1:2026-12-08:10', level: 'info', at: T0, usual: 0.4 });
     // No activity profile (nothing in the baseline period): no hour is unusual
     expect(run([ev()], baseline({ hourOfWeekShare: Array<number>(168).fill(0) }), 'off_hours')).toEqual([]);
     expect(run([ev()], baseline({ hourOfWeekShare: [] }), 'off_hours')).toEqual([]);
-    share[24 + 10] = 0.02;
+    share[24 + 10] = 0.006;
     expect(run([ev()], baseline({ hourOfWeekShare: share }), 'off_hours')).toEqual([]);
     // Monday 00:30 in Paris is Sunday 23:30 UTC: index 0
     const monday = Array<number>(168).fill(0.05);
@@ -133,10 +140,23 @@ describe('evaluateSignals', () => {
     expect(run([ev({ createdAt: new Date('2026-12-06T23:30:00Z') })], baseline({ hourOfWeekShare: monday }), 'off_hours')).toHaveLength(1);
   });
 
+  it('off_hours: a uniform 55-hour working week (1.8 % an hour) never fires during its hours, a 3 a.m. access does', () => {
+    // Monday to Friday, 8 h to 19 h in Paris: 55 hours of 1/55 each, under the old absolute 2 %
+    const week = Array<number>(168).fill(0);
+    for (let day = 0; day < 5; day++) for (let hour = 8; hour < 19; hour++) week[day * 24 + hour] = 1 / 55;
+    const working = Array.from({ length: 11 }, (_, h) => ev({ createdAt: new Date(Date.UTC(2026, 11, 8, 7 + h, 30)) }));
+    expect(run(working, baseline({ hourOfWeekShare: week }), 'off_hours')).toEqual([]);
+    const night = run([ev({ createdAt: new Date('2026-12-08T02:00:00Z') })], baseline({ hourOfWeekShare: week }), 'off_hours');
+    expect(night).toMatchObject([{ key: 'off_hours:u1:2026-12-08:03', usual: 0 }]);
+  });
+
   it('account_change: a change on a user account', () => {
     const signals = run([ev({ id: 'e42', action: AuditAction.UPDATE, entity: 'user' })], null, 'account_change');
     expect(signals).toMatchObject([{ key: 'account_change:e42', level: 'info' }]);
     expect(run([ev({ action: AuditAction.READ, entity: 'user' })], null, 'account_change')).toEqual([]);
+    // Her own account (PATCH /me): not a change by someone else
+    expect(run([ev({ action: AuditAction.UPDATE, entity: 'user', entityId: 'u1' })], null, 'account_change')).toEqual([]);
+    expect(run([ev({ action: AuditAction.UPDATE, entity: 'user', entityId: 'u2' })], null, 'account_change')).toHaveLength(1);
     // Summer time: the Paris day starts at 22:00 UTC; the 25-hour day of the switch back to winter time
     const summer = run([ev({ action: AuditAction.DELETE, entity: 'user', createdAt: new Date('2026-07-01T21:30:00Z') })], null);
     expect(summer[0]).toMatchObject({ from: new Date('2026-06-30T22:00:00Z'), to: new Date('2026-07-01T22:00:00Z') });

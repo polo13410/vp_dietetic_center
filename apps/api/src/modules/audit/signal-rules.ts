@@ -37,8 +37,8 @@ export const VOLUME_PEAK_FACTOR = 3;
 export const VOLUME_FLOOR = 20;
 /** two_networks: two networks of the same IP family less than 10 min apart (IPv4 ↔ IPv6 on one box is normal). */
 export const TWO_NETWORKS_WINDOW_MS = 10 * 60 * 1000;
-/** off_hours: an hour of the week holding under 2 % of the user's usual activity. */
-export const OFF_HOURS_SHARE = 0.02;
+/** off_hours: an hour of the week holding under 10 % of the share of the user's busiest hour (relative, so a long working week is never "off hours"). */
+export const OFF_HOURS_RATIO = 0.1;
 /** device_mismatch: one device id seen with two browser/OS labels within 24 h. */
 export const DEVICE_MISMATCH_WINDOW_MS = DAY_MS;
 export const SIGNAL_TIME_ZONE = 'Europe/Paris';

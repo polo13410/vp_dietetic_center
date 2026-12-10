@@ -192,7 +192,16 @@ export class AuthService {
     if (!passed) {
       // Never turns a refused code into a server error: a failed write is only logged
       await this.audit
-        .log({ userId: user.id, action: AuditAction.LOGIN_FAILED, entity: 'session', ipAddress, userAgent, deviceId })
+        .log({
+          userId: user.id,
+          action: AuditAction.LOGIN_FAILED,
+          entity: 'session',
+          ipAddress,
+          userAgent,
+          deviceId,
+          // Kept in the trail, but the failed_2fa signal skips it
+          ...(enrolling && { metadata: { enrolling: true } }),
+        })
         .catch(() => this.logger.error('Audit entry not written'));
       throw new UnauthorizedException(WRONG_CODE);
     }

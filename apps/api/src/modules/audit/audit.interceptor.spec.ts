@@ -73,12 +73,12 @@ describe('AuditInterceptor', () => {
     const fn = handler({ action: AuditAction.LOGIN, entity: 'session', userId: 'result:user.id' });
     const run = (req: Record<string, unknown>, res?: Record<string, unknown>) =>
       lastValueFrom(interceptor.intercept(context(fn, req, res), { handle: () => of({ user: { id: 'u7' } }) }));
-    const cookies = { __session: 'dev-cookie.abc' };
+    const cookies = { __session: '5d2e9f40-1b7c-4e8a-a3f6-2c9b8d7e6f51.abc' };
 
     await run(request({ user: { id: 'u1', deviceId: 'dev-token' }, cookies }), { locals: { deviceId: 'dev-new' } });
     await run(request({ user: undefined, cookies }), { locals: { deviceId: 'dev-new' } });
     await run(request({ user: undefined, cookies }));
-    expect(audit.log.mock.calls.map((c) => c[0].deviceId)).toEqual(['dev-token', 'dev-new', 'dev-cookie']);
+    expect(audit.log.mock.calls.map((c) => c[0].deviceId)).toEqual(['dev-token', 'dev-new', '5d2e9f40-1b7c-4e8a-a3f6-2c9b8d7e6f51']);
   });
 
   it('records nothing for unmarked routes or failed calls', async () => {

@@ -74,6 +74,22 @@ describe('LoginPage', () => {
     expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, accessToken: 'access' });
   });
 
+  it('opens the digit keypad for the code, and the letters keyboard for a recovery code', async () => {
+    api.post.mockResolvedValueOnce({ data: { twoFactor: 'verify', challengeToken: 'challenge' } });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Se connecter avec Google' }));
+    const input = await screen.findByLabelText('Code à 6 chiffres ou code de secours');
+    expect(input).toHaveAttribute('inputmode', 'numeric');
+    expect(input).toHaveAttribute('pattern', '[0-9]*');
+    expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+    expect(input).not.toHaveAttribute('type', 'number');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Saisir un code de secours (lettres)' }));
+    const recovery = screen.getByLabelText('Code de secours');
+    expect(recovery).toHaveAttribute('inputmode', 'text');
+    expect(recovery).not.toHaveAttribute('pattern');
+  });
+
   it('sets up her app the first time, then shows her recovery codes before opening the app', async () => {
     api.post
       .mockResolvedValueOnce({

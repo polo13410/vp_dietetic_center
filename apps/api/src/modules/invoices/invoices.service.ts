@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InvoiceRecipient, InvoiceType, Prisma } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
+import { parisStartOfDay } from '../../common/paris-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { defaultPractice } from '../me/default-practice';
 import { pngDataUrl } from '../me/signature';
@@ -16,7 +17,7 @@ import {
   WITH_LINES,
   withInvoiceLock,
 } from './invoice-writing';
-import { nextInvoiceNumber, parisStartOfDay } from './numbering';
+import { nextInvoiceNumber } from './numbering';
 import { PayerInvoicesService } from './payer-invoices.service';
 import { splitOf } from './session-split';
 

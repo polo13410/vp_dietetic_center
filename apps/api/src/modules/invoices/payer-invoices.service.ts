@@ -2,13 +2,14 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Invoice, InvoiceRecipient, InvoiceType, PaymentMethod, Prisma } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
+import { addDays, parisDay, parisStartOfDay } from '../../common/paris-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { defaultPractice } from '../me/default-practice';
 
 import { countsInTotals } from './invoice-rules';
 import { createCreditNote, issuerCopy, LINKS, type Tx, WITH_LINES, withInvoiceLock } from './invoice-writing';
-import { nextInvoiceNumber, parisDay, parisStartOfDay } from './numbering';
-import { addDays, nextPeriod } from './payer-periods';
+import { nextInvoiceNumber } from './numbering';
+import { nextPeriod } from './payer-periods';
 import { isoDay } from './split';
 
 /** A payer invoice in force older than this, still « en attente », is shown on the dashboard. */

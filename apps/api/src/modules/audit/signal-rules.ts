@@ -41,4 +41,3 @@ export const TWO_NETWORKS_WINDOW_MS = 10 * 60 * 1000;
 export const OFF_HOURS_RATIO = 0.1;
 /** device_mismatch: one device id seen with two browser/OS labels within 24 h. */
 export const DEVICE_MISMATCH_WINDOW_MS = DAY_MS;
-export const SIGNAL_TIME_ZONE = 'Europe/Paris';

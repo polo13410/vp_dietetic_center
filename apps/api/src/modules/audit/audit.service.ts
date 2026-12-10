@@ -128,11 +128,11 @@ export class AuditService {
 
   /** The addresses the journal holds, each once, to filter it by them. */
   async ipAddresses(): Promise<string[]> {
-    // shortcut: a scan of the whole journal, fine for a few practitioners; past that, limit it to a period
-    const rows = await this.prisma.auditLog.findMany({
+    // groupBy is a GROUP BY in SQL; findMany's `distinct` would load every row and dedupe in memory.
+    // shortcut: still scans the whole journal, fine for a few practitioners; past that, limit it to a period
+    const rows = await this.prisma.auditLog.groupBy({
+      by: ['ipAddress'],
       where: { ipAddress: { not: null } },
-      select: { ipAddress: true },
-      distinct: ['ipAddress'],
       orderBy: { ipAddress: 'asc' },
     });
     return rows.map((r) => r.ipAddress!);
@@ -140,15 +140,15 @@ export class AuditService {
 
   /** The devices the journal holds, each once (latest user agent and user seen), to filter it by them. */
   async devices(): Promise<{ id: string; label: string; user: string }[]> {
-    // shortcut: a scan of the whole journal, fine for a few practitioners; past that, limit it to a period
-    const rows = await this.prisma.auditLog.findMany({
-      where: { deviceId: { not: null } },
-      select: { deviceId: true, userAgent: true, user: { select: { firstName: true, lastName: true } } },
-      distinct: ['deviceId'],
-      orderBy: { createdAt: 'desc' },
-    });
+    // DISTINCT ON in SQL: Prisma's `distinct` would load every row of the journal and dedupe in memory.
+    // shortcut: still scans the whole journal, fine for a few practitioners; past that, limit it to a period
+    const rows = await this.prisma.$queryRaw<{ id: string; userAgent: string | null; firstName: string; lastName: string }[]>`
+      SELECT DISTINCT ON (a.device_id) a.device_id AS id, a.user_agent AS "userAgent", u.first_name AS "firstName", u.last_name AS "lastName"
+      FROM audit_log a JOIN "user" u ON u.id = a.user_id
+      WHERE a.device_id IS NOT NULL
+      ORDER BY a.device_id, a.created_at DESC`;
     return rows
-      .map((r) => ({ id: r.deviceId!, label: deviceLabel(r.userAgent), user: `${r.user.firstName} ${r.user.lastName}` }))
+      .map((r) => ({ id: r.id, label: deviceLabel(r.userAgent), user: `${r.firstName} ${r.lastName}` }))
       .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
   }
 

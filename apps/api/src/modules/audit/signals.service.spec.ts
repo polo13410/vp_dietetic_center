@@ -156,7 +156,7 @@ describe('SignalsService', () => {
     const args = prisma.auditLog.findMany.mock.calls[0][0];
     expect(args.where).toEqual({
       // Whole Paris days: Paris midnight of the first day to the end of the last one
-      createdAt: { gte: new Date('2026-11-30T23:00:00.000Z'), lte: new Date('2026-12-10T22:59:59.999Z') },
+      createdAt: { gte: new Date('2026-11-30T23:00:00.000Z'), lt: new Date('2026-12-10T23:00:00.000Z') },
       OR: [{ entity: 'security_signal' }, { entity: 'session', action: 'UPDATE' }],
     });
     expect(args).toMatchObject({ skip: 40, take: 20 });

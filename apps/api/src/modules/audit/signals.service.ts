@@ -1,14 +1,15 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuditAction, Prisma } from '@prisma/client';
 
+import { PRACTICE_TIME_ZONE, parisDays } from '../../common/paris-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 
 import { AuditService } from './audit.service';
 import { deviceLabel, networkOf } from './device';
-import { BASELINE_DAYS, SIGNAL_TIME_ZONE, SIGNAL_WINDOW_DAYS } from './signal-rules';
+import { BASELINE_DAYS, SIGNAL_WINDOW_DAYS } from './signal-rules';
 import { type Baseline, evaluateSignals, type Signal } from './signals';
-import { parisDays } from './stats';
+
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HISTORY_PAGE = 20;
@@ -144,7 +145,7 @@ export class SignalsService {
       this.prisma.$queryRaw<{ userId: string; dow: number; hour: number; n: number | bigint }[]>`
         SELECT user_id AS "userId", extract(isodow FROM p)::int AS dow, extract(hour FROM p)::int AS hour, count(*) AS n
         FROM (
-          SELECT user_id, (created_at AT TIME ZONE 'UTC') AT TIME ZONE ${SIGNAL_TIME_ZONE} AS p
+          SELECT user_id, (created_at AT TIME ZONE 'UTC') AT TIME ZONE ${PRACTICE_TIME_ZONE} AS p
           FROM audit_log
           WHERE user_id IN (${inUsers}) AND created_at >= ${start} AND created_at < ${since}
         ) t GROUP BY 1, 2, 3`,

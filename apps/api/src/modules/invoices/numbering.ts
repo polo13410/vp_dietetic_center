@@ -1,19 +1,6 @@
 import { InvoiceType, Prisma } from '@prisma/client';
 
-/** The practice's time zone: the year of an invoice and the day of a session are read there. */
-export const PRACTICE_TIME_ZONE = 'Europe/Paris';
-
-const dayFormat = new Intl.DateTimeFormat('fr-CA', {
-  timeZone: PRACTICE_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** "2026-11-22": the calendar day in Paris. */
-export function parisDay(date: Date): string {
-  return dayFormat.format(date);
-}
+import { parisDay } from '../../common/paris-time';
 
 /** The year in Paris: an invoice issued on 31 December at 23:30 belongs to that year. */
 export function parisYear(date: Date): number {
@@ -48,12 +35,4 @@ export async function nextInvoiceNumber(
   });
   const sequence = (last._max.sequence ?? 0) + 1;
   return { year, sequence, number: formatInvoiceNumber(type, year, sequence) };
-}
-
-/** Midnight in Paris (UTC+1 in winter, UTC+2 in summer) of a day ("2026-11-22"), as an instant. */
-export function parisStartOfDay(day: string): Date {
-  const [year, month, date] = day.split('-').map(Number);
-  const utcMidnight = Date.UTC(year, month - 1, date);
-  const summer = new Date(utcMidnight - 2 * 3600_000);
-  return parisDay(summer) === day ? summer : new Date(utcMidnight - 3600_000);
 }

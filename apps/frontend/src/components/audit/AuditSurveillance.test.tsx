@@ -18,8 +18,6 @@ const signal = (s: Partial<SecuritySignal>): SecuritySignal => ({
   level: 'high',
   userId: 'u2',
   at: '2026-12-09T14:20:00Z',
-  from: '2026-12-09T14:00:00Z',
-  to: '2026-12-09T15:00:00Z',
   acknowledged: false,
   user: claire,
   ...s,

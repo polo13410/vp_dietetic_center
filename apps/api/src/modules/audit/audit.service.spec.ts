@@ -14,7 +14,8 @@ describe('auditOrder', () => {
 
 describe('AuditService', () => {
   const prisma = {
-    auditLog: { create: vi.fn(), count: vi.fn().mockResolvedValue(120), findMany: vi.fn().mockResolvedValue([]) },
+    auditLog: { create: vi.fn(), count: vi.fn().mockResolvedValue(120), findMany: vi.fn().mockResolvedValue([]), groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
   };
   let service: AuditService;
 
@@ -51,9 +52,9 @@ describe('AuditService', () => {
   });
 
   it('lists each address of the journal once', async () => {
-    prisma.auditLog.findMany.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
+    prisma.auditLog.groupBy.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
     await expect(service.ipAddresses()).resolves.toEqual(['10.0.0.1', '::1']);
-    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ distinct: ['ipAddress'], where: { ipAddress: { not: null } } }));
+    expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['ipAddress'], where: { ipAddress: { not: null } } }));
   });
 
   it('filters by several users, actions, entities, a file reference and an IP', async () => {
@@ -124,15 +125,15 @@ describe('AuditService', () => {
   });
 
   it('lists each device once with the latest user agent and user', async () => {
-    prisma.auditLog.findMany.mockResolvedValueOnce([
-      { deviceId: 'd1', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Firefox/120', user: { firstName: 'Ada', lastName: 'Lovelace' } },
-      { deviceId: 'd2', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537', user: { firstName: 'Bob', lastName: 'Ray' } },
+    prisma.$queryRaw.mockResolvedValueOnce([
+      { id: 'd1', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Firefox/120', firstName: 'Ada', lastName: 'Lovelace' },
+      { id: 'd2', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537', firstName: 'Bob', lastName: 'Ray' },
     ]);
     await expect(service.devices()).resolves.toEqual([
       { id: 'd2', label: 'Chrome · Windows', user: 'Bob Ray' },
       { id: 'd1', label: 'Firefox · Windows', user: 'Ada Lovelace' },
     ]);
-    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ distinct: ['deviceId'], orderBy: { createdAt: 'desc' } }));
+    expect(prisma.$queryRaw.mock.calls[0][0].join('?')).toContain('DISTINCT ON (a.device_id)');
   });
 
   describe('exportCsv', () => {

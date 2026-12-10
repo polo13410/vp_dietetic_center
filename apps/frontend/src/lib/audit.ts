@@ -87,8 +87,6 @@ export interface SecuritySignal {
   level: SignalLevel;
   userId: string;
   at: string;
-  from: string;
-  to: string;
   value?: number;
   usual?: number;
   detail?: string;

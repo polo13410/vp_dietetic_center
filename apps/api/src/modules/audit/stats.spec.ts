@@ -23,14 +23,14 @@ describe('statsPeriod', () => {
     const p = statsPeriod('2026-12-01', '2026-12-07');
     expect(p.period).toEqual({ from: '2026-12-01', to: '2026-12-07', previousFrom: '2026-11-24', previousTo: '2026-11-30' });
     // Winter time: Paris midnight is 23:00 UTC the day before
-    expect(p.current).toEqual({ gte: at('2026-11-30T23:00:00Z'), lte: at('2026-12-07T22:59:59.999Z') });
-    expect(p.previous).toEqual({ gte: at('2026-11-23T23:00:00Z'), lte: at('2026-11-30T22:59:59.999Z') });
+    expect(p.current).toEqual({ gte: at('2026-11-30T23:00:00Z'), lt: at('2026-12-07T23:00:00Z') });
+    expect(p.previous).toEqual({ gte: at('2026-11-23T23:00:00Z'), lt: at('2026-11-30T23:00:00Z') });
   });
 
   it('follows the change to summer time', () => {
     expect(statsPeriod('2026-03-29', '2026-03-29').current).toEqual({
       gte: at('2026-03-28T23:00:00Z'),
-      lte: at('2026-03-29T21:59:59.999Z'),
+      lt: at('2026-03-29T22:00:00Z'),
     });
   });
 });

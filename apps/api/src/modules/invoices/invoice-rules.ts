@@ -1,8 +1,8 @@
 import { Invoice, InvoiceRecipient, InvoiceType, PaymentMethod } from '@prisma/client';
 
 import { toCsv } from '../../common/csv';
+import { parisDay } from '../../common/paris-time';
 
-import { parisDay } from './numbering';
 import { splitOf } from './session-split';
 
 /** What an invoice no longer matches in its session (shown in a banner on the session). */

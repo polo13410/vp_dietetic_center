@@ -1,5 +1,7 @@
 import { AuditAction, type Prisma } from '@prisma/client';
 
+import { PRACTICE_TIME_ZONE, parisDay } from '../../common/paris-time';
+
 import { deviceLabel, ipFamily, networkOf } from './device';
 import {
   DEVICE_MISMATCH_WINDOW_MS,
@@ -8,15 +10,12 @@ import {
   MIN_HISTORY_MS,
   OFF_HOURS_RATIO,
   SIGNAL_LEVEL,
-  SIGNAL_TIME_ZONE,
   type SignalLevel,
   type SignalRule,
   TWO_NETWORKS_WINDOW_MS,
   VOLUME_FLOOR,
   VOLUME_PEAK_FACTOR,
 } from './signal-rules';
-
-export { SIGNAL_LEVEL, type SignalLevel, type SignalRule } from './signal-rules';
 
 export interface SignalEvent {
   id: string;
@@ -38,7 +37,7 @@ export interface Baseline {
   labels: Set<string>;
   networks: Set<string>;
   hourlyPeak: number;
-  /** 168 shares, index = (ISO weekday − 1) × 24 + hour in Europe/Paris: Monday 0 h = 0. */
+  /** 168 shares, index = (ISO weekday − 1) × 24 + hour in Paris: Monday 0 h = 0. */
   hourOfWeekShare: number[];
 }
 
@@ -49,9 +48,6 @@ export interface Signal {
   userId: string;
   /** First triggering event. */
   at: Date;
-  /** Journal window to open on click: the hour for volume, the Paris day otherwise. */
-  from: Date;
-  to: Date;
   value?: number;
   usual?: number;
   detail?: string;
@@ -59,27 +55,14 @@ export interface Signal {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-const parisFormat = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: SIGNAL_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+const parisHour = new Intl.DateTimeFormat('en-GB', { timeZone: PRACTICE_TIME_ZONE, hour: 'numeric', hourCycle: 'h23' });
 
+/** The Paris day, hour and hour of the week (Monday 0 h = 0) of an instant. */
 function parisParts(date: Date) {
-  const p = Object.fromEntries(parisFormat.formatToParts(date).map((x) => [x.type, x.value]));
-  return { y: +p.year, m: +p.month, d: +p.day, hour: +p.hour, minute: +p.minute, day: `${p.year}-${p.month}-${p.day}` };
-}
-
-// Paris midnight as an instant. DST switches at 01:00 UTC, so the offset at 00:00 UTC equals the one at Paris midnight.
-function parisMidnight(y: number, m: number, d: number): Date {
-  const utcMidnight = Date.UTC(y, m - 1, d);
-  const p = parisParts(new Date(utcMidnight));
-  const offset = Date.UTC(p.y, p.m - 1, p.d, p.hour, p.minute) - utcMidnight;
-  return new Date(utcMidnight - offset);
+  const day = parisDay(date);
+  const hour = Number(parisHour.format(date));
+  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return { day, hour, hourOfWeek: weekday * 24 + hour };
 }
 
 export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Baseline>): Signal[] {
@@ -97,18 +80,7 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
     const hasHistory = (t: Date) => !!b?.firstSeen && b.firstSeen.getTime() <= t.getTime() - MIN_HISTORY_MS;
     // The first event wins: events are sorted, so `at` is the first trigger and keys stay stable
     const add = (rule: SignalRule, key: string, e: SignalEvent, extra: Partial<Signal> = {}) => {
-      if (signals.has(key)) return;
-      const p = parisParts(e.createdAt);
-      signals.set(key, {
-        key,
-        rule,
-        level: SIGNAL_LEVEL[rule],
-        userId,
-        at: e.createdAt,
-        from: parisMidnight(p.y, p.m, p.d),
-        to: parisMidnight(p.y, p.m, p.d + 1),
-        ...extra,
-      });
+      if (!signals.has(key)) signals.set(key, { key, rule, level: SIGNAL_LEVEL[rule], userId, at: e.createdAt, ...extra });
     };
 
     // Wrong codes while setting up the app are a user learning it, not someone guessing
@@ -140,7 +112,7 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
       for (const [hour, h] of hours) {
         if (!h.trigger) continue;
         const key = `volume:${userId}:${new Date(hour).toISOString()}`;
-        add('volume', key, h.trigger, { from: new Date(hour), to: new Date(hour + HOUR_MS), value: h.patients.size, usual: b.hourlyPeak });
+        add('volume', key, h.trigger, { value: h.patients.size, usual: b.hourlyPeak });
       }
     }
 
@@ -160,8 +132,7 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
         if (!knownDevice) add('new_device', `new_device:${userId}:${e.deviceId ?? label}`, e, { detail: label });
         else if (network && !b.networks.has(network)) add('new_network', `new_network:${userId}:${network}`, e, { detail: network });
 
-        const weekday = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;
-        const share = b.hourOfWeekShare[weekday * 24 + p.hour] ?? 0;
+        const share = b.hourOfWeekShare[p.hourOfWeek] ?? 0;
         if (busiest > 0 && share < OFF_HOURS_RATIO * busiest) {
           const hh = String(p.hour).padStart(2, '0');
           add('off_hours', `off_hours:${userId}:${p.day}:${hh}`, e, { usual: Math.round(share * 1000) / 10, detail: `${hh} h` });

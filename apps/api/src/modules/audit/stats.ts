@@ -1,15 +1,13 @@
 import type { AuditAction } from '@prisma/client';
 
-import { dateRange } from '../../common/table/table-query';
+import { addDays, type ParisRange, parisDays } from '../../common/paris-time';
 
 import { deviceLabel, networkOf } from './device';
-import { SIGNAL_TIME_ZONE } from './signal-rules';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOTALS = ['accesses', 'patients', 'exports', 'logins', 'failedLogins'] as const;
 
 type Count = number | bigint;
-type Range = { gte: Date; lte: Date };
 
 /** What the stats queries return (counts come as bigint from raw SQL). */
 export interface StatsRows {
@@ -29,21 +27,6 @@ export interface StatsRows {
 
 export type StatsPeriod = { from: string; to: string; previousFrom: string; previousTo: string };
 
-const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
-
-/** Paris midnight starting the day: the offset at 00:00 UTC is the one at Paris midnight (changes happen at 01:00 UTC). */
-function parisStart(day: string): Date {
-  const offset = new Intl.DateTimeFormat('en', { timeZone: SIGNAL_TIME_ZONE, timeZoneName: 'longOffset' })
-    .formatToParts(new Date(`${day}T00:00:00Z`))
-    .find((p) => p.type === 'timeZoneName')!
-    .value.slice(3);
-  return new Date(`${day}T00:00:00${offset || 'Z'}`);
-}
-
-/** Inclusive Paris days as instants, like the journal's date filter (start of the first day, end of the last one). */
-export const parisDays = (from: string, to: string) =>
-  dateRange(parisStart(from).toISOString(), new Date(parisStart(addDays(to, 1)).getTime() - 1).toISOString()) as Range;
-
 /** The period and the previous one of the same number of days, as days and as instants. */
 export function statsPeriod(from: string, to: string) {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) + 1;
@@ -54,7 +37,7 @@ export function statsPeriod(from: string, to: string) {
 const iso = (d: Date) => d.toISOString();
 const byAccessesDesc = (a: { accesses: number }, b: { accesses: number }) => b.accesses - a.accesses;
 
-export function foldStats(period: StatsPeriod, current: Range, rows: StatsRows) {
+export function foldStats(period: StatsPeriod, current: ParisRange, rows: StatsRows) {
   const cur = rows.totals.find((t) => t.current);
   const prev = rows.totals.find((t) => !t.current);
   const totals = Object.fromEntries(

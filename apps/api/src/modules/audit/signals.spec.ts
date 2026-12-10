@@ -1,7 +1,8 @@
 import { AuditAction } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
-import { type Baseline, evaluateSignals, type SignalEvent, type SignalRule } from './signals';
+import type { SignalRule } from './signal-rules';
+import { type Baseline, evaluateSignals, type SignalEvent } from './signals';
 
 const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
@@ -55,8 +56,6 @@ describe('evaluateSignals', () => {
       level: 'high',
       at: T0,
       value: 3,
-      from: new Date('2026-12-07T23:00:00Z'),
-      to: new Date('2026-12-08T23:00:00Z'),
     });
     expect(run([fail(0), fail(30), fail(61)], null, 'failed_2fa')).toEqual([]);
     expect(run([fail(0), fail(30), fail(60)], null, 'failed_2fa')).toEqual([]);
@@ -71,7 +70,7 @@ describe('evaluateSignals', () => {
     const reads = (n: number) => Array.from({ length: n }, (_, i) => ev({ patientId: `p${i}`, createdAt: at(i) }));
     const signals = run(reads(21), baseline({ hourlyPeak: 5 }), 'volume');
     expect(signals).toHaveLength(1);
-    expect(signals[0]).toMatchObject({ level: 'high', value: 21, usual: 5, at: at(20), from: T0, to: at(60) });
+    expect(signals[0]).toMatchObject({ level: 'high', value: 21, usual: 5, at: at(20) });
     expect(run(reads(20), baseline({ hourlyPeak: 5 }), 'volume')).toEqual([]);
     expect(run(reads(30), baseline({ hourlyPeak: 10 }), 'volume')).toEqual([]);
     expect(run(reads(31), baseline({ hourlyPeak: 10 }), 'volume')).toHaveLength(1);
@@ -138,6 +137,11 @@ describe('evaluateSignals', () => {
     const monday = Array<number>(168).fill(0.05);
     monday[0] = 0;
     expect(run([ev({ createdAt: new Date('2026-12-06T23:30:00Z') })], baseline({ hourOfWeekShare: monday }), 'off_hours')).toHaveLength(1);
+    // Summer time: 21:30 UTC is Wednesday 23 h in Paris
+    const wednesday = Array<number>(168).fill(0.05);
+    wednesday[2 * 24 + 23] = 0;
+    const summer = run([ev({ createdAt: new Date('2026-07-01T21:30:00Z') })], baseline({ firstSeen: new Date('2026-01-01'), hourOfWeekShare: wednesday }), 'off_hours');
+    expect(summer).toMatchObject([{ key: 'off_hours:u1:2026-07-01:23' }]);
   });
 
   it('off_hours: a uniform 55-hour working week (1.8 % an hour) never fires during its hours, a 3 a.m. access does', () => {
@@ -157,11 +161,6 @@ describe('evaluateSignals', () => {
     // Her own account (PATCH /me): not a change by someone else
     expect(run([ev({ action: AuditAction.UPDATE, entity: 'user', entityId: 'u1' })], null, 'account_change')).toEqual([]);
     expect(run([ev({ action: AuditAction.UPDATE, entity: 'user', entityId: 'u2' })], null, 'account_change')).toHaveLength(1);
-    // Summer time: the Paris day starts at 22:00 UTC; the 25-hour day of the switch back to winter time
-    const summer = run([ev({ action: AuditAction.DELETE, entity: 'user', createdAt: new Date('2026-07-01T21:30:00Z') })], null);
-    expect(summer[0]).toMatchObject({ from: new Date('2026-06-30T22:00:00Z'), to: new Date('2026-07-01T22:00:00Z') });
-    const fallBack = run([ev({ action: AuditAction.CREATE, entity: 'user', createdAt: new Date('2026-10-25T12:00:00Z') })], null);
-    expect(fallBack[0]).toMatchObject({ from: new Date('2026-10-24T22:00:00Z'), to: new Date('2026-10-25T23:00:00Z') });
   });
 
   it('gives the same keys when evaluated twice', () => {

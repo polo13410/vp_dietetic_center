@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
+import { PracticeCharts } from '../../components/charts/PracticeCharts';
 import { useStartSession } from '../../components/patient-file/useStartSession';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
@@ -35,7 +36,7 @@ const INVOICES_SHOWN = 5;
 
 /**
  * The practitioner's day: today's appointments as big cards, then what is pending: patients to
- * follow up, sessions to invoice and tasks.
+ * follow up, sessions to invoice and tasks, then the charts she pinned.
  */
 export default function DashboardPage() {
   // Assistants schedule appointments; sessions, follow-ups and invoices are the practitioner's
@@ -73,6 +74,7 @@ export default function DashboardPage() {
         )}
         {isPractitioner && <PayerReminders />}
         <Tasks tasks={data.tasks} />
+        <PracticeCharts />
       </div>
     </>
   );

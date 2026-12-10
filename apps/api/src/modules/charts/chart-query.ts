@@ -4,13 +4,21 @@ import { IsIn, IsOptional, Matches, validateSync } from 'class-validator';
 
 import type { AccessUser } from '../../common/access/patient-access.service';
 import type { ChartTile } from '../../common/layout/patient-layout';
+import { appointmentChartSource } from '../appointments/appointment-chart-source';
 import { auditChartSource } from '../audit/audit-chart-source';
+import { invoiceChartSource } from '../invoices/invoice-chart-source';
+import { measurementChartSource } from '../patient-file/measurement-chart-source';
 
 import { resolveRange, timeBuckets } from './chart-range';
 import { type ChartQuery, type ChartSource, checkSource, TIME_BUCKETS, type TimeBucket } from './chart-source';
 
 /** The datasets charts can be drawn from. */
-export const CHART_SOURCES: Record<string, ChartSource> = { audit: auditChartSource as ChartSource };
+export const CHART_SOURCES: Record<string, ChartSource> = {
+  audit: auditChartSource as ChartSource,
+  appointments: appointmentChartSource,
+  measurements: measurementChartSource,
+  invoices: invoiceChartSource,
+};
 // At startup: a source that would group an encrypted column never runs
 for (const [id, source] of Object.entries(CHART_SOURCES)) checkSource(id, source);
 
@@ -32,7 +40,8 @@ const CHART_PARAMS = ['source', 'metric', 'x', 'breakdown', 'range'];
 /** Like the global ValidationPipe: unknown parameters are refused, lists converted. */
 function validated<T extends object>(cls: new () => T, plain: object): T {
   const value = plainToInstance(cls, plain, { enableImplicitConversion: true });
-  const errors = validateSync(value, { whitelist: true, forbidNonWhitelisted: true });
+  // forbidUnknownValues: a source without a filter (no rules) still refuses any parameter
+  const errors = validateSync(value, { whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: false });
   if (errors.length) throw new BadRequestException(errors.flatMap((e) => Object.values(e.constraints ?? {})));
   return value;
 }
@@ -58,6 +67,9 @@ export function parseChart(query: Record<string, unknown>, today: string): Chart
   if (!time && !has(source.dimensions, params.x)) fail('Axe X inconnu.');
   if (params.breakdown !== undefined && !has(source.dimensions, params.breakdown)) fail('Répartition inconnue.');
   if (params.breakdown === params.x) fail('La répartition doit être différente de l’axe X.');
+  // Stacked columns add up their parts: a mean, a minimum or a maximum does not
+  if (params.breakdown !== undefined && ['avg', 'min', 'max'].includes(source.metrics[params.metric].fn))
+    fail('Une moyenne, un minimum ou un maximum ne s’additionne pas : choisissez « Aucune » répartition.');
 
   const range = resolveRange(params.range, today) ?? fail('Période inconnue.');
   if (range.to < range.from) fail('La fin de la période précède son début.');

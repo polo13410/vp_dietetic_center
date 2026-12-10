@@ -123,6 +123,15 @@ export interface AuditStats {
   topPatients: { ref: string; patientId: string; accesses: number; users: number }[];
 }
 
+// FileReader rather than Blob.text(), which jsdom (tests) lacks
+const readText = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+
 /** The journal as a CSV file; the API refuses it (400, French message) above 10 000 rows. */
 export async function downloadAuditCsv(params: Record<string, unknown>) {
   try {
@@ -137,7 +146,7 @@ export async function downloadAuditCsv(params: Record<string, unknown>) {
     const response = (err as { response?: { data?: unknown } }).response;
     if (response?.data instanceof Blob) {
       try {
-        response.data = JSON.parse(await response.data.text());
+        response.data = JSON.parse(await readText(response.data));
       } catch {
         /* not JSON: the generic message applies */
       }

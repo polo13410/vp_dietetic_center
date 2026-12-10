@@ -85,21 +85,38 @@ describe('AuditPage', () => {
   it('exports the filtered journal as CSV, without paging', async () => {
     renderWithProviders(<AuditPage />, '/admin/audit?tab=journal');
     await screen.findByText('Valérie Pera');
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Action' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Téléchargement' }));
+    await waitFor(() => expect(lastParams()).toMatchObject({ actions: ['EXPORT'] }));
     vi.mocked(api.get).mockResolvedValueOnce({ data: new Blob(['x']) });
     fireEvent.click(screen.getByRole('button', { name: /Exporter \(CSV\)/ }));
     await waitFor(() => expect(download.saveFile).toHaveBeenCalled());
     const [, config] = vi.mocked(api.get).mock.calls.find(([url]) => url === '/audit-logs/export')!;
-    expect(config).toMatchObject({ params: { sort: 'createdAt', dir: 'desc' }, responseType: 'blob' });
+    expect(config).toMatchObject({ params: { actions: ['EXPORT'], sort: 'createdAt', dir: 'desc' }, responseType: 'blob' });
     expect(config!.params).not.toHaveProperty('page');
     expect(config!.params).not.toHaveProperty('limit');
   });
 
-  it('shows the API message when the export is refused', async () => {
+  // With responseType 'blob', axios hands the error body over as a Blob
+  const refuse = async (body: string) => {
     renderWithProviders(<AuditPage />, '/admin/audit?tab=journal');
     await screen.findByText('Valérie Pera');
-    vi.mocked(api.get).mockRejectedValueOnce({ response: { data: { message: 'Trop de lignes.' } } });
+    const data = new Blob([body], { type: 'application/json' });
+    vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 400, data } });
     fireEvent.click(screen.getByRole('button', { name: /Exporter \(CSV\)/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Trop de lignes.' })));
+  };
+
+  it('shows the API message of a refused export, read from the blob body', async () => {
+    const message = 'L’export est limité à 10 000 lignes. Réduisez la période ou ajoutez un filtre.';
+    await refuse(JSON.stringify({ message }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: message })));
+  });
+
+  it('falls back to a generic message when the blob body is not JSON', async () => {
+    await refuse('Bad gateway');
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'L’export n’a pas pu être préparé. Réessayez.' })),
+    );
   });
 
   it('opens on the surveillance tab by default', async () => {

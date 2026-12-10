@@ -60,3 +60,10 @@ export class AuditQueryDto {
   /** Device ids, as GET /audit-logs/devices gives them */
   @IsOptional() @toArray() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) deviceIds?: string[];
 }
+
+/** The history of acknowledgements and session cut-offs over a period, 20 a page. */
+export class SignalHistoryQueryDto {
+  @IsDateString() from!: string;
+  @IsDateString() to!: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+}

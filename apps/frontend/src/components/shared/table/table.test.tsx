@@ -65,10 +65,33 @@ describe('ColumnFilter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
     // Each value once
     expect(screen.getAllByRole('checkbox')).toHaveLength(9);
-    fireEvent.change(screen.getByLabelText('Chercher parmi les valeurs de Statut'), { target: { value: 'suivi 45' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'suivi 45' } });
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Suivi 45 min' }));
     expect(value()).toEqual({ type: 'enum', values: ['Suivi 45 min'] });
+  });
+
+  it('filters on the typed text while nothing is ticked, the ticked values once some are', () => {
+    render(<Filter def={listFilter(['Suivi 45 min', 'Suivi 30 min', 'Bilan', 'A', 'B', 'C', 'D', 'E', 'F'])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
+    const field = screen.getByRole('searchbox');
+    fireEvent.change(field, { target: { value: 'suivi' } });
+    expect(value()).toEqual({ type: 'enum', values: ['Suivi 30 min', 'Suivi 45 min'], text: 'suivi' });
+    expect(screen.getByText('Toutes les valeurs contenant ce texte (2)')).toBeInTheDocument();
+    // A tick wins over the text…
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suivi 45 min' }));
+    expect(value()).toEqual({ type: 'enum', values: ['Suivi 45 min'] });
+    // …which then only narrows the list
+    fireEvent.change(field, { target: { value: 'suivi 30' } });
+    expect(value()).toEqual({ type: 'enum', values: ['Suivi 45 min'] });
+    // Unticked: the text filters again
+    fireEvent.change(field, { target: { value: 'suivi' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suivi 45 min' }));
+    expect(value()).toEqual({ type: 'enum', values: ['Suivi 30 min', 'Suivi 45 min'], text: 'suivi' });
+    // Cleared: the field empties
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer ce filtre' }));
+    expect(value()).toBeNull();
+    expect(field).toHaveValue('');
   });
 
   it('filters a text as she types', () => {

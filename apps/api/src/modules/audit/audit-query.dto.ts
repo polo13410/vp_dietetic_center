@@ -55,4 +55,6 @@ export class AuditQueryDto {
   @ArrayMaxSize(50)
   @Matches(/^[0-9a-f.:]{1,45}$/i, { each: true })
   ips?: string[];
+  /** Part of an IP address (« 2a01:cb15 »): every address containing it */
+  @IsOptional() @Matches(/^[0-9a-f.:]{1,45}$/i) ipContains?: string;
 }

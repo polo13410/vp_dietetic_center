@@ -27,6 +27,8 @@ describe('AuditQueryDto', () => {
   it('refuses filters that are not a reference or an address', () => {
     expect(parse({ patientRef: 'Dupont' }).invalid).toEqual(['patientRef']);
     expect(parse({ ips: ['1.2.3.4', '1.2.3.4; DROP'] }).invalid).toEqual(['ips']);
+    expect(parse({ ipContains: '2a01:cb15' }).invalid).toEqual([]);
+    expect(parse({ ipContains: "2a01' OR 1=1" }).invalid).toEqual(['ipContains']);
     expect(parse({ actions: ['STEAL'] }).invalid).toEqual(['actions']);
     expect(parse({ userIds: ['not-a-uuid'] }).invalid).toEqual(['userIds']);
   });

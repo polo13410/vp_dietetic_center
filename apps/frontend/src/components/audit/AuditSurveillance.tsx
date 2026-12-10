@@ -97,10 +97,8 @@ export function AuditSurveillance({ openJournal }: { openJournal: OpenJournal })
             <ActivityChart perDay={stats.perDay} openJournal={openJournal} />
             <HourHeatmap heatmap={stats.heatmap} onOpen={journalOnPeriod} />
           </div>
-          <div className="grid items-start gap-6 xl:grid-cols-2">
-            <UsersPanel users={stats.users} openJournal={openJournal} />
-            <NetworksPanel networks={stats.networks} openJournal={openJournal} />
-          </div>
+          <UsersPanel users={stats.users} openJournal={openJournal} />
+          <NetworksPanel networks={stats.networks} openJournal={openJournal} />
           <TopPatients patients={stats.topPatients} openJournal={openJournal} />
         </>
       )}

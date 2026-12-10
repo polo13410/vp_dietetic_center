@@ -19,7 +19,7 @@ export function signalText(s: SecuritySignal): string {
     case 'new_network':
       return `Connexion depuis un nouveau réseau : ${s.detail}`;
     case 'off_hours':
-      return `Activité à une heure inhabituelle (${s.detail}, ${s.usual} % de son activité d’habitude)`;
+      return `Activité à une heure inhabituelle (${s.detail}, ${(s.usual ?? 0).toLocaleString('fr-FR')} % de son activité d’habitude)`;
     case 'account_change':
       return `${name} a modifié un compte`;
   }

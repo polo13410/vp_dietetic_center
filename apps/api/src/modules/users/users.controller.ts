@@ -50,6 +50,14 @@ export class UsersController {
     return this.usersService.resetTwoFactor(id, user.id);
   }
 
+  @Post(':id/revoke-sessions')
+  @Audited({ action: AuditAction.UPDATE, entity: 'session' })
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Couper toutes les sessions d’un utilisateur, y compris la sienne (ADMIN)' })
+  revokeSessions(@Param('id') id: string) {
+    return this.usersService.revokeSessions(id);
+  }
+
   @Delete(':id')
   @Audited({ action: AuditAction.DELETE, entity: 'user' })
   @Roles(UserRole.ADMIN)

@@ -6,6 +6,7 @@ import { AppLayout } from './AppLayout';
 
 vi.mock('./Header', () => ({ Header: () => <header /> }));
 vi.mock('./Sidebar', () => ({ Sidebar: () => <nav /> }));
+vi.mock('../audit/SignalsBanner', () => ({ SignalsBanner: () => <p>signaux</p> }));
 vi.mock('../../hooks/useMe', () => ({ useThemeFromAccount: () => undefined }));
 
 describe('AppLayout', () => {
@@ -26,5 +27,23 @@ describe('AppLayout', () => {
     // bottom of a long page stretches the document and the whole page scrolls (Settings, lot 12).
     expect(main.closest('.h-dvh')).toHaveClass('overflow-hidden', 'relative');
     expect(main).toContainElement(screen.getByLabelText('Clair'));
+  });
+
+  it('shows the security signals banner on every page but the access log', () => {
+    const at = (path: string) =>
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="*" element={null} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+    const audit = at('/admin/audit');
+    expect(screen.queryByText('signaux')).not.toBeInTheDocument();
+    audit.unmount();
+    at('/admin/users');
+    expect(screen.getByText('signaux')).toBeInTheDocument();
   });
 });

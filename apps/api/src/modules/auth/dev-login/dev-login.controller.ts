@@ -6,7 +6,7 @@ import type { Request, Response } from 'express';
 
 import { Public } from '../../../common/decorators/public.decorator';
 import { Audited } from '../../audit/audited.decorator';
-import { SIGN_IN_AUDIT, SIGN_IN_LIMIT, sendSession } from '../auth.controller';
+import { SIGN_IN_AUDIT, SIGN_IN_LIMIT, cookieDeviceId, sendSession } from '../auth.controller';
 import { AuthService } from '../auth.service';
 
 import { devLoginEnabled } from './dev-login-enabled';
@@ -32,7 +32,7 @@ export class DevLoginController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Connexion sans Google (développement local et tests uniquement)' })
   async devLogin(@Body() dto: DevLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const session = await this.authService.devLogin(dto.email, req.ip, req.headers['user-agent']);
+    const session = await this.authService.devLogin(dto.email, req.ip, req.headers['user-agent'], cookieDeviceId(req));
     return sendSession(res, session);
   }
 }

@@ -29,8 +29,10 @@ const jwt = {
   verifyAsync: vi.fn((token: string, options: object) => realJwt.verifyAsync(token, options)),
 };
 
+const audit = { log: vi.fn().mockResolvedValue({}) };
+
 function makeService(findByEmail = vi.fn()) {
-  return new AuthService(mockPrisma as any, { findByEmail } as any, jwt as any, config as any);
+  return new AuthService(mockPrisma as any, { findByEmail } as any, jwt as any, config as any, audit as any);
 }
 
 describe('AuthService sessions', () => {
@@ -57,6 +59,43 @@ describe('AuthService sessions', () => {
         data: expect.objectContaining({ expiresAt: new Date('2026-11-20T18:00:00Z') }),
       }),
     );
+  });
+
+  it('signs the device into the access token and the refresh token', async () => {
+    const result = await service.login(user as any, '1.2.3.4', 'Safari', undefined, 'dev-1');
+    expect(jwt.sign).toHaveBeenCalledWith({ sub: user.id, email: user.email, role: user.role, did: 'dev-1' });
+    expect(mockPrisma.refreshToken.create.mock.calls[0][0].data.deviceId).toBe('dev-1');
+    expect(result.deviceId).toBe('dev-1');
+  });
+
+  it('gives a new device id to a device without one', async () => {
+    const result = await service.login(user as any);
+    expect(result.deviceId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mockPrisma.refreshToken.create.mock.calls[0][0].data.deviceId).toBe(result.deviceId);
+  });
+
+  it('keeps the device of the session when refreshing, or gives one to an older session', async () => {
+    const stored = { id: 'rt1', userId: user.id, expiresAt: new Date('2026-11-20T18:00:00Z'), revokedAt: null };
+    mockPrisma.user.findUniqueOrThrow.mockResolvedValue(user);
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, deviceId: 'dev-1' });
+    expect((await service.refreshTokens('raw-token')).deviceId).toBe('dev-1');
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, deviceId: null });
+    expect((await service.refreshTokens('raw-token')).deviceId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('refuses a refresh token issued before her sessions were cut, not one issued after', async () => {
+    const cut = new Date('2026-11-20T07:30:00Z');
+    const stored = { id: 'rt1', userId: user.id, expiresAt: new Date('2026-11-20T18:00:00Z'), revokedAt: null, deviceId: 'dev-1' };
+    mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ ...user, sessionsRevokedAt: cut });
+
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: new Date('2026-11-20T07:29:59Z') });
+    await expect(service.refreshTokens('raw-token')).rejects.toThrow(new UnauthorizedException('Refresh token invalide ou expiré'));
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: cut });
+    await expect(service.refreshTokens('raw-token')).rejects.toThrow(UnauthorizedException);
+    expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
+
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: new Date('2026-11-20T07:30:01Z') });
+    await expect(service.refreshTokens('raw-token')).resolves.toMatchObject({ deviceId: 'dev-1' });
   });
 
   it('keeps the original end of session when refreshing', async () => {
@@ -289,6 +328,65 @@ describe('AuthService two-step verification', () => {
 
     mockPrisma.user.findUnique.mockResolvedValue({ ...enrolled, twoFactorEnabledAt: null });
     await expect(service.completeTwoFactor(token, 'AAAA-BBBB')).rejects.toThrow(WRONG_CODE);
+    expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('records a wrong code as a failed sign-in, with where it came from', async () => {
+    const token = await challengeFor(enrolled);
+    mockPrisma.user.findUnique.mockResolvedValue(enrolled);
+    await expect(service.completeTwoFactor(token, '000000', '1.2.3.4', 'Safari', 'dev-1')).rejects.toThrow(WRONG_CODE);
+    expect(audit.log).toHaveBeenCalledWith({
+      userId: enrolled.id,
+      action: 'LOGIN_FAILED',
+      entity: 'session',
+      ipAddress: '1.2.3.4',
+      userAgent: 'Safari',
+      deviceId: 'dev-1',
+    });
+  });
+
+  it('marks a wrong code typed while setting up the app, so it never reads as an attack', async () => {
+    const pending = { ...enrolled, twoFactorEnabledAt: null, twoFactorRecoveryCodes: [] };
+    const token = await challengeFor(pending);
+    mockPrisma.user.findUnique.mockResolvedValue(pending);
+    await expect(service.completeTwoFactor(token, '000000')).rejects.toThrow(WRONG_CODE);
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGIN_FAILED', metadata: { enrolling: true } }));
+  });
+
+  it('still refuses a wrong code when the failure cannot be recorded', async () => {
+    const token = await challengeFor(enrolled);
+    mockPrisma.user.findUnique.mockResolvedValue(enrolled);
+    audit.log.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.completeTwoFactor(token, '000000')).rejects.toThrow(WRONG_CODE);
+  });
+
+  it('signs in on the given device', async () => {
+    const token = await challengeFor(enrolled);
+    mockPrisma.user.findUnique.mockResolvedValue(enrolled);
+    const result = await service.completeTwoFactor(token, codeAt(secret, stepAt(now.getTime())), '1.2.3.4', 'Safari', 'dev-1');
+    expect(result.deviceId).toBe('dev-1');
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('checks a code for a signed-in user (app code, then recovery code), without recording anything', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(enrolled);
+    const step = stepAt(now.getTime());
+    await expect(service.checkSecondFactor(enrolled.id, codeAt(secret, step))).resolves.toBeUndefined();
+    expect(mockPrisma.user.updateMany).toHaveBeenLastCalledWith({
+      where: { id: enrolled.id, OR: [{ twoFactorLastStep: null }, { twoFactorLastStep: { lt: step } }] },
+      data: { twoFactorLastStep: step },
+    });
+
+    await expect(service.checkSecondFactor(enrolled.id, 'AAAA-BBBB')).resolves.toBeUndefined();
+    expect(mockPrisma.user.updateMany).toHaveBeenLastCalledWith({
+      where: { id: enrolled.id, twoFactorRecoveryCodes: { has: hashRecoveryCode('AAAA-BBBB') } },
+      data: { twoFactorRecoveryCodes: [hashRecoveryCode('CCCC-DDDD')] },
+    });
+
+    await expect(service.checkSecondFactor(enrolled.id, '000000')).rejects.toThrow(new UnauthorizedException(WRONG_CODE));
+    mockPrisma.user.findUnique.mockResolvedValue({ ...enrolled, twoFactorEnabledAt: null });
+    await expect(service.checkSecondFactor(enrolled.id, codeAt(secret, step))).rejects.toThrow(WRONG_CODE);
+    expect(audit.log).not.toHaveBeenCalled();
     expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
   });
 

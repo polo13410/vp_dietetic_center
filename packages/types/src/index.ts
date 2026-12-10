@@ -1043,7 +1043,7 @@ export interface PatientImportPreviewDto {
 export const TABLE_SORT_KEYS = {
   patients: ['name', 'age', 'bmi', 'phone', 'lastAppointmentAt', 'archivedAt'],
   appointments: ['startAt', 'patient', 'formula', 'type', 'duration', 'status'],
-  audit: ['createdAt', 'user', 'action', 'entity', 'patientId', 'ipAddress'],
+  audit: ['createdAt', 'user', 'action', 'entity', 'patientId', 'ipAddress', 'device'],
   invoices: ['number', 'issuedAt', 'patient', 'service', 'amount', 'status'],
   patientInvoices: ['number', 'issuedAt', 'service', 'amount', 'status'],
   payerInvoices: ['number', 'issuedAt', 'payer', 'period', 'amount', 'status'],

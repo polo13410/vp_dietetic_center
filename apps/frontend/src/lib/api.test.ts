@@ -28,8 +28,13 @@ const adapter = async (config: InternalAxiosRequestConfig) => {
     // As axios rejects it: with its request, so the interceptor sees a 401 on /auth/refresh
     throw new AxiosError('Session expirée', 'ERR_BAD_REQUEST', config, null, reply(config, 401));
   }
+  // A wrong 2FA code on an acknowledgement: refused whatever the token
+  if (url === '/audit-logs/signals/ack' && String(config.data).includes('000000')) {
+    throw new AxiosError('Code', 'ERR_BAD_REQUEST', config, null, reply(config, 401, { message: 'Code incorrect.' }));
+  }
   if (config.headers.Authorization === 'Bearer fresh') return reply(config, 200, { url });
-  throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, reply(config, 401));
+  // As Nest answers an expired token
+  throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, reply(config, 401, { message: 'Unauthorized', statusCode: 401 }));
 };
 
 describe('api: renewing an expired access token', () => {
@@ -93,5 +98,25 @@ describe('api: renewing an expired access token', () => {
     refreshOk = true;
     useAuthStore.setState({ accessToken: 'expired' });
     await expect(api.get('/patients')).resolves.toMatchObject({ data: { url: '/patients' } });
+  });
+
+  it('does not refresh nor replay a refused 2FA code on a signal acknowledgement', async () => {
+    refreshOk = true;
+
+    await expect(api.post('/audit-logs/signals/ack', { key: 'k', code: '000000' })).rejects.toMatchObject({
+      response: { status: 401, data: { message: 'Code incorrect.' } },
+    });
+    // Replaying it would log a second wrong code
+    expect(calls.map((c) => c.url)).toEqual(['/audit-logs/signals/ack']);
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it('still renews an expired token on a signal acknowledgement, then replays it', async () => {
+    refreshOk = true;
+
+    await expect(api.post('/audit-logs/signals/ack', { key: 'k', code: '123456' })).resolves.toMatchObject({
+      data: { url: '/audit-logs/signals/ack' },
+    });
+    expect(calls.map((c) => c.url)).toEqual(['/audit-logs/signals/ack', '/auth/refresh', '/audit-logs/signals/ack']);
   });
 });

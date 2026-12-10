@@ -2,11 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { BillingRhythm, InvoiceRecipient, InvoiceType, Prisma, ShareKind } from '@prisma/client';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
+import { parisDay, parisStartOfDay } from '../../common/paris-time';
 import { PrismaService } from '../../prisma/prisma.service';
 
 import type { CreateCoverageDto, CreatePayerDto, UpdateCoverageDto, UpdatePayerDto } from './dto/payer.dto';
 import { withInvoiceLock } from './invoice-writing';
-import { parisDay, parisStartOfDay } from './numbering';
 import { splitColumns } from './session-split';
 import { isoDay } from './split';
 

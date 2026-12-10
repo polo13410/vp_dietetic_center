@@ -40,8 +40,8 @@ import {
 
 import { PatientAccessService } from '../src/common/access/patient-access.service';
 import { withFieldEncryption } from '../src/common/crypto/field-encryption.extension';
+import { parisDay } from '../src/common/paris-time';
 import { InvoicesService } from '../src/modules/invoices/invoices.service';
-import { parisDay } from '../src/modules/invoices/numbering';
 import { PayerInvoicesService } from '../src/modules/invoices/payer-invoices.service';
 import { firstOfMonth, lastOfMonth } from '../src/modules/invoices/payer-periods';
 import { PayersService } from '../src/modules/invoices/payers.service';

@@ -163,6 +163,7 @@ enum AuditAction {
   LOGIN
   LOGOUT
   EXPORT
+  LOGIN_FAILED
 }
 
 // ─── User ─────────────────────────────────────────────────────────────────────
@@ -190,6 +191,8 @@ model User {
   twoFactorLastStep      Int?      @map("two_factor_last_step")
   /// SHA-256 of the unused recovery codes
   twoFactorRecoveryCodes String[]  @default([]) @map("two_factor_recovery_codes")
+  /// Sessions started before this date are cut off (refresh and access tokens alike)
+  sessionsRevokedAt      DateTime? @map("sessions_revoked_at")
 
   // Relations
   preferences    UserPreferences?
@@ -313,6 +316,7 @@ model RefreshToken {
   revokedAt DateTime? @map("revoked_at")
   ipAddress String?   @map("ip_address")
   userAgent String?   @map("user_agent")
+  deviceId  String?   @map("device_id")
   createdAt DateTime  @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -889,11 +893,12 @@ model AuditLog {
   metadata  Json? // Context only (route, status); never clinical content
   ipAddress String?     @map("ip_address")
   userAgent String?     @map("user_agent")
+  deviceId  String?     @map("device_id")
   createdAt DateTime    @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id])
 
-  @@index([userId])
+  @@index([userId, createdAt])
   @@index([entity, entityId])
   @@index([patientId, createdAt])
   @@index([createdAt])

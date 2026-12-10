@@ -1,12 +1,14 @@
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 
 import { useThemeFromAccount } from '../../hooks/useMe';
+import { SignalsBanner } from '../audit/SignalsBanner';
 
 import { Header } from './Header';
 import { PageShell } from './PageShell';
 import { Sidebar } from './Sidebar';
 
 export function AppLayout() {
+  const { pathname } = useLocation();
   useThemeFromAccount();
 
   // Only `main` scrolls; the page itself never does. `relative` makes `main` (and the frame
@@ -20,6 +22,8 @@ export function AppLayout() {
         <Header />
         <main className="relative flex-1 overflow-y-auto overscroll-y-contain">
           <PageShell>
+            {/* Admins see unacknowledged security signals on every page but the one that lists them */}
+            {pathname !== '/admin/audit' && <SignalsBanner />}
             <Outlet />
           </PageShell>
         </main>

@@ -1,5 +1,7 @@
 import { BillingRhythm } from '@prisma/client';
 
+import { addDays } from '../../common/paris-time';
+
 /** Days are Paris days, "2026-11-01". */
 export interface BillingPeriod {
   from: string;
@@ -18,11 +20,6 @@ export function lastOfMonth(day: string, months = 0): string {
   const [year, month] = day.split('-').map(Number);
   const last = new Date(Date.UTC(year, month + months, 0));
   return `${last.getUTCFullYear()}-${pad(last.getUTCMonth() + 1)}-${pad(last.getUTCDate())}`;
-}
-
-export function addDays(day: string, days: number): string {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 }
 
 /**

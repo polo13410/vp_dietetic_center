@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AuditController } from './audit.controller';
 import { AUDITED_KEY } from './audited.decorator';
-import { filterSql, StatsService } from './stats.service';
+import { StatsService } from './stats.service';
 
 describe('StatsService', () => {
   it('runs its grouped queries on the period and the previous one, then folds them', async () => {
@@ -16,16 +16,6 @@ describe('StatsService', () => {
     expect(stats.period).toEqual({ from: '2026-12-01', to: '2026-12-07', previousFrom: '2026-11-24', previousTo: '2026-11-30' });
     expect(stats.perDay).toHaveLength(7);
     expect(stats.users).toEqual([]);
-  });
-});
-
-describe('filterSql', () => {
-  it('narrows to a user and a network, as parameters', () => {
-    expect(filterSql({}).sql).toBe('TRUE');
-    const sql = filterSql({ userId: 'u1', network: '10.0.0.0/24' });
-    expect(sql.sql).toContain('user_id = ?');
-    expect(sql.sql).toContain('::inet <<= ?::inet');
-    expect(sql.values).toEqual(['u1', '10.0.0.0/24']);
   });
 });
 
@@ -41,7 +31,7 @@ describe('stats route', () => {
   it('passes the period and the filter to the service', async () => {
     const statsService = { stats: vi.fn(async () => 'stats') };
     const controller = new AuditController({} as any, {} as any, statsService as any);
-    expect(await controller.stats({ from: '2026-12-01', to: '2026-12-07', network: '10.0.0.0/24' })).toBe('stats');
-    expect(statsService.stats).toHaveBeenCalledWith('2026-12-01', '2026-12-07', { userId: undefined, network: '10.0.0.0/24' });
+    expect(await controller.stats({ from: '2026-12-01', to: '2026-12-07', userIds: ['u1'], ips: ['10.0.0.0/24'] })).toBe('stats');
+    expect(statsService.stats).toHaveBeenCalledWith('2026-12-01', '2026-12-07', { userIds: ['u1'], ips: ['10.0.0.0/24'] });
   });
 });

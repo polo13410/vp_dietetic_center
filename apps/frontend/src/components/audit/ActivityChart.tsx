@@ -43,7 +43,7 @@ export function ActivityChart({ perDay, drill }: { perDay: AuditStats['perDay'];
   const [off, setOff] = useState<Set<number>>(new Set());
   const [tip, setTip] = useState<{ i: number; anchor: TipAnchor | null } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const selected = drill.scope.day;
+  const selected = drill.day;
   const today = parisDay(new Date());
 
   const days = perDay.map(({ day, counts }) => {

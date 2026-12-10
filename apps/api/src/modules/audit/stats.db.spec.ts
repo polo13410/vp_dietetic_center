@@ -21,6 +21,8 @@ describe.skipIf(!url)('stats on a real database', () => {
   // Unique per run: a 10.x.y.0/24 network and patient ids nobody else uses
   const net = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
   const patient = randomUUID();
+  // A /64 of its own: an old address, then a rotated one in the period
+  const v6 = `fd00:${(1 + Math.floor(Math.random() * 0xffe)).toString(16)}:${(1 + Math.floor(Math.random() * 0xffe)).toString(16)}:1`;
 
   beforeAll(async () => {
     prisma = new PrismaClient({ datasourceUrl: url });
@@ -43,12 +45,14 @@ describe.skipIf(!url)('stats on a real database', () => {
       data: [
         // Long before: the first time .1 was seen, and an old login
         row('2025-06-01T08:00:00Z', { action: 'LOGIN', entity: 'session' }),
+        row('2026-01-10T08:00:00Z', { ipAddress: `${v6}::5` }), // the /64's first address
         // Previous period (2026-11-24 → 11-30): 2 entries
         row('2026-11-25T09:00:00Z', { patientId: patient }),
         row('2026-11-30T22:30:00Z', { patientId: patient }), // 23 h 30 in Paris on 11-30: still previous
         // Period 2026-12-01 → 12-07
         row('2026-11-30T23:30:00Z', { patientId: patient }), // Tuesday 12-01, 0 h 30 in Paris
         row('2026-12-01T08:00:00Z', { action: 'LOGIN', entity: 'session', ipAddress: `${net}.2` }), // first time .2
+        row('2026-12-03T09:00:00Z', { action: 'LOGOUT', entity: 'session', ipAddress: `${v6}::6` }), // the /64 is not new
         row('2026-12-01T08:05:00Z', { action: 'EXPORT', patientId: patient, deviceId: null }),
         row('2026-12-07T22:59:00Z', { action: 'LOGIN_FAILED', entity: 'session' }), // Monday 12-07, 23 h 59 in Paris
         // After the period
@@ -69,12 +73,16 @@ describe.skipIf(!url)('stats on a real database', () => {
   it('sums the period in Paris days and compares it with the previous one', async () => {
     const stats = await service.stats('2026-12-01', '2026-12-07');
     const me = stats.users.find((u) => u.id === userId)!;
-    expect(me).toMatchObject({ name: 'Ana Lys', accesses: 4, patients: 1, lastLogin: '2026-12-01T08:00:00.000Z' });
+    expect(me).toMatchObject({ name: 'Ana Lys', accesses: 5, patients: 1, lastLogin: '2026-12-01T08:00:00.000Z' });
     expect(me.devices).toEqual([
-      { id: 'd1', label: 'Chrome · Windows', accesses: 3, firstSeen: '2026-11-30T23:30:00.000Z', lastSeen: '2026-12-07T22:59:00.000Z' },
+      { id: 'd1', label: 'Chrome · Windows', accesses: 4, firstSeen: '2026-11-30T23:30:00.000Z', lastSeen: '2026-12-07T22:59:00.000Z' },
       { id: null, label: 'Chrome · Windows', accesses: 1, firstSeen: '2026-12-01T08:05:00.000Z', lastSeen: '2026-12-01T08:05:00.000Z' },
     ]);
-    expect(me.networks).toEqual([{ network: `${net}.0/24`, ips: [`${net}.1`, `${net}.2`], accesses: 4 }]);
+    expect(me.networks).toEqual([
+      { network: `${net}.0/24`, ips: [`${net}.1`, `${net}.2`], accesses: 4 },
+      { network: `${v6}::/64`, ips: [`${v6}::6`], accesses: 1 },
+    ]);
+    expect(stats.networks.find((n) => n.network === `${v6}::/64`)).toMatchObject({ firstSeen: '2026-01-10T08:00:00.000Z', isNew: false });
 
     const network = stats.networks.find((n) => n.network === `${net}.0/24`)!;
     expect(network).toMatchObject({ accesses: 4, firstSeen: '2025-06-01T08:00:00.000Z', lastSeen: '2026-12-07T22:59:00.000Z', isNew: false });

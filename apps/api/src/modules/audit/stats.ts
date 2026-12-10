@@ -76,7 +76,13 @@ export function foldStats(period: StatsPeriod, current: Range, rows: StatsRows) 
   }
 
   const names = new Map(rows.users.map((u) => [u.userId, `${u.firstName} ${u.lastName}`]));
-  const firstSeen = new Map(rows.ipFirstSeen.map((r) => [r.ip, r.firstSeen]));
+  // First sighting of each network, through any of its addresses
+  const firstSeen = new Map<string, Date>();
+  for (const r of rows.ipFirstSeen) {
+    const network = networkOf(r.ip);
+    const known = network && firstSeen.get(network);
+    if (network && (!known || r.firstSeen < known)) firstSeen.set(network, r.firstSeen);
+  }
   const lastLogin = new Map(rows.lastLogins.map((r) => [r.userId, r.lastLogin]));
 
   const networks = new Map<string, { ips: Set<string>; users: Set<string>; accesses: number; firstSeen: Date; lastSeen: Date }>();
@@ -84,7 +90,7 @@ export function foldStats(period: StatsPeriod, current: Range, rows: StatsRows) 
   for (const r of rows.userIps) {
     const network = networkOf(r.ip);
     if (!network) continue;
-    const seen = firstSeen.get(r.ip) ?? r.lastSeen;
+    const seen = firstSeen.get(network) ?? r.lastSeen;
     const n = networks.get(network) ?? { ips: new Set(), users: new Set(), accesses: 0, firstSeen: seen, lastSeen: r.lastSeen };
     n.ips.add(r.ip);
     n.users.add(r.userId);

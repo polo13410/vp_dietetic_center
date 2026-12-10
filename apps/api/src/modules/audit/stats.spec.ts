@@ -142,6 +142,23 @@ describe('foldStats', () => {
     expect(stats.users[1]).toMatchObject({ id: 'u2', lastLogin: null });
   });
 
+  it('does not call a network new when another of its addresses was seen before', () => {
+    const rows: StatsRows = {
+      ...EMPTY,
+      users: [{ userId: 'u1', firstName: 'Ana', lastName: 'Lys', accesses: 1n, patients: 0n }],
+      // A rotated IPv6 privacy address, first seen today; the same /64 was used months ago through another one
+      userIps: [{ userId: 'u1', ip: '2a01:cb15:1:2::9', n: 1n, lastSeen: at('2026-12-08T10:00:00Z') }],
+      ipFirstSeen: [
+        { ip: '2a01:cb15:1:2::9', firstSeen: at('2026-12-08T10:00:00Z') },
+        { ip: '2a01:cb15:1:2::1', firstSeen: at('2026-06-01T10:00:00Z') },
+        { ip: '10.9.9.9', firstSeen: at('2025-01-01T10:00:00Z') },
+      ],
+    };
+    expect(foldStats(period, current, rows).networks).toMatchObject([
+      { network: '2a01:cb15:1:2::/64', ips: ['2a01:cb15:1:2::9'], firstSeen: '2026-06-01T10:00:00.000Z', isNew: false },
+    ]);
+  });
+
   it('groups devices by id, or by label without an id, latest first', () => {
     const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36';
     const FIREFOX_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0) Gecko/20100101 Firefox/120.0';

@@ -48,11 +48,11 @@ export class StatsService {
           min(created_at) AS "firstSeen", max(created_at) AS "lastSeen"
         FROM audit_log WHERE created_at >= ${gte} AND created_at <= ${lte}
         GROUP BY 1, 2, 3`,
-      // shortcut: no index on ip_address, so this scans the whole trail; add one if the stats get slow
+      // Every address: a network is new only if none of its addresses was seen before (IPv6 privacy addresses rotate).
+      // shortcut: scans the whole trail (no index on ip_address); keep a per-network first sighting if the stats get slow
       db.$queryRaw<StatsRows['ipFirstSeen']>`
         SELECT ip_address AS ip, min(created_at) AS "firstSeen" FROM audit_log
-        WHERE ip_address IN (SELECT ip_address FROM audit_log WHERE created_at >= ${gte} AND created_at <= ${lte})
-        GROUP BY 1`,
+        WHERE ip_address IS NOT NULL GROUP BY 1`,
       db.auditLog
         .groupBy({ by: ['userId'], where: { action: AuditAction.LOGIN }, _max: { createdAt: true } })
         .then((rows) => rows.map((r) => ({ userId: r.userId, lastLogin: r._max.createdAt }))),

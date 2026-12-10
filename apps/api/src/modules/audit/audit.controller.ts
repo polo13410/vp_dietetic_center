@@ -49,7 +49,8 @@ export class AuditController {
   @Audited({ action: AuditAction.READ, entity: 'audit_log' })
   @ApiOperation({ summary: 'Statistiques de la période et de la précédente de même durée (admin)' })
   stats(@Query() query: StatsQueryDto) {
-    return this.statsService.stats(query.from, query.to, { userId: query.userId, network: query.network });
+    const { from, to, ...filter } = query;
+    return this.statsService.stats(from, to, filter);
   }
 
   // Not @Audited: called each time the app opens; the stats route writes the READ entry of the screen

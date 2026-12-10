@@ -86,7 +86,7 @@ export function HourHeatmap({
   const value = (r: Row, h: number) => (r.occurrences ? r.totals[h] / r.occurrences : 0);
   const max = Math.max(0, ...rows.flatMap((r) => r.totals.map((_, h) => value(r, h))));
   const now = parisHour();
-  const selected = drill.scope.day;
+  const selected = drill.day;
 
   const show = (row: Row, hour: number, el: Element) => setTip({ row, hour, anchor: anchorOf(el, box.current) });
 

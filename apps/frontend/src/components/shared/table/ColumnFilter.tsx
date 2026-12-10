@@ -1,5 +1,5 @@
 import { Filter } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 
 import {
   type ColumnFilterDef,
@@ -25,26 +25,36 @@ export function ColumnFilter({
   def,
   value,
   onChange,
+  children,
 }: {
   /** The column's name, as in its header */
   label: string;
   def: ColumnFilterDef;
   value: FilterValue | undefined;
   onChange: (value: FilterValue | undefined) => void;
+  /** A visible button's text, outside a table (a filter bar), instead of the funnel */
+  children?: ReactNode;
 }) {
   const active = isActiveFilter(value);
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Filtrer la colonne ${label}${active ? ' (filtre actif)' : ''}`}
-          className={cn('relative shrink-0 text-muted-foreground', active && 'bg-accent text-primary')}
-        >
-          <Filter className={cn('!size-4', active && 'fill-current')} aria-hidden />
-          {active && <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" aria-hidden />}
-        </Button>
+        {children ? (
+          <Button variant="outline" size="sm" className={cn(active && 'border-primary text-primary')}>
+            <Filter className={cn('!size-4', active && 'fill-current')} aria-hidden />
+            {children}
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Filtrer la colonne ${label}${active ? ' (filtre actif)' : ''}`}
+            className={cn('relative shrink-0 text-muted-foreground', active && 'bg-accent text-primary')}
+          >
+            <Filter className={cn('!size-4', active && 'fill-current')} aria-hidden />
+            {active && <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" aria-hidden />}
+          </Button>
+        )}
       </PopoverTrigger>
       {/* Fits its content between 18 and 28rem, never wider or taller than the room left on screen */}
       <PopoverContent
@@ -153,9 +163,13 @@ function ValueList({
   const type = (text: string) => {
     setSearch(text);
     // With boxes ticked, the text only narrows the list
-    if (!ticked.length) onChange(listFilterValue(def.options, [], text));
+    if (ticked.length) return;
+    const clean = text.trim();
+    // A typed value matches nothing until it is whole (« 90.12. » is no address yet)
+    if (def.typed) onChange(clean ? { type: 'enum', values: def.typed.valid(clean) ? [clean] : [], text } : undefined);
+    else onChange(listFilterValue(def.options, [], text));
   };
-  const withSearch = def.options.length > SEARCH_FROM;
+  const withSearch = !!def.typed || def.options.length > SEARCH_FROM;
   const shown = withSearch ? optionsContaining(def.options, search) : def.options;
   return (
     <>
@@ -174,11 +188,15 @@ function ValueList({
             className={cn(def.mono && 'font-mono')}
           />
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {contains
+            {contains && def.typed
+              ? def.typed.valid(contains)
+                ? `Filtré sur ${contains}`
+                : def.typed.hint
+              : contains
               ? `Toutes les valeurs contenant ce texte (${shown.length})`
               : ticked.length
                 ? `${ticked.length} valeur${ticked.length > 1 ? 's' : ''} cochée${ticked.length > 1 ? 's' : ''}`
-                : 'Tapez un texte ou cochez des valeurs'}
+                : (def.typed?.hint ?? 'Tapez un texte ou cochez des valeurs')}
           </p>
         </div>
       )}

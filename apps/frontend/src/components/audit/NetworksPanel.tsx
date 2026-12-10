@@ -1,6 +1,7 @@
 import { Network } from 'lucide-react';
 
 import type { AuditStats } from '../../lib/audit';
+import { valuesFor } from '../../lib/audit-filters';
 import { cn, formatLongDate } from '../../lib/utils';
 import { Section } from '../shared/Section';
 import { StatusBadge } from '../shared/StatusBadge';
@@ -12,10 +13,9 @@ const link =
 
 /**
  * The networks used over the scope (an IPv6 box changes its address daily: its /64 stays), with
- * who used them; a network never seen before is marked. A network or a name narrows the dashboard.
+ * who used them; a network never seen before is marked. A network or a name adds to the filters.
  */
 export function NetworksPanel({ networks, drill }: { networks: AuditStats['networks']; drill: Drill }) {
-  const chosen = drill.scope.network?.network;
 
   return (
     <Section icon={Network} title="Réseaux" flush>
@@ -24,7 +24,7 @@ export function NetworksPanel({ networks, drill }: { networks: AuditStats['netwo
       ) : (
         <ul className="divide-y divide-border border-t border-border">
           {networks.map((n) => {
-            const isChosen = chosen === n.network;
+            const isChosen = valuesFor(drill.filters, 'ipAddress').includes(n.network);
             return (
               <li key={n.network} className={cn('flex items-start gap-3 px-5 py-3 sm:px-6', isChosen && 'bg-muted/60')}>
                 <div className="min-w-0 flex-1">
@@ -33,7 +33,7 @@ export function NetworksPanel({ networks, drill }: { networks: AuditStats['netwo
                       type="button"
                       className={cn(link, 'font-mono text-sm')}
                       aria-pressed={isChosen}
-                      onClick={() => drill.setNetwork(isChosen ? null : { network: n.network, ips: n.ips })}
+                      onClick={() => drill.toggle('ipAddress', n.network)}
                       aria-label={`Filtrer sur le réseau ${n.network}`}
                       title={n.ips.join(', ')}
                     >
@@ -45,7 +45,12 @@ export function NetworksPanel({ networks, drill }: { networks: AuditStats['netwo
                     {n.users.map((u, i) => (
                       <span key={u.id}>
                         {i > 0 && ', '}
-                        <button type="button" className={link} onClick={() => drill.setUser(u)}>
+                        <button
+                          type="button"
+                          className={link}
+                          aria-pressed={valuesFor(drill.filters, 'user').includes(u.id)}
+                          onClick={() => drill.toggle('user', u.id)}
+                        >
                           {u.name}
                         </button>
                       </span>

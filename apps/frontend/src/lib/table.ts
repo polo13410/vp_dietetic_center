@@ -26,7 +26,11 @@ export type FilterType = FilterValue['type'];
 export type ColumnFilterDef =
   | { type: 'text'; placeholder?: string }
   /** `mono`: the table shows these values in monospace (IP addresses), the list does too */
-  | { type: 'enum'; options: readonly Option[]; mono?: boolean }
+  /**
+   * `typed`: a text it accepts is itself the value (an IP network), instead of « contient »;
+   * `hint` says what to type
+   */
+  | { type: 'enum'; options: readonly Option[]; mono?: boolean; typed?: { valid: (text: string) => boolean; hint: string } }
   | { type: 'date' }
   | { type: 'number'; unit?: string; integer?: boolean };
 

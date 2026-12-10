@@ -16,6 +16,7 @@ import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { devLoginImport } from './modules/auth/dev-login/dev-login.module';
+import { ChartsModule } from './modules/charts/charts.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { GoogleCalendarModule } from './modules/google-calendar/google-calendar.module';
@@ -81,6 +82,7 @@ import { PrismaModule } from './prisma/prisma.module';
     SearchModule,
     DashboardModule,
     AuditModule,
+    ChartsModule,
   ],
   controllers: [AppController],
   providers: [

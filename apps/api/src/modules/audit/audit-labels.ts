@@ -24,5 +24,6 @@ export const AUDIT_LABELS = {
     preferences: 'Préférences d’affichage',
     security_signal: 'Signal de sécurité',
     audit_log: 'Journal d’accès',
+    chart: 'Graphique',
   } as Record<string, string>,
 };

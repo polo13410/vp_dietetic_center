@@ -109,14 +109,14 @@ export class AuditService {
     return rows.map((r) => r.ipAddress!);
   }
 
-  /** The devices the journal holds, each once (latest user agent and user seen), to filter it by them. */
-  async devices(): Promise<{ id: string; label: string; user: string }[]> {
+  /** The devices the journal holds (or these ones), each once (latest user agent and user seen), to filter it by them. */
+  async devices(ids?: string[]): Promise<{ id: string; label: string; user: string }[]> {
     // DISTINCT ON in SQL: Prisma's `distinct` would load every row of the journal and dedupe in memory.
     // shortcut: still scans the whole journal, fine for a few practitioners; past that, limit it to a period
     const rows = await this.prisma.$queryRaw<{ id: string; userAgent: string | null; firstName: string; lastName: string }[]>`
       SELECT DISTINCT ON (a.device_id) a.device_id AS id, a.user_agent AS "userAgent", u.first_name AS "firstName", u.last_name AS "lastName"
       FROM audit_log a JOIN "user" u ON u.id = a.user_id
-      WHERE a.device_id IS NOT NULL
+      WHERE a.device_id IS NOT NULL AND (${!ids} OR a.device_id = ANY(${ids ?? []}::text[]))
       ORDER BY a.device_id, a.created_at DESC`;
     return rows
       .map((r) => ({ id: r.id, label: deviceLabel(r.userAgent), user: `${r.firstName} ${r.lastName}` }))

@@ -57,4 +57,6 @@ export class AuditQueryDto {
   ips?: string[];
   /** Part of an IP address (« 2a01:cb15 »): every address containing it */
   @IsOptional() @Matches(/^[0-9a-f.:]{1,45}$/i) ipContains?: string;
+  /** Device ids, as GET /audit-logs/devices gives them */
+  @IsOptional() @toArray() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) deviceIds?: string[];
 }

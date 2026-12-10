@@ -1,58 +1,66 @@
 import { Network } from 'lucide-react';
 
 import type { AuditStats } from '../../lib/audit';
-import { formatLongDate } from '../../lib/utils';
+import { cn, formatLongDate } from '../../lib/utils';
 import { Section } from '../shared/Section';
 import { StatusBadge } from '../shared/StatusBadge';
-import { Button } from '../ui/button';
 
-import type { OpenJournal } from './AuditSurveillance';
+import type { Drill } from './AuditSurveillance';
+
+const link =
+  'rounded-sm text-left underline-offset-2 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /**
- * The networks used over the period (an IPv6 box changes its address daily: its /64 stays),
- * with who used them; a network never seen before is marked.
+ * The networks used over the scope (an IPv6 box changes its address daily: its /64 stays), with
+ * who used them; a network never seen before is marked. A network or a name narrows the dashboard.
  */
-export function NetworksPanel({ networks, openJournal }: { networks: AuditStats['networks']; openJournal: OpenJournal }) {
+export function NetworksPanel({ networks, drill }: { networks: AuditStats['networks']; drill: Drill }) {
+  const chosen = drill.scope.network?.network;
+
   return (
     <Section icon={Network} title="Réseaux" flush>
       {networks.length === 0 ? (
         <p className="px-5 pb-5 text-base text-muted-foreground sm:px-6">Aucun réseau sur cette période</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-base">
-            <thead>
-              <tr className="border-y border-border bg-muted text-left text-sm text-muted-foreground">
-                <th className="py-2 pl-5 pr-3 font-medium">Réseau</th>
-                <th className="px-3 py-2 font-medium">Utilisateurs</th>
-                <th className="px-3 py-2 text-right font-medium">Entrées</th>
-                <th className="py-2 pl-3 pr-5 font-medium">Vu la 1re fois</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {networks.map((n) => (
-                <tr key={n.network}>
-                  <td className="py-2 pl-3 pr-3">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="font-mono text-xs"
-                      onClick={() => openJournal({ ipAddress: { type: 'enum', values: n.ips } })}
-                      aria-label={`Voir les accès depuis le réseau ${n.network}`}
+        <ul className="divide-y divide-border border-t border-border">
+          {networks.map((n) => {
+            const isChosen = chosen === n.network;
+            return (
+              <li key={n.network} className={cn('flex items-start gap-3 px-5 py-3 sm:px-6', isChosen && 'bg-muted/60')}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className={cn(link, 'font-mono text-sm')}
+                      aria-pressed={isChosen}
+                      onClick={() => drill.setNetwork(isChosen ? null : { network: n.network, ips: n.ips })}
+                      aria-label={`Filtrer sur le réseau ${n.network}`}
+                      title={n.ips.join(', ')}
                     >
                       {n.network}
-                    </Button>
-                    {n.isNew && <StatusBadge status="new" label="Nouveau" tone="warning" className="ml-1" />}
-                  </td>
-                  <td className="px-3 py-2 text-sm">{n.users.map((u) => u.name).join(', ')}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{n.accesses}</td>
-                  <td className="whitespace-nowrap py-2 pl-3 pr-5 text-sm text-muted-foreground">
+                    </button>
+                    {n.isNew && <StatusBadge status="new" label="Nouveau" tone="warning" />}
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {n.users.map((u, i) => (
+                      <span key={u.id}>
+                        {i > 0 && ', '}
+                        <button type="button" className={link} onClick={() => drill.setUser(u)}>
+                          {u.name}
+                        </button>
+                      </span>
+                    ))}
+                    {' · vu la 1re fois le '}
                     {formatLongDate(n.firstSeen, true)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </p>
+                </div>
+                <span className="pt-0.5 text-sm tabular-nums text-muted-foreground">
+                  {n.accesses.toLocaleString('fr-FR')} entrées
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </Section>
   );

@@ -78,9 +78,19 @@ const EMPTY: AuditStats = {
   topPatients: [],
 };
 
+/** Every day of the asked period, as the API gives them, with the fixture's counts where it has some. */
+function withDays(stats: AuditStats, { from, to }: { from: string; to: string }): AuditStats {
+  const perDay: AuditStats['perDay'] = [];
+  for (let d = new Date(`${from}T12:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1)) {
+    const day = d.toISOString().slice(0, 10);
+    perDay.push(stats.perDay.find((p) => p.day === day) ?? { day, counts: {} });
+  }
+  return { ...stats, perDay };
+}
+
 function serve(stats: AuditStats, signals: SecuritySignal[] | null) {
-  api.get.mockImplementation(async (url: string) => {
-    if (url === '/audit-logs/stats') return { data: stats };
+  api.get.mockImplementation(async (url: string, config?: { params: { from: string; to: string } }) => {
+    if (url === '/audit-logs/stats') return { data: stats.perDay.length ? withDays(stats, config!.params) : stats };
     if (url === '/audit-logs/signals') return signals ? { data: signals } : Promise.reject(new Error('down'));
     if (url === '/audit-logs/signals/history') return { data: { data: [], meta: { total: 0, page: 1, totalPages: 0 } } };
     if (url === '/users') return { data: [] };
@@ -180,40 +190,65 @@ describe('AuditSurveillance', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('vous devrez vous reconnecter');
   });
 
-  it('opens the journal filtered on what was clicked', async () => {
+  it('narrows the whole dashboard to a day, a user or a network, then opens the journal on that scope', async () => {
     const { user, openJournal } = renderTab();
-    const signalCard = (await screen.findByText(/nouvel appareil/i)).closest('li')!;
     await screen.findByText('#1a2b3c4d');
 
-    await user.click(within(signalCard).getByRole('button', { name: 'Voir dans le journal' }));
-    expect(openJournal).toHaveBeenLastCalledWith({
-      user: { type: 'enum', values: ['u2'] },
-      createdAt: { type: 'date', from: '2026-12-08', to: '2026-12-08' },
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Voir les accès de Claire Martin' }));
-    expect(openJournal).toHaveBeenLastCalledWith({ user: { type: 'enum', values: ['u2'] } });
-
-    await user.click(screen.getByRole('button', { name: 'Voir les accès depuis le réseau 90.2.0.0/24' }));
-    expect(openJournal).toHaveBeenLastCalledWith({ ipAddress: { type: 'enum', values: ['90.2.0.7', '90.2.0.9'] } });
-
+    await user.click(screen.getByRole('button', { name: 'Filtrer sur Claire Martin' }));
+    await waitFor(() => expect(statsCalls()).toContainEqual({ from: '2026-11-11', to: '2026-12-10', userId: 'u2' }));
+    await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
+    await waitFor(() =>
+      expect(statsCalls()).toContainEqual({ from: '2026-11-11', to: '2026-12-10', userId: 'u2', network: '90.2.0.0/24' }),
+    );
+    // The day narrows the figures; the timeline keeps the period
     await user.click(screen.getByRole('button', { name: /accès du 9 décembre/ }));
-    expect(openJournal).toHaveBeenLastCalledWith({ createdAt: { type: 'date', from: '2026-12-09', to: '2026-12-09' } });
+    await waitFor(() =>
+      expect(statsCalls()).toContainEqual({ from: '2026-12-09', to: '2026-12-09', userId: 'u2', network: '90.2.0.0/24' }),
+    );
+    const filters = screen.getByRole('list', { name: 'Filtres' });
+    expect(filters).toHaveTextContent('Jour9 décembre');
+    expect(filters).toHaveTextContent('UtilisateurClaire Martin');
 
-    await user.click(screen.getByRole('button', { name: 'Voir les accès au dossier #1a2b3c4d' }));
+    await user.click(within(filters.parentElement!).getByRole('button', { name: /Voir dans le journal/ }));
     expect(openJournal).toHaveBeenLastCalledWith({
-      patientId: { type: 'text', value: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' },
+      createdAt: { type: 'date', from: '2026-12-09', to: '2026-12-09' },
+      user: { type: 'enum', values: ['u2'] },
+      ipAddress: { type: 'enum', values: ['90.2.0.7', '90.2.0.9'] },
     });
+    await user.click(screen.getByRole('button', { name: 'Voir les accès au dossier #1a2b3c4d' }));
+    expect(openJournal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ patientId: { type: 'text', value: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' } }),
+    );
 
-    await user.click(screen.getByRole('button', { name: 'lundi 9 h : 12 accès' }));
-    expect(openJournal).toHaveBeenLastCalledWith({ createdAt: { type: 'date', from: '2026-11-11', to: '2026-12-10' } });
+    await user.click(screen.getByRole('button', { name: 'Retirer le filtre utilisateur Claire Martin' }));
+    expect(filters).not.toHaveTextContent('Claire Martin');
+    await user.click(screen.getByRole('button', { name: 'Tout effacer' }));
+    expect(screen.queryByRole('button', { name: 'Tout effacer' })).not.toBeInTheDocument();
   });
 
-  it('shows « — » for a change that cannot be computed', async () => {
+  it('opens the journal on the entries a figure counts', async () => {
+    const { user, openJournal } = renderTab();
+    await user.click(await screen.findByRole('button', { name: /Codes refusés/ }));
+    expect(openJournal).toHaveBeenLastCalledWith({
+      createdAt: { type: 'date', from: '2026-11-11', to: '2026-12-10' },
+      action: { type: 'enum', values: ['LOGIN_FAILED'] },
+    });
+  });
+
+  it('ends the hours on the period’s last day: dates up to 7 days, weekdays on average beyond', async () => {
+    const { user } = renderTab();
+    // 30 days: the Monday 9 h cell (12 accesses over 4 Mondays)
+    expect(await screen.findByRole('img', { name: 'les lundis 9 h : 3 accès en moyenne' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '7 j' }));
+    // 7 days: Monday is the 7th; today, the 10th, is the last row
+    expect(await screen.findByRole('button', { name: 'lundi 7 décembre 9 h : 12 accès' })).toBeInTheDocument();
+  });
+
+  it('shows the previous figure when no change can be computed', async () => {
     renderTab();
-    const tile = (await screen.findByText('Dossiers distincts')).closest('div')!;
-    expect(tile).toHaveTextContent('—');
-    expect((await screen.findByText('Accès')).closest('div')!).toHaveTextContent('+20 %');
+    const tile = (await screen.findByText('Dossiers distincts')).closest('button')!;
+    expect(tile).toHaveTextContent('0vs les 30 jours précédents');
+    expect((await screen.findByText('Accès')).closest('button')!).toHaveTextContent('+20 %');
   });
 
   it('shows empty states for an empty period', async () => {

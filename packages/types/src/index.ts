@@ -1161,6 +1161,15 @@ export const PATIENT_LAYOUTS = {
     { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
     { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
   ],
+  // The admin's security dashboard (Journal d’accès › Surveillance): not a patient's file, same grid
+  audit: [
+    { id: 'activity', title: 'Activité par jour', sizes: NOT_SMALL, size: 'L', hidden: false, hideable: true },
+    { id: 'topPatients', title: 'Dossiers les plus consultés', sizes: ANY_SIZE, size: 'S', hidden: false, hideable: true },
+    { id: 'heatmap', title: 'Heures d’activité', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'networks', title: 'Réseaux', sizes: ANY_SIZE, size: 'M', hidden: false, hideable: true },
+    { id: 'users', title: 'Utilisateurs', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+    { id: 'history', title: 'Historique des actions', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
+  ],
 } as const satisfies Record<string, readonly LayoutBlockDef[]>;
 
 export type LayoutTab = keyof typeof PATIENT_LAYOUTS;

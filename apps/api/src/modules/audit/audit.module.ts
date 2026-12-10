@@ -7,13 +7,14 @@ import { AuditController } from './audit.controller';
 import { AuditInterceptor } from './audit.interceptor';
 import { AuditService } from './audit.service';
 import { SignalsService } from './signals.service';
+import { StatsService } from './stats.service';
 
 /** The audit trail: every route marked @Audited is recorded by the global interceptor. */
 @Global()
 @Module({
   imports: [AuthModule],
   controllers: [AuditController],
-  providers: [AuditService, SignalsService, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
+  providers: [AuditService, SignalsService, StatsService, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
   exports: [AuditService],
 })
 export class AuditModule {}

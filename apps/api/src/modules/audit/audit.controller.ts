@@ -13,6 +13,8 @@ import { AuditService } from './audit.service';
 import { Audited } from './audited.decorator';
 import { SignalAckDto } from './signal-ack.dto';
 import { SignalsService } from './signals.service';
+import { StatsQueryDto } from './stats-query.dto';
+import { StatsService } from './stats.service';
 
 @ApiTags('audit')
 @ApiBearerAuth()
@@ -22,6 +24,7 @@ export class AuditController {
   constructor(
     private readonly service: AuditService,
     private readonly signalsService: SignalsService,
+    private readonly statsService: StatsService,
   ) {}
 
   @Get()
@@ -40,6 +43,13 @@ export class AuditController {
   @ApiOperation({ summary: 'Appareils présents dans le journal (filtre, admin)' })
   devices() {
     return this.service.devices();
+  }
+
+  @Get('stats')
+  @Audited({ action: AuditAction.READ, entity: 'audit_log' })
+  @ApiOperation({ summary: 'Statistiques de la période et de la précédente de même durée (admin)' })
+  stats(@Query() query: StatsQueryDto) {
+    return this.statsService.stats(query.from, query.to);
   }
 
   // Not @Audited: called each time the app opens; the stats route writes the READ entry of the screen

@@ -120,6 +120,10 @@ export class AuthService {
 
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: stored.userId } });
     if (!user.isActive) throw new UnauthorizedException('Compte désactivé');
+    // Issued before her sessions were cut (e.g. a refresh racing the cut-off): refused too
+    if (user.sessionsRevokedAt && stored.createdAt <= user.sessionsRevokedAt) {
+      throw new UnauthorizedException('Refresh token invalide ou expiré');
+    }
 
     return this.login(user, ipAddress, userAgent, stored.expiresAt, stored.deviceId ?? undefined);
   }

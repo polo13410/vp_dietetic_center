@@ -83,6 +83,21 @@ describe('AuthService sessions', () => {
     expect((await service.refreshTokens('raw-token')).deviceId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('refuses a refresh token issued before her sessions were cut, not one issued after', async () => {
+    const cut = new Date('2026-11-20T07:30:00Z');
+    const stored = { id: 'rt1', userId: user.id, expiresAt: new Date('2026-11-20T18:00:00Z'), revokedAt: null, deviceId: 'dev-1' };
+    mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ ...user, sessionsRevokedAt: cut });
+
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: new Date('2026-11-20T07:29:59Z') });
+    await expect(service.refreshTokens('raw-token')).rejects.toThrow(new UnauthorizedException('Refresh token invalide ou expiré'));
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: cut });
+    await expect(service.refreshTokens('raw-token')).rejects.toThrow(UnauthorizedException);
+    expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
+
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...stored, createdAt: new Date('2026-11-20T07:30:01Z') });
+    await expect(service.refreshTokens('raw-token')).resolves.toMatchObject({ deviceId: 'dev-1' });
+  });
+
   it('keeps the original end of session when refreshing', async () => {
     const sessionEnd = new Date('2026-11-20T18:00:00Z');
     vi.setSystemTime(new Date('2026-11-20T15:00:00Z'));

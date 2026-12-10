@@ -140,6 +140,8 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
       }
     }
 
+    // No activity in the baseline period (e.g. back after 97+ days): no profile, so no hour is unusual
+    const hasHourProfile = !!b && b.hourOfWeekShare.length === 168 && b.hourOfWeekShare.some((x) => x > 0);
     const labelsByDevice = new Map<string, Map<string, number>>();
     let prev: SignalEvent | undefined;
     for (const e of evs) {
@@ -149,13 +151,14 @@ export function evaluateSignals(events: SignalEvent[], baselines: Map<string, Ba
       const p = parisParts(e.createdAt);
 
       if (b && hasHistory(e.createdAt)) {
-        const knownDevice = e.deviceId ? b.devices.has(e.deviceId) : b.labels.has(label);
+        // Device ids are recent: with none in the baseline yet, the label decides, or every device would look new
+        const knownDevice = e.deviceId && b.devices.size ? b.devices.has(e.deviceId) : b.labels.has(label);
         if (!knownDevice) add('new_device', `new_device:${userId}:${e.deviceId ?? label}`, e, { detail: label });
         else if (network && !b.networks.has(network)) add('new_network', `new_network:${userId}:${network}`, e, { detail: network });
 
         const weekday = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;
         const share = b.hourOfWeekShare[weekday * 24 + p.hour] ?? 0;
-        if (share < OFF_HOURS_SHARE) {
+        if (hasHourProfile && share < OFF_HOURS_SHARE) {
           const hh = String(p.hour).padStart(2, '0');
           add('off_hours', `off_hours:${userId}:${p.day}:${hh}`, e, { usual: Math.round(share * 1000) / 10, detail: `${hh} h` });
         }

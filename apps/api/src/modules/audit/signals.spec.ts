@@ -57,6 +57,7 @@ describe('evaluateSignals', () => {
       to: new Date('2026-12-08T23:00:00Z'),
     });
     expect(run([fail(0), fail(30), fail(61)], null, 'failed_2fa')).toEqual([]);
+    expect(run([fail(0), fail(30), fail(60)], null, 'failed_2fa')).toEqual([]);
   });
 
   it('volume: distinct patients in one hour above max(3 × peak, 20)', () => {
@@ -79,6 +80,15 @@ describe('evaluateSignals', () => {
     expect(run([ev({ deviceId: null })], baseline(), 'new_device')).toEqual([]);
     const recent = baseline({ firstSeen: new Date(T0.getTime() - 13 * 24 * 60 * MIN) });
     expect(run([ev({ deviceId: 'd2' })], recent, 'new_device')).toEqual([]);
+    const exactly14 = baseline({ firstSeen: new Date(T0.getTime() - 14 * 24 * 60 * MIN) });
+    expect(run([ev({ deviceId: 'd2' })], exactly14, 'new_device')).toHaveLength(1);
+  });
+
+  it('new_device: without device ids in the baseline yet (rollout), the label decides', () => {
+    const rollout = baseline({ devices: new Set() });
+    expect(run([ev({ deviceId: 'd2' })], rollout, 'new_device')).toEqual([]);
+    expect(run([ev({ deviceId: 'd2', ipAddress: '88.1.2.3' })], rollout, 'new_network')).toMatchObject([{ level: 'info' }]);
+    expect(run([ev({ deviceId: 'd2', userAgent: FIREFOX_LINUX })], rollout, 'new_device')).toHaveLength(1);
     expect(run([ev({ deviceId: 'd2' })], null, 'new_device')).toEqual([]);
   });
 
@@ -94,6 +104,7 @@ describe('evaluateSignals', () => {
     expect(signals).toHaveLength(1);
     expect(signals[0]).toMatchObject({ key: 'two_networks:u1:2026-12-08:77.130.249.0/24|88.1.2.0/24', level: 'info' });
     expect(run([ev(), ev({ ipAddress: '88.1.2.3', createdAt: at(11) })], null, 'two_networks')).toEqual([]);
+    expect(run([ev(), ev({ ipAddress: '88.1.2.3', createdAt: at(10) })], null, 'two_networks')).toEqual([]);
     expect(run([ev(), ev({ ipAddress: '2a01:cb15:58d:900::1', createdAt: at(2) })], null, 'two_networks')).toEqual([]);
   });
 
@@ -111,6 +122,9 @@ describe('evaluateSignals', () => {
     const signals = run([ev(), ev({ createdAt: at(20) })], baseline({ hourOfWeekShare: share }), 'off_hours');
     expect(signals).toHaveLength(1);
     expect(signals[0]).toMatchObject({ key: 'off_hours:u1:2026-12-08:10', level: 'info', at: T0 });
+    // No activity profile (nothing in the baseline period): no hour is unusual
+    expect(run([ev()], baseline({ hourOfWeekShare: Array<number>(168).fill(0) }), 'off_hours')).toEqual([]);
+    expect(run([ev()], baseline({ hourOfWeekShare: [] }), 'off_hours')).toEqual([]);
     share[24 + 10] = 0.02;
     expect(run([ev()], baseline({ hourOfWeekShare: share }), 'off_hours')).toEqual([]);
     // Monday 00:30 in Paris is Sunday 23:30 UTC: index 0
@@ -136,8 +150,8 @@ describe('evaluateSignals', () => {
       ev({ ipAddress: '88.9.9.9', createdAt: at(3) }),
       ev({ action: AuditAction.UPDATE, entity: 'user', createdAt: at(4) }),
     ];
-    const keys = () => run(events).map((s) => s.key);
-    expect(keys().length).toBeGreaterThan(0);
-    expect(keys()).toEqual(keys());
+    const keys = (input: SignalEvent[]) => run(input).map((s) => s.key);
+    expect(keys(events).length).toBeGreaterThan(0);
+    expect(keys([...events].reverse())).toEqual(keys(events));
   });
 });

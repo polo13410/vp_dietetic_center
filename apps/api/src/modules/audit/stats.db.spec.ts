@@ -97,6 +97,19 @@ describe.skipIf(!url)('stats on a real database', () => {
     expect(stats.heatmap[0 * 24 + 23]).toBeGreaterThanOrEqual(1);
   });
 
+  it('narrows every figure to one user or one network', async () => {
+    const mine = await service.stats('2026-12-01', '2026-12-07', { userId });
+    expect(mine.users.map((u) => u.id)).toEqual([userId]);
+    expect(mine.totals.accesses).toMatchObject({ value: 5, previous: 2 });
+
+    const v4 = await service.stats('2026-12-01', '2026-12-07', { userId, network: `${net}.0/24` });
+    expect(v4.networks.map((n) => n.network)).toEqual([`${net}.0/24`]);
+    expect(v4.totals.accesses.value).toBe(4);
+    // The /64 keeps its first sighting from before the period
+    const v6only = await service.stats('2026-12-01', '2026-12-07', { network: `${v6}::/64` });
+    expect(v6only.networks).toEqual([expect.objectContaining({ network: `${v6}::/64`, isNew: false })]);
+  });
+
   it('counts the totals of both periods', async () => {
     // Only this test's rows on a period of its own: nobody else writes in 2025-06
     const stats = await service.stats('2025-06-01', '2025-06-01');

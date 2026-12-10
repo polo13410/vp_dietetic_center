@@ -41,6 +41,8 @@ interface CustomizableGridProps<T extends LayoutTab> {
   blocks: { [K in LayoutBlockId<T>]?: GridBlock };
   /** Offers « Personnaliser »; otherwise her layout is only applied */
   customizable?: boolean;
+  /** Where her layout applies, said while arranging (default: every patient's file) */
+  scope?: string;
   className?: string;
 }
 
@@ -60,6 +62,7 @@ export function CustomizableGrid<T extends LayoutTab>({
   profile,
   blocks: content,
   customizable = true,
+  scope = 'Cette disposition vaut pour tous vos patients.',
   className,
 }: CustomizableGridProps<T>) {
   const layout = useLayout(tab);
@@ -83,6 +86,7 @@ export function CustomizableGrid<T extends LayoutTab>({
         profile={profile}
         contentOf={contentOf}
         className={className}
+        scope={scope}
         doneButton={doneButton}
         onDone={() => {
           layout.flush();
@@ -129,6 +133,7 @@ function EditGrid({
   profile,
   contentOf,
   className,
+  scope,
   doneButton,
   onDone,
 }: {
@@ -136,6 +141,7 @@ function EditGrid({
   profile: GridProfile;
   contentOf: (id: string) => GridBlock | undefined;
   className?: string;
+  scope: string;
   doneButton: React.RefObject<HTMLButtonElement | null>;
   onDone: () => void;
 }) {
@@ -185,8 +191,7 @@ function EditGrid({
     <div className={cn('space-y-3', className)} role="region" aria-label="Personnaliser l’onglet">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-primary/50 bg-accent/40 px-4 py-3">
         <p className="min-w-0 flex-1 text-base">
-          Déplacez les blocs avec la poignée, choisissez leur largeur ou masquez-les. Cette disposition vaut pour
-          tous vos patients.
+          Déplacez les blocs avec la poignée, choisissez leur largeur ou masquez-les. {scope}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={layout.reset}>
@@ -308,7 +313,7 @@ function SortableBlock({
       <div inert aria-hidden className="pointer-events-none mt-2 max-h-64 select-none overflow-hidden opacity-80">
         {content.available === false ? (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-            Rien à afficher pour ce patient : le bloc apparaîtra quand il y aura des données.
+            Rien à afficher pour l’instant : le bloc apparaîtra quand il y aura des données.
           </p>
         ) : (
           content.render()

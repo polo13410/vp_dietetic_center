@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyTableView, compact, dayOf, instantsOf, isActiveFilter, matchesFilter, nextSort } from './table';
+import {
+  applyTableView,
+  compact,
+  containsOf,
+  dayOf,
+  instantsOf,
+  isActiveFilter,
+  listFilterValue,
+  matchesFilter,
+  matchesNothing,
+  nextSort,
+} from './table';
 
 describe('nextSort', () => {
   const byDate = { key: 'startAt', dir: 'asc' } as const;
@@ -95,5 +106,44 @@ describe('applyTableView', () => {
       amount: { type: 'number', min: 20 },
     });
     expect(kept.map((r) => r.id)).toEqual(['1', '3']);
+  });
+});
+
+describe('list filter with a text', () => {
+  const ips = ['2a01:cb15:4fb::1', '2a01:cb15:58d::2', '77.130.249.59'].map((v) => ({ value: v, label: v }));
+  const statuses = [
+    { value: 'PAID', label: 'Payée' },
+    { value: 'DUE', label: 'À régler' },
+  ];
+
+  it('with nothing ticked, keeps every value whose label contains the text', () => {
+    const filter = listFilterValue(ips, [], '2A01:CB15')!;
+    expect(filter).toEqual({ type: 'enum', values: ['2a01:cb15:4fb::1', '2a01:cb15:58d::2'], text: '2A01:CB15' });
+    expect(matchesFilter('2a01:cb15:58d::2', filter)).toBe(true);
+    expect(matchesFilter('77.130.249.59', filter)).toBe(false);
+    expect(containsOf(filter)).toBe('2A01:CB15');
+  });
+
+  it('reads the label, accents ignored, and gives back the values', () => {
+    expect(listFilterValue(statuses, [], 'regler')).toEqual({ type: 'enum', values: ['DUE'], text: 'regler' });
+  });
+
+  it('lets ticked values win over the text, OR-ed together', () => {
+    const filter = listFilterValue(ips, ['77.130.249.59'], '2a01')!;
+    expect(filter).toEqual({ type: 'enum', values: ['77.130.249.59'] });
+    expect(containsOf(filter)).toBeUndefined();
+  });
+
+  it('is off with neither text nor ticks', () => {
+    expect(listFilterValue(ips, [], '  ')).toBeUndefined();
+  });
+
+  it('keeps every row out when the text matches no value', () => {
+    const filter = listFilterValue(ips, [], 'zzz')!;
+    expect(isActiveFilter(filter)).toBe(true);
+    expect(matchesFilter('77.130.249.59', filter)).toBe(false);
+    expect(matchesNothing({ ip: filter })).toBe(true);
+    expect(matchesNothing({ ip: listFilterValue(ips, [], '77') })).toBe(false);
+    expect(applyTableView([{ ip: '77.130.249.59' }], { ip: { sortValue: (r) => r.ip } }, null, { ip: filter })).toEqual([]);
   });
 });

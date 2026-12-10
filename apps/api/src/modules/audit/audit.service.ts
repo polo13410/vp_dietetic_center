@@ -34,6 +34,8 @@ export interface AuditQuery {
   patientRef?: string;
   /** IP addresses */
   ips?: string[];
+  /** Part of an IP address */
+  ipContains?: string;
 }
 
 const USER = { select: { id: true, firstName: true, lastName: true, email: true, role: true } };
@@ -73,7 +75,7 @@ export class AuditService {
   /** The whole trail (admin), newest first unless sorted by another column. */
   async findAll(query: AuditQuery) {
     const { page = 1, limit = 50, userId, action, entity, patientId, from, to, sort = 'createdAt', dir = 'desc' } = query;
-    const { userIds, actions, entities, patientRef, ips } = query;
+    const { userIds, actions, entities, patientRef, ips, ipContains } = query;
     const and: Prisma.AuditLogWhereInput[] = [];
     if (userIds?.length) and.push({ userId: { in: userIds } });
     if (actions?.length) and.push({ action: { in: actions } });
@@ -81,6 +83,7 @@ export class AuditService {
     const ref = patientRef?.trim().replace(/^#/, '').toLowerCase();
     if (ref) and.push({ patientId: { startsWith: ref } });
     if (ips?.length) and.push({ ipAddress: { in: ips } });
+    if (ipContains) and.push({ ipAddress: { contains: ipContains, mode: 'insensitive' } });
 
     const where: Prisma.AuditLogWhereInput = {
       ...(userId ? { userId } : {}),

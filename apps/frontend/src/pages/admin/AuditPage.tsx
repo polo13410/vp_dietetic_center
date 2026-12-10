@@ -22,10 +22,13 @@ import { AUDIT_ACTIONS, AUDIT_ENTITIES, type AuditAction, type AuditEntry, patie
 import {
   type ColumnFilterDef,
   compact,
+  containsOf,
   type FilterValue,
   type Filters,
   instantsOf,
   listFilter,
+  matchesNothing,
+  NO_ROWS,
   textOf,
   valuesOf,
 } from '../../lib/table';
@@ -36,6 +39,7 @@ type Column = TableSortKey<'audit'>;
 /** What the journal's columns send to the API (ids, actions, references: nothing about patients). */
 function auditParams(filters: Filters<Column>) {
   const ref = textOf(filters.patientId)?.replace(/^#/, '');
+  const ip = ipContains(filters);
   return compact({
     ...instantsOf(filters.createdAt),
     userIds: valuesOf(filters.user),
@@ -43,8 +47,17 @@ function auditParams(filters: Filters<Column>) {
     entities: valuesOf(filters.entity),
     // Only what the API accepts: a reference is hexadecimal
     patientRef: ref && /^[0-9a-f-]{1,36}$/i.test(ref) ? ref : undefined,
-    ips: valuesOf(filters.ipAddress),
+    // « Contient » is matched by the API: the addresses holding it may be many, and new ones come in
+    ipContains: ip ?? undefined,
+    ips: ip === undefined ? valuesOf(filters.ipAddress) : undefined,
   });
+}
+
+/** The « contient » text of the IP filter; null when no address can hold it (the API would refuse it). */
+function ipContains(filters: Filters<Column>): string | null | undefined {
+  const text = containsOf(filters.ipAddress);
+  if (text === undefined) return undefined;
+  return /^[0-9a-f.:]{1,45}$/i.test(text) ? text : null;
 }
 
 /**
@@ -75,20 +88,24 @@ export default function AuditPage() {
     },
     entity: { type: 'enum', options: Object.entries(AUDIT_ENTITIES).map(([value, label]) => ({ value, label })) },
     patientId: { type: 'text', placeholder: '#1a2b3c4d' },
-    ipAddress: listFilter(ipAddresses),
+    ipAddress: listFilter(ipAddresses, true),
   };
 
+  // A list text matching no value, or no possible address: an empty list without asking the API
+  const nothing = matchesNothing({ ...sentFilters, ipAddress: undefined }) || ipContains(sentFilters) === null;
   const params = { ...auditParams(sentFilters), page: String(page), limit: '50', sort: sort.key, dir: sort.dir };
   const { data, isLoading } = useQuery({
-    queryKey: ['audit-logs', params],
+    queryKey: ['audit-logs', params, nothing],
     queryFn: async () =>
-      (
-        await api.get<{ data: AuditEntry[]; meta: { total: number; totalPages: number } }>('/audit-logs', {
-          params,
-          // Lists as `actions=READ&actions=EXPORT`
-          paramsSerializer: { indexes: null },
-        })
-      ).data,
+      nothing
+        ? NO_ROWS
+        : (
+            await api.get<{ data: AuditEntry[]; meta: { total: number; totalPages: number } }>('/audit-logs', {
+              params,
+              // Lists as `actions=READ&actions=EXPORT`
+              paramsSerializer: { indexes: null },
+            })
+          ).data,
     placeholderData: (previous) => previous,
     enabled: ready,
   });

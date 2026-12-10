@@ -1,7 +1,14 @@
 import { Filter } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
-import { type ColumnFilterDef, type FilterValue, isActiveFilter, matchesFilter } from '../../../lib/table';
+import {
+  type ColumnFilterDef,
+  containsOf,
+  type FilterValue,
+  isActiveFilter,
+  listFilterValue,
+  optionsContaining,
+} from '../../../lib/table';
 import { cn } from '../../../lib/utils';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
@@ -39,11 +46,16 @@ export function ColumnFilter({
           {active && <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" aria-hidden />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 space-y-3 text-base font-normal text-foreground">
-        <p className="text-sm font-medium text-muted-foreground">Filtrer : {label}</p>
+      {/* Fits its content between 18 and 28rem, never wider or taller than the room left on screen */}
+      <PopoverContent
+        align="start"
+        collisionPadding={8}
+        className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-max min-w-72 max-w-[min(28rem,var(--radix-popover-content-available-width))] flex-col gap-3 text-base font-normal text-foreground"
+      >
+        <p className="truncate text-sm font-medium text-muted-foreground">Filtrer : {label}</p>
         <FilterInput label={label} def={def} value={value} onChange={onChange} />
         {active && (
-          <Button variant="outline" size="sm" className="w-full" onClick={() => onChange(undefined)}>
+          <Button variant="outline" size="sm" className="w-full shrink-0" onClick={() => onChange(undefined)}>
             Effacer ce filtre
           </Button>
         )}
@@ -110,7 +122,11 @@ function FilterInput({
 /** Beyond this many choices, a field narrows the list as she types. */
 const SEARCH_FROM = 8;
 
-/** Boxes to tick, one per value; a long list (formulas, payers, addresses) gets a field to find one. */
+/**
+ * Boxes to tick, one per value. A long list (formulas, payers, addresses) gets a field on top:
+ * it narrows the boxes shown and, while nothing is ticked, filters by itself (« contient »:
+ * « 2a01:cb15 » keeps every address starting so). Ticked values win over the text.
+ */
 function ValueList({
   id,
   label,
@@ -124,37 +140,69 @@ function ValueList({
   value: FilterValue | undefined;
   onChange: (value: FilterValue | undefined) => void;
 }) {
-  const [search, setSearch] = useState('');
-  const ticked = value?.type === 'enum' ? value.values : [];
+  const contains = containsOf(value);
+  const [search, setSearch] = useState(contains ?? '');
+  // Cleared from outside (« Effacer ce filtre »): empty field
+  const cleared = value === undefined;
+  useEffect(() => {
+    if (cleared) setSearch('');
+  }, [cleared]);
+  const ticked = value?.type === 'enum' && !contains ? value.values : [];
   const toggle = (option: string, on: boolean) =>
-    onChange({ type: 'enum', values: on ? [...ticked, option] : ticked.filter((v) => v !== option) });
+    onChange(listFilterValue(def.options, on ? [...ticked, option] : ticked.filter((v) => v !== option), search));
+  const type = (text: string) => {
+    setSearch(text);
+    // With boxes ticked, the text only narrows the list
+    if (!ticked.length) onChange(listFilterValue(def.options, [], text));
+  };
   const withSearch = def.options.length > SEARCH_FROM;
-  const shown = withSearch ? def.options.filter((o) => matchesFilter(o.label, { type: 'text', value: search })) : def.options;
+  const shown = withSearch ? optionsContaining(def.options, search) : def.options;
   return (
     <>
       {withSearch && (
-        <>
+        <div className="shrink-0 space-y-1.5">
           <label htmlFor={id} className="sr-only">
-            Chercher parmi les valeurs de {label}
+            Chercher parmi les valeurs de {label}, ou filtrer sur ce texte
           </label>
-          <Input id={id} type="search" autoFocus placeholder="Chercher…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </>
+          <Input
+            id={id}
+            type="search"
+            autoFocus
+            placeholder="Contient…"
+            value={search}
+            onChange={(e) => type(e.target.value)}
+            className={cn(def.mono && 'font-mono')}
+          />
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {contains
+              ? `Toutes les valeurs contenant ce texte (${shown.length})`
+              : ticked.length
+                ? `${ticked.length} valeur${ticked.length > 1 ? 's' : ''} cochée${ticked.length > 1 ? 's' : ''}`
+                : 'Tapez un texte ou cochez des valeurs'}
+          </p>
+        </div>
       )}
-      <fieldset className="max-h-72 overflow-y-auto">
+      {/* The list scrolls on its own; the field and the button above and below stay in view */}
+      {/* min-w-0: a fieldset is as wide as its longest value by default, ellipses never show */}
+      <fieldset className="-mx-2 min-h-0 min-w-0 overflow-y-auto overscroll-contain border-y px-2 py-1">
         <legend className="sr-only">{label}</legend>
         {shown.map((option) => (
-          <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 hover:bg-accent">
+          <label
+            key={option.value}
+            title={option.label}
+            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent has-[:focus-visible]:bg-accent"
+          >
             <input
               type="checkbox"
               className="size-5 shrink-0 accent-primary"
               checked={ticked.includes(option.value)}
               onChange={(e) => toggle(option.value, e.target.checked)}
             />
-            <span className="min-w-0 break-words">{option.label}</span>
+            <span className={cn('min-w-0 truncate', def.mono && 'font-mono text-sm')}>{option.label}</span>
           </label>
         ))}
         {shown.length === 0 && (
-          <p className="px-1 py-2 text-sm text-muted-foreground">{def.options.length ? 'Aucune valeur ne correspond.' : 'Aucune valeur.'}</p>
+          <p className="px-2 py-2 text-sm text-muted-foreground">{def.options.length ? 'Aucune valeur ne correspond.' : 'Aucune valeur.'}</p>
         )}
       </fieldset>
     </>

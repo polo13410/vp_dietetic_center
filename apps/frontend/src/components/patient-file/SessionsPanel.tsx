@@ -277,7 +277,7 @@ function SessionTexts({ session }: { session: Consultation }) {
     ['Conseils diététiques', session.advice],
   ] as const;
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid grid-cards gap-4">
       {texts.map(([label, text]) => (
         <div key={label}>
           <p className="text-sm font-medium text-muted-foreground">{label}</p>

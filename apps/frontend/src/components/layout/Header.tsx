@@ -1,4 +1,4 @@
-import { LogOut, Search, Settings, User } from 'lucide-react';
+import { LogOut, Menu, Search, Settings, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { ThemeToggle } from '../ui/theme-toggle';
+
+import { OPEN_SIDEBAR_EVENT } from './Sidebar';
 
 export function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -33,7 +35,17 @@ export function Header() {
   }, [canSearch]);
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 lg:px-6">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 sm:px-4 lg:px-6">
+      {/* Phones have no icon rail: the menu opens from here */}
+      <button
+        type="button"
+        aria-label="Ouvrir le menu"
+        onClick={() => window.dispatchEvent(new Event(OPEN_SIDEBAR_EVENT))}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+      >
+        <Menu className="size-6" aria-hidden />
+      </button>
+
       {/* Search trigger (patients' data: not for admins) */}
       {canSearch && (
         <button

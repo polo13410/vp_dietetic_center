@@ -1,13 +1,12 @@
-import { Outlet, useLocation } from 'react-router';
+import { Outlet } from 'react-router';
 
 import { useThemeFromAccount } from '../../hooks/useMe';
 
 import { Header } from './Header';
-import { getPageWidth, PageShell } from './PageShell';
+import { PageShell } from './PageShell';
 import { Sidebar } from './Sidebar';
 
 export function AppLayout() {
-  const { pathname } = useLocation();
   useThemeFromAccount();
 
   // Only `main` scrolls; the page itself never does. `relative` makes `main` (and the frame
@@ -20,7 +19,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
         <main className="relative flex-1 overflow-y-auto overscroll-y-contain">
-          <PageShell width={getPageWidth(pathname)}>
+          <PageShell>
             <Outlet />
           </PageShell>
         </main>

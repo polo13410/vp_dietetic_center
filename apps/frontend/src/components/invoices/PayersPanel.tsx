@@ -98,7 +98,7 @@ export function PayersPanel() {
             }
           />
         ) : (
-          <ul className="grid gap-4 xl:grid-cols-2">
+          <ul className="grid grid-cards gap-4">
             {active.map((payer) => (
               <PayerCard
                 key={payer.id}

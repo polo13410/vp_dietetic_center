@@ -17,6 +17,8 @@ import {
   type Filters,
   instantsOf,
   listFilter,
+  matchesNothing,
+  NO_ROWS,
   textOf,
   valuesOf,
 } from '../../lib/table';
@@ -115,9 +117,10 @@ export function AppointmentsTable() {
   const columnFilters: Record<Column, ColumnFilterDef> = { ...COLUMN_FILTERS, formula: listFilter(formulaLabels) };
 
   const body: AppointmentSearchDto = { ...searchBody(sentFilters), page, limit: 20, sort: sort.key, dir: sort.dir };
+  const nothing = matchesNothing(sentFilters);
   const { data, isLoading } = useQuery({
-    queryKey: ['appointments', 'list', body],
-    queryFn: async () => (await api.post('/appointments/search', body)).data,
+    queryKey: ['appointments', 'list', body, nothing],
+    queryFn: async () => (nothing ? NO_ROWS : (await api.post('/appointments/search', body)).data),
     placeholderData: (previous) => previous,
     enabled: ready,
   });

@@ -74,7 +74,7 @@ export function PatientIdentityForm({ patient }: { patient: Patient }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-fields gap-4">
         {FIELDS.map((def) => (
           <IdentityField
             key={def.key}
@@ -118,7 +118,7 @@ function IdentityField({
       label={def.label}
       required={def.required}
       error={error}
-      className={def.multiline ? 'sm:col-span-2 lg:col-span-3' : undefined}
+      className={def.multiline ? 'col-span-full' : undefined}
     >
       {def.multiline ? (
         <Textarea rows={2} value={value} onChange={(e) => update(e.target.value)} onBlur={onBlur} />

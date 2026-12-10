@@ -116,7 +116,7 @@ export default function AppointmentDetailPage() {
           title="Rendez-vous"
           action={<StatusBadge status={appt.status} />}
         >
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <dl className="grid grid-fields gap-x-6 gap-y-4">
             <Info label="Patient">
               {isAssistant ? (
                 name

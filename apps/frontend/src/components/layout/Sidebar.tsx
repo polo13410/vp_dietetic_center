@@ -39,6 +39,9 @@ const ROLE_LABELS: Record<string, string> = {
   ASSISTANTE: 'Assistante',
 };
 
+/** The header's « Menu » button (phones, where there is no rail) opens the sidebar with this event */
+export const OPEN_SIDEBAR_EVENT = 'sidebar:open';
+
 /** iPad landscape and desktop keep the full sidebar; narrower screens get an icon rail. */
 const WIDE_SCREEN = '(min-width: 1024px)';
 
@@ -65,8 +68,13 @@ export function Sidebar() {
       if (event.altKey && event.key === 's') toggle();
       if (event.key === 'Escape') setDrawerOpen(false);
     };
+    const open = () => setDrawerOpen(true);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener(OPEN_SIDEBAR_EVENT, open);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener(OPEN_SIDEBAR_EVENT, open);
+    };
   }, [toggle]);
 
   if (isWide) {
@@ -84,6 +92,7 @@ export function Sidebar() {
     <>
       <SidebarPanel
         expanded={false}
+        rail
         onToggle={toggle}
         toggleIcon={Menu}
         toggleLabel="Ouvrir le menu"
@@ -111,6 +120,8 @@ export function Sidebar() {
 interface SidebarPanelProps {
   expanded: boolean;
   overlay?: boolean;
+  /** The icon rail of narrow screens: none on a phone, the header's « Menu » opens the sidebar there */
+  rail?: boolean;
   onToggle: () => void;
   toggleIcon: LucideIcon;
   toggleLabel: string;
@@ -119,6 +130,7 @@ interface SidebarPanelProps {
 function SidebarPanel({
   expanded,
   overlay,
+  rail,
   onToggle,
   toggleIcon: ToggleIcon,
   toggleLabel,
@@ -133,7 +145,8 @@ function SidebarPanel({
       aria-label="Menu principal"
       className={cn(
         'flex shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200',
-        expanded ? 'w-64' : 'w-[76px]',
+        expanded ? 'w-64' : 'w-[4.75rem]',
+        rail && 'hidden sm:flex',
         overlay && 'fixed inset-y-0 left-0 z-50 w-72 shadow-xl',
       )}
     >

@@ -112,7 +112,7 @@ export function UserFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5" noValidate>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-fields gap-5">
             <Field label="Prénom" required error={errors.firstName?.message}>
               <Input {...register('firstName')} autoComplete="off" />
             </Field>

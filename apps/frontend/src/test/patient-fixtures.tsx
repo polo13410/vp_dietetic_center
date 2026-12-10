@@ -276,7 +276,7 @@ export function renderWithProviders(ui: ReactNode, path = '/'): RenderResult {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path={path} element={ui} />
+          <Route path={path.split('?')[0]} element={ui} />
           <Route path="*" element={<CurrentPath />} />
         </Routes>
       </MemoryRouter>

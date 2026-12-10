@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
 import { AppointmentFormDialog } from '../../components/appointments/AppointmentFormDialog';
-import { SignalsBanner } from '../../components/audit/SignalsBanner';
 import { useStartSession } from '../../components/patient-file/useStartSession';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
@@ -64,7 +63,6 @@ export default function DashboardPage() {
       />
 
       <div className="space-y-6">
-        <SignalsBanner />
         <Today appointments={data.todayAppointments} canStartSessions={isPractitioner} />
         {/* Follow-ups and invoices need the patients' files: the practitioner's */}
         {isPractitioner && (

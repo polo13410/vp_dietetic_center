@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from 'react-router';
 
 import { useThemeFromAccount } from '../../hooks/useMe';
+import { SignalsBanner } from '../audit/SignalsBanner';
 
 import { Header } from './Header';
 import { getPageWidth, PageShell } from './PageShell';
@@ -21,6 +22,8 @@ export function AppLayout() {
         <Header />
         <main className="relative flex-1 overflow-y-auto">
           <PageShell width={getPageWidth(pathname)}>
+            {/* Admins see unacknowledged security signals on every page but the one that lists them */}
+            {pathname !== '/admin/audit' && <SignalsBanner />}
             <Outlet />
           </PageShell>
         </main>

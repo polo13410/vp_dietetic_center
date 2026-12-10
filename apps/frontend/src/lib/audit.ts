@@ -48,6 +48,7 @@ export const AUDIT_ENTITIES: Record<string, string> = {
   preferences: 'Préférences d’affichage',
   security_signal: 'Signal de sécurité',
   audit_log: 'Journal d’accès',
+  chart: 'Graphique',
 };
 
 /** A patient shown as a reference, not a name (the admin does not see patients' identities). */

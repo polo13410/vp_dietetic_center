@@ -606,6 +606,76 @@ export interface CreateTaskDto {
 
 // ─── Audit ────────────────────────────────────────────────────────────────────
 
+// ─── Charts ───────────────────────────────────────────────────────────────────
+
+/** Steps of a time axis (Paris time). They are not dimension keys: `x=day` is a time axis. */
+export const CHART_TIME_BUCKETS = ['hour', 'day', 'week', 'month'] as const;
+export type ChartTimeBucket = (typeof CHART_TIME_BUCKETS)[number];
+
+/**
+ * Relative periods, kept as such in a chart so that it stays current; any other period is written
+ * « 2026-11-01..2026-11-30 ». The API keeps a copy (it cannot import this package at run time);
+ * a test checks both agree.
+ */
+export const CHART_RANGE_PRESETS = {
+  month: 'Mois en cours',
+  'last-month': 'Mois dernier',
+  '7d': '7 derniers jours',
+  '30d': '30 derniers jours',
+  '90d': '90 derniers jours',
+  year: 'Depuis le 1er janvier',
+} as const;
+export type ChartRangePreset = keyof typeof CHART_RANGE_PRESETS;
+
+const chartDay = (day: string, add: number) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + add)).toISOString().slice(0, 10);
+};
+
+/** The days (both included) of a preset or of « from..to », seen on `today` (a Paris day); null when unknown. */
+export function resolveChartRange(range: string, today: string): { from: string; to: string } | null {
+  const month = `${today.slice(0, 7)}-01`;
+  switch (range) {
+    case 'month':
+      return { from: month, to: today };
+    case 'last-month': {
+      const to = chartDay(month, -1);
+      return { from: `${to.slice(0, 7)}-01`, to };
+    }
+    case '7d':
+    case '30d':
+    case '90d':
+      return { from: chartDay(today, 1 - parseInt(range, 10)), to: today };
+    case 'year':
+      return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  }
+  const [from, to, ...rest] = range.split('..');
+  // A real calendar day only (« 2026-02-30 » is not one)
+  const isDay = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && chartDay(d, 0) === d;
+  return isDay(from) && isDay(to) && !rest.length ? { from, to } : null;
+}
+
+/** A measure or a dimension a chart can use, as GET /charts/sources/:source lists them. */
+export interface ChartSourceInfo {
+  label: string;
+  metrics: { key: string; label: string }[];
+  /** `filter`: the filter parameter a value can be added to (a click on a bar) */
+  dimensions: { key: string; label: string; filter?: string }[];
+}
+
+/**
+ * GET /charts/aggregate: ready to draw. `buckets` are the X values in order (time steps as keys:
+ * « 2026-12-01 », « 2026-12-01T14 », a week's Monday, « 2026-12 »), empty ones included; `series`
+ * the breakdown's values (none without one), each with a value per bucket. A key null: no value;
+ * `other`: « Autres », the values past the first ones.
+ */
+export interface ChartData {
+  range: { from: string; to: string };
+  buckets: { key: string | null; label: string; other?: true; total: number }[];
+  series: { key: string | null; label: string; other?: true; total: number; values: number[] }[];
+  total: number;
+}
+
 // ─── Common ───────────────────────────────────────────────────────────────────
 
 export interface PaginatedResponse<T> {

@@ -1,26 +1,43 @@
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { auditOrder, AuditService } from './audit.service';
+import { auditOrderSql, AuditService } from './audit.service';
 
-describe('auditOrder', () => {
+/** The SQL text and values of a $queryRaw call (a tagged template). */
+const sqlOf = (call: unknown[]) => Prisma.sql(call[0] as string[], ...call.slice(1));
+
+describe('auditOrderSql', () => {
   it('maps each column of the journal to its order, newest first among equals', () => {
-    expect(auditOrder('action', 'asc')[0]).toEqual({ action: 'asc' });
-    expect(auditOrder('entity', 'desc')[0]).toEqual({ entity: 'desc' });
-    expect(auditOrder('patientId', 'asc')[0]).toEqual({ patientId: { sort: 'asc', nulls: 'last' } });
-    expect(auditOrder('createdAt', 'asc')).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
-    expect(auditOrder('action', 'asc').slice(1)).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+    expect(auditOrderSql('action', 'asc').sql).toBe('a.action ASC, a.created_at DESC, a.id ASC');
+    expect(auditOrderSql('patientId', 'asc').sql).toBe('a.patient_id ASC NULLS LAST, a.created_at DESC, a.id ASC');
+    expect(auditOrderSql('ipAddress', 'desc').sql).toBe('a.ip_address DESC NULLS LAST, a.created_at DESC, a.id ASC');
+    expect(auditOrderSql('device', 'asc').sql).toBe('a.device_id ASC NULLS LAST, a.created_at DESC, a.id ASC');
+    expect(auditOrderSql('user', 'asc').sql).toBe('u.last_name ASC, u.first_name ASC, a.created_at DESC, a.id ASC');
+    expect(auditOrderSql('createdAt', 'asc').sql).toBe('a.created_at ASC, a.id ASC');
+    expect(auditOrderSql('createdAt', 'asc').values).toEqual([]);
   });
 });
 
 describe('AuditService', () => {
   const prisma = {
-    auditLog: { create: vi.fn(), count: vi.fn().mockResolvedValue(120), findMany: vi.fn().mockResolvedValue([]), groupBy: vi.fn() },
+    auditLog: { create: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
     $queryRaw: vi.fn(),
   };
   let service: AuditService;
+  let total: number;
+  let ids: string[];
+  const pageCall = () => sqlOf(prisma.$queryRaw.mock.calls.find((c) => !c[0].join('').includes('count(*)'))!);
+  const countCall = () => sqlOf(prisma.$queryRaw.mock.calls.find((c) => c[0].join('').includes('count(*)'))!);
 
   beforeEach(() => {
     vi.clearAllMocks();
+    total = 120;
+    ids = [];
+    // The count, then the ids of the page; Prisma gives the rows back in any order
+    prisma.$queryRaw.mockImplementation(async (strings: string[]) =>
+      strings.join('').includes('count(*)') ? [{ n: BigInt(total) }] : ids.map((id) => ({ id })),
+    );
+    prisma.auditLog.findMany.mockImplementation(async () => [...ids].reverse().map((id) => ({ id, userAgent: null })));
     service = new AuditService(prisma as any);
   });
 
@@ -31,81 +48,37 @@ describe('AuditService', () => {
     });
   });
 
-  it('lists the whole trail unfiltered, newest first, by page', async () => {
+  it('lists the whole trail unfiltered, newest first, by page: ids in SQL, then the rows in their order', async () => {
+    ids = ['b', 'a', 'c'];
     const result = await service.findAll({ page: 2, limit: 50 });
-    const args = prisma.auditLog.findMany.mock.calls[0][0];
-    expect(args.where).toEqual({});
-    expect(args).toMatchObject({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: 50, take: 50 });
+    const page = pageCall();
+    expect(page.sql).toContain('WHERE TRUE ORDER BY a.created_at DESC, a.id ASC LIMIT ? OFFSET ?');
+    expect(page.values).toEqual([50, 50]);
+    expect(countCall().sql).toBe('SELECT count(*) AS n FROM audit_log a WHERE TRUE');
+    expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['b', 'a', 'c'] } } });
+    expect(result.data.map((r) => r.id)).toEqual(['b', 'a', 'c']);
     expect(result.meta).toEqual({ total: 120, page: 2, limit: 50, totalPages: 3 });
+  });
+
+  it('asks no rows for an empty page', async () => {
+    total = 0;
+    expect((await service.findAll({})).data).toEqual([]);
+    expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
   });
 
   it('sorts by a column of the journal, then newest first', async () => {
     await service.findAll({ sort: 'user', dir: 'asc' });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].orderBy).toEqual([
-      { user: { lastName: 'asc' } },
-      { user: { firstName: 'asc' } },
-      { createdAt: 'desc' },
-      { id: 'asc' },
-    ]);
-    await service.findAll({ sort: 'ipAddress', dir: 'desc' });
-    expect(prisma.auditLog.findMany.mock.calls[1][0].orderBy[0]).toEqual({ ipAddress: { sort: 'desc', nulls: 'last' } });
+    expect(pageCall().sql).toContain('ORDER BY u.last_name ASC, u.first_name ASC, a.created_at DESC, a.id ASC');
   });
 
-  it('lists each address of the journal once', async () => {
-    prisma.auditLog.groupBy.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
-    await expect(service.ipAddresses()).resolves.toEqual(['10.0.0.1', '::1']);
-    expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['ipAddress'], where: { ipAddress: { not: null } } }));
-  });
-
-  it('filters by several users, actions, entities, a file reference and an IP', async () => {
-    await service.findAll({
-      userIds: ['u1', 'u2'],
-      actions: ['READ', 'EXPORT'],
-      entities: ['patient'],
-      patientRef: '#1A2B',
-      ips: ['10.0.0.1', '::1'],
-    });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
-      AND: [
-        { userId: { in: ['u1', 'u2'] } },
-        { action: { in: ['READ', 'EXPORT'] } },
-        { entity: { in: ['patient'] } },
-        { patientId: { startsWith: '1a2b' } },
-        { ipAddress: { in: ['10.0.0.1', '::1'] } },
-      ],
-    });
-  });
-
-  it('keeps the addresses containing a text', async () => {
-    await service.findAll({ ipContains: '2a01:cb15' });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
-      AND: [{ ipAddress: { contains: '2a01:cb15', mode: 'insensitive' } }],
-    });
-  });
-
-  it('filters by user, action, entity, patient and dates', async () => {
-    await service.findAll({
-      userId: 'u1',
-      action: 'EXPORT',
-      entity: 'document',
-      patientId: 'p1',
-      from: '2026-11-01',
-      to: '2026-11-30',
-    });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
-      userId: 'u1',
-      action: 'EXPORT',
-      entity: 'document',
-      patientId: 'p1',
-      createdAt: { gte: new Date('2026-11-01'), lte: new Date('2026-11-30') },
-    });
-  });
-
-  it('filters on one date bound only', async () => {
-    await service.findAll({ from: '2026-11-01' });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({ createdAt: { gte: new Date('2026-11-01') } });
-    await service.findAll({ to: '2026-11-30' });
-    expect(prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ createdAt: { lte: new Date('2026-11-30') } });
+  it('filters the list and the count alike, dates as instants', async () => {
+    await service.findAll({ userIds: ['u1'], ips: ['10.0.0.0/24'], from: '2026-11-01T00:00:00Z', to: '2026-11-30T23:00:00Z' });
+    for (const call of [pageCall(), countCall()]) {
+      expect(call.sql).toContain('a.user_id = ANY(?::text[])');
+      expect(call.sql).toContain('<<= ANY(?::inet[])');
+      expect(call.sql).toContain('a.created_at >= ? AND a.created_at <= ?');
+      expect(call.values.slice(0, 4)).toEqual([['u1'], ['10.0.0.0/24'], new Date('2026-11-01T00:00:00Z'), new Date('2026-11-30T23:00:00Z')]);
+    }
   });
 
   it("gives one patient's history", async () => {
@@ -113,15 +86,18 @@ describe('AuditService', () => {
     expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { patientId: 'p1' }, take: 100 });
   });
 
-  it('filters by device and labels each row', async () => {
+  it('labels each row with its device', async () => {
+    ids = ['a'];
     prisma.auditLog.findMany.mockResolvedValueOnce([{ id: 'a', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537' }]);
     const result = await service.findAll({ deviceIds: ['d1'] });
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({ AND: [{ deviceId: { in: ['d1'] } }] });
+    expect(pageCall().sql).toContain('a.device_id = ANY(?::text[])');
     expect(result.data[0].deviceLabel).toBe('Chrome · Windows');
   });
 
-  it('sorts by device, unknown devices last', () => {
-    expect(auditOrder('device', 'asc')[0]).toEqual({ deviceId: { sort: 'asc', nulls: 'last' } });
+  it('lists each address of the journal once', async () => {
+    prisma.auditLog.groupBy.mockResolvedValueOnce([{ ipAddress: '10.0.0.1' }, { ipAddress: '::1' }]);
+    await expect(service.ipAddresses()).resolves.toEqual(['10.0.0.1', '::1']);
+    expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['ipAddress'], where: { ipAddress: { not: null } } }));
   });
 
   it('lists each device once with the latest user agent and user', async () => {
@@ -138,16 +114,24 @@ describe('AuditService', () => {
 
   describe('exportCsv', () => {
     it('refuses more than 10 000 rows', async () => {
-      prisma.auditLog.count.mockResolvedValueOnce(10_001);
+      total = 10_001;
       await expect(service.exportCsv({})).rejects.toThrow(
         'L’export est limité à 10 000 lignes. Réduisez la période ou ajoutez un filtre.',
       );
     });
 
+    it('exports in the order of the list, at most 10 000 rows', async () => {
+      total = 0;
+      await service.exportCsv({ sort: 'ipAddress', dir: 'asc' });
+      expect(pageCall().sql).toContain('ORDER BY a.ip_address ASC NULLS LAST');
+      expect(pageCall().values.slice(-2)).toEqual([10_000, 0]);
+    });
+
     it('writes the headers and a row with a file reference, never a name or the full id', async () => {
-      prisma.auditLog.count.mockResolvedValueOnce(1);
+      ids = ['a'];
       prisma.auditLog.findMany.mockResolvedValueOnce([
         {
+          id: 'a',
           createdAt: new Date('2026-12-01T08:30:00Z'),
           user: { firstName: 'Ada', lastName: 'Lovelace' },
           action: 'READ',

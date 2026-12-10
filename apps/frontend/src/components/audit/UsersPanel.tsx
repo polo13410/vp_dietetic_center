@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react';
 
 import type { AuditStats } from '../../lib/audit';
+import { valuesFor } from '../../lib/audit-filters';
 import { cn, formatLongDate } from '../../lib/utils';
 import { Section } from '../shared/Section';
 
@@ -9,10 +10,10 @@ import type { Drill } from './AuditSurveillance';
 const link =
   'rounded-sm text-left underline-offset-2 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-/** Who did what over the scope: a name narrows the dashboard to them, a network to it, a device opens the journal. */
+/** Who did what over the scope: a name, a network or a device adds to the filters (again: takes it out). */
 export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill: Drill }) {
   const max = Math.max(1, ...users.map((u) => u.accesses));
-  const { user: chosen } = drill.scope;
+  const picked = (key: 'user' | 'ipAddress' | 'device', value: string) => valuesFor(drill.filters, key).includes(value);
 
   return (
     <Section icon={Users} title="Utilisateurs" description="Cliquez un nom ou un réseau pour filtrer" flush>
@@ -33,7 +34,7 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
             </thead>
             <tbody className="divide-y divide-border">
               {users.map((u) => {
-                const isChosen = chosen?.id === u.id;
+                const isChosen = picked('user', u.id);
                 return (
                   <tr key={u.id} className={cn('align-top', isChosen && 'bg-muted/60')}>
                     <td className="py-3 pl-5 pr-3 sm:pl-6">
@@ -41,7 +42,7 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                         type="button"
                         className={cn(link, 'font-medium')}
                         aria-pressed={isChosen}
-                        onClick={() => drill.setUser(isChosen ? null : { id: u.id, name: u.name })}
+                        onClick={() => drill.toggle('user', u.id)}
                         aria-label={`Filtrer sur ${u.name}`}
                       >
                         {u.name}
@@ -66,7 +67,8 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                             <button
                               type="button"
                               className={cn(link, 'font-mono text-xs')}
-                              onClick={() => drill.setNetwork({ network: n.network, ips: n.ips })}
+                              aria-pressed={picked('ipAddress', n.network)}
+                              onClick={() => drill.toggle('ipAddress', n.network)}
                               title={`${n.accesses} entrées · ${n.ips.length} adresse${n.ips.length > 1 ? 's' : ''}`}
                             >
                               {n.network}
@@ -83,8 +85,9 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                               <button
                                 type="button"
                                 className={link}
-                                onClick={() => drill.openJournal({ device: { type: 'enum', values: [d.id!] } })}
-                                title={`${d.accesses} entrées, vu du ${formatLongDate(d.firstSeen, true)} au ${formatLongDate(d.lastSeen, true)} · ouvrir dans le journal`}
+                                aria-pressed={picked('device', d.id)}
+                                onClick={() => drill.toggle('device', d.id!)}
+                                title={`${d.accesses} entrées, vu du ${formatLongDate(d.firstSeen, true)} au ${formatLongDate(d.lastSeen, true)}`}
                               >
                                 {d.label}
                               </button>

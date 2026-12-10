@@ -1,13 +1,14 @@
 import { FolderOpen } from 'lucide-react';
 
 import type { AuditStats } from '../../lib/audit';
+import { valuesFor } from '../../lib/audit-filters';
 import { Section } from '../shared/Section';
 
 import type { Drill } from './AuditSurveillance';
 
 /**
  * The files opened most often over the scope, as references only: the admin never sees who the
- * patient is. A reference opens the journal on that file.
+ * patient is. A reference narrows the dashboard to that file (again: back).
  */
 export function TopPatients({ patients, drill }: { patients: AuditStats['topPatients']; drill: Drill }) {
   const max = Math.max(1, ...patients.map((p) => p.accesses));
@@ -24,8 +25,9 @@ export function TopPatients({ patients, drill }: { patients: AuditStats['topPati
                 <button
                   type="button"
                   className="rounded-sm font-mono text-sm underline-offset-2 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => drill.openJournal({ patientId: { type: 'text', value: p.patientId } })}
-                  aria-label={`Voir les accès au dossier ${p.ref}`}
+                  aria-pressed={valuesFor(drill.filters, 'patientId').includes(p.patientId)}
+                  onClick={() => drill.toggle('patientId', p.patientId)}
+                  aria-label={`Filtrer sur le dossier ${p.ref}`}
                 >
                   {p.ref}
                 </button>

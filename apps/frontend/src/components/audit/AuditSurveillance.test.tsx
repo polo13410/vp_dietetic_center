@@ -1,22 +1,23 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuditStats, SecuritySignal } from '../../lib/audit';
+import AuditPage from '../../pages/admin/AuditPage';
 import { useAuthStore } from '../../stores/authStore';
-
-import { AuditSurveillance } from './AuditSurveillance';
+import { renderWithProviders } from '../../test/patient-fixtures';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../lib/api', () => ({ default: api, api }));
 
-const claire = { id: 'u2', firstName: 'Claire', lastName: 'Martin' };
+const CLAIRE = '2c9d4e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+const claire = { id: CLAIRE, firstName: 'Claire', lastName: 'Martin' };
+const PAULINE = '7b0e3c1a-2f4d-4e5a-8b6c-9d0e1f2a3b4c';
 const signal = (s: Partial<SecuritySignal>): SecuritySignal => ({
   key: 'k',
   rule: 'volume',
   level: 'high',
-  userId: 'u2',
+  userId: CLAIRE,
   at: '2026-12-09T14:20:00Z',
   acknowledged: false,
   user: claire,
@@ -45,7 +46,7 @@ const STATS: AuditStats = {
   heatmap: Array.from({ length: 168 }, (_, i) => (i === 9 ? 12 : 0)),
   users: [
     {
-      id: 'u2',
+      id: CLAIRE,
       name: 'Claire Martin',
       accesses: 80,
       patients: 12,
@@ -58,7 +59,7 @@ const STATS: AuditStats = {
     {
       network: '90.2.0.0/24',
       ips: ['90.2.0.7', '90.2.0.9'],
-      users: [{ id: 'u2', name: 'Claire Martin' }],
+      users: [{ id: CLAIRE, name: 'Claire Martin' }],
       accesses: 40,
       firstSeen: '2026-12-01T08:00:00Z',
       lastSeen: '2026-12-09T08:00:00Z',
@@ -93,27 +94,35 @@ function serve(stats: AuditStats, signals: SecuritySignal[] | null) {
     if (url === '/audit-logs/stats') return { data: stats.perDay.length ? withDays(stats, config!.params) : stats };
     if (url === '/audit-logs/signals') return signals ? { data: signals } : Promise.reject(new Error('down'));
     if (url === '/audit-logs/signals/history') return { data: { data: [], meta: { total: 0, page: 1, totalPages: 0 } } };
-    if (url === '/users') return { data: [] };
+    // Pauline: a user of the practice with no entry over the period
+    if (url === '/users') return { data: [claire, { id: PAULINE, firstName: 'Pauline', lastName: 'Roux' }] };
+    if (url === '/audit-logs/ip-addresses') return { data: ['90.2.0.7', '90.2.0.9'] };
+    if (url === '/audit-logs/devices') return { data: [] };
+    if (url === '/audit-logs') return { data: { data: [], meta: { total: 0, page: 1, totalPages: 1 } } };
     throw new Error(`unexpected GET ${url}`);
   });
 }
 
-function renderTab({ stats = STATS, signals = SIGNALS as SecuritySignal[] | null, me = 'u1' } = {}) {
+function renderTab({ stats = STATS, signals = SIGNALS as SecuritySignal[] | null, me = 'u1', path = '/admin/audit' } = {}) {
   useAuthStore.setState({
     user: { id: me, email: 'a@b.fr', firstName: 'Valérie', lastName: 'Admin', role: 'ADMIN' as never },
     isAuthenticated: true,
   });
   serve(stats, signals);
-  const openJournal = vi.fn();
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuditSurveillance openJournal={openJournal} />
-    </QueryClientProvider>,
-  );
-  return { openJournal, user: userEvent.setup() };
+  renderWithProviders(<AuditPage />, path);
+  return { user: userEvent.setup() };
 }
 
-const statsCalls = () => api.get.mock.calls.filter(([url]) => url === '/audit-logs/stats').map(([, config]) => config.params);
+const paramsOf = (path: string) => api.get.mock.calls.filter(([url]) => url === path).map(([, config]) => config.params);
+const statsCalls = () => paramsOf('/audit-logs/stats');
+/** The journal's last query, once it shows */
+const journalQuery = async () => {
+  await screen.findByRole('tab', { name: 'Journal', selected: true });
+  await waitFor(() => expect(paramsOf('/audit-logs').length).toBeGreaterThan(0));
+  return paramsOf('/audit-logs').at(-1);
+};
+/** Paris midnight of a day, as the journal sends it */
+const startOf = (day: string) => new Date(`${day}T00:00:00`).toISOString();
 
 describe('AuditSurveillance', () => {
   beforeEach(() => {
@@ -178,61 +187,89 @@ describe('AuditSurveillance', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(api.post).not.toHaveBeenCalled();
-    api.post.mockResolvedValueOnce({ data: { id: 'u2' } });
+    api.post.mockResolvedValueOnce({ data: { id: CLAIRE } });
     await user.click(within(dialog).getByRole('button', { name: 'Déconnecter' }));
-    expect(api.post).toHaveBeenCalledWith('/users/u2/revoke-sessions');
+    expect(api.post).toHaveBeenCalledWith(`/users/${CLAIRE}/revoke-sessions`);
   });
 
   it('warns the admin that cutting her own sessions signs her out', async () => {
-    const { user } = renderTab({ me: 'u2' });
+    const { user } = renderTab({ me: CLAIRE });
     const card = (await screen.findByText(/dossiers ouverts/i)).closest('li')!;
     await user.click(within(card).getByRole('button', { name: 'Déconnecter ses sessions' }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('vous devrez vous reconnecter');
   });
 
-  it('narrows the whole dashboard to a day, a user or a network, then opens the journal on that scope', async () => {
-    const { user, openJournal } = renderTab();
+  it('narrows the whole dashboard to a day, a user or a network; the journal shows the same entries', async () => {
+    const { user } = renderTab();
     await screen.findByText('#1a2b3c4d');
+    const base = { from: '2026-11-11', to: '2026-12-10' };
 
     await user.click(screen.getByRole('button', { name: 'Filtrer sur Claire Martin' }));
-    await waitFor(() => expect(statsCalls()).toContainEqual({ from: '2026-11-11', to: '2026-12-10', userId: 'u2' }));
+    await waitFor(() => expect(statsCalls()).toContainEqual({ ...base, userIds: [CLAIRE] }));
+    expect(screen.getByRole('button', { name: 'Filtrer sur Claire Martin' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
-    await waitFor(() =>
-      expect(statsCalls()).toContainEqual({ from: '2026-11-11', to: '2026-12-10', userId: 'u2', network: '90.2.0.0/24' }),
-    );
+    await waitFor(() => expect(statsCalls()).toContainEqual({ ...base, userIds: [CLAIRE], ips: ['90.2.0.0/24'] }));
     // The day narrows the figures; the timeline keeps the period
     await user.click(screen.getByRole('button', { name: /accès du 9 décembre/ }));
     await waitFor(() =>
-      expect(statsCalls()).toContainEqual({ from: '2026-12-09', to: '2026-12-09', userId: 'u2', network: '90.2.0.0/24' }),
+      expect(statsCalls()).toContainEqual({ from: '2026-12-09', to: '2026-12-09', userIds: [CLAIRE], ips: ['90.2.0.0/24'] }),
     );
     const filters = screen.getByRole('list', { name: 'Filtres' });
     expect(filters).toHaveTextContent('Jour9 décembre');
     expect(filters).toHaveTextContent('UtilisateurClaire Martin');
+    expect(filters).toHaveTextContent('Adresse IP90.2.0.0/24');
 
+    // The same filter, the day as instants
     await user.click(within(filters.parentElement!).getByRole('button', { name: /Voir dans le journal/ }));
-    expect(openJournal).toHaveBeenLastCalledWith({
-      createdAt: { type: 'date', from: '2026-12-09', to: '2026-12-09' },
-      user: { type: 'enum', values: ['u2'] },
-      ipAddress: { type: 'enum', values: ['90.2.0.7', '90.2.0.9'] },
-    });
-    await user.click(screen.getByRole('button', { name: 'Voir les accès au dossier #1a2b3c4d' }));
-    expect(openJournal).toHaveBeenLastCalledWith(
-      expect.objectContaining({ patientId: { type: 'text', value: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' } }),
-    );
+    expect(await journalQuery()).toMatchObject({ userIds: [CLAIRE], ips: ['90.2.0.0/24'], from: startOf('2026-12-09') });
 
-    await user.click(screen.getByRole('button', { name: 'Retirer le filtre utilisateur Claire Martin' }));
-    expect(filters).not.toHaveTextContent('Claire Martin');
+    await user.click(screen.getByRole('tab', { name: 'Surveillance' }));
+    await user.click(await screen.findByRole('button', { name: 'Retirer le filtre utilisateur Claire Martin' }));
+    expect(screen.getByRole('list', { name: 'Filtres' })).not.toHaveTextContent('Claire Martin');
     await user.click(screen.getByRole('button', { name: 'Tout effacer' }));
     expect(screen.queryByRole('button', { name: 'Tout effacer' })).not.toBeInTheDocument();
   });
 
-  it('opens the journal on the entries a figure counts', async () => {
-    const { user, openJournal } = renderTab();
+  it('adds a value to a criterion on each click (OR), and takes it out on a second one', async () => {
+    const { user } = renderTab();
+    await user.click(await screen.findByRole('button', { name: 'Filtrer sur le dossier #1a2b3c4d' }));
+    await waitFor(() =>
+      expect(statsCalls().at(-1)).toMatchObject({ patientRef: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
+    await user.click(screen.getByRole('button', { name: '88.1.2.0/24' }));
+    await waitFor(() => expect(statsCalls().at(-1)).toMatchObject({ ips: ['90.2.0.0/24', '88.1.2.0/24'] }));
+    await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
+    await waitFor(() => expect(statsCalls().at(-1)).toMatchObject({ ips: ['88.1.2.0/24'] }));
+  });
+
+  it('picks a user without any entry: her figures are asked, not hidden', async () => {
+    const { user } = renderTab();
+    await user.click(await screen.findByRole('button', { name: 'Utilisateur' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Pauline Roux' }));
+    await waitFor(() => expect(statsCalls().at(-1)).toEqual({ from: '2026-11-11', to: '2026-12-10', userIds: [PAULINE] }));
+    expect(screen.getByRole('list', { name: 'Filtres' })).toHaveTextContent('UtilisateurPauline Roux');
+  });
+
+  it('filters on a typed address or network, not on a part of one', async () => {
+    const { user } = renderTab();
+    await user.click(await screen.findByRole('button', { name: 'Adresse IP' }));
+    const field = screen.getByRole('searchbox');
+    await user.type(field, '90.2.0');
+    expect(screen.getByText(/Tapez une adresse/)).toBeInTheDocument();
+    await user.type(field, '.0/16');
+    await waitFor(() => expect(statsCalls().at(-1)).toMatchObject({ ips: ['90.2.0.0/16'] }));
+    expect(screen.getByText('Filtré sur 90.2.0.0/16')).toBeInTheDocument();
+    expect(statsCalls().some((p) => p.ips?.includes('90.2.0'))).toBe(false);
+  });
+
+  it('opens on the filters of the URL, and the journal on the entries a figure counts', async () => {
+    const { user } = renderTab({ path: `/admin/audit?userIds=${CLAIRE}&from=2026-12-01&to=2026-12-10&ips=bad` });
+    await waitFor(() => expect(statsCalls()).toContainEqual({ from: '2026-12-01', to: '2026-12-10', userIds: [CLAIRE] }));
+    expect(screen.getByRole('button', { name: 'Dates' })).toHaveAttribute('aria-pressed', 'true');
+
     await user.click(await screen.findByRole('button', { name: /Codes refusés/ }));
-    expect(openJournal).toHaveBeenLastCalledWith({
-      createdAt: { type: 'date', from: '2026-11-11', to: '2026-12-10' },
-      action: { type: 'enum', values: ['LOGIN_FAILED'] },
-    });
+    expect(await journalQuery()).toMatchObject({ userIds: [CLAIRE], actions: ['LOGIN_FAILED'], from: startOf('2026-12-01') });
   });
 
   it('ends the hours on the period’s last day: dates up to 7 days, weekdays on average beyond', async () => {

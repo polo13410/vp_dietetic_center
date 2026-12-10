@@ -6,7 +6,9 @@ import { dateRange } from '../../common/table/table-query';
 import type { SortDir, TableSortKey } from '../../common/table/table-sort';
 import { PrismaService } from '../../prisma/prisma.service';
 
+import { auditFilterSql } from './audit-filter';
 import { AUDIT_LABELS } from './audit-labels';
+import type { AuditQueryDto } from './audit-query.dto';
 import { deviceLabel, networkOf } from './device';
 
 export interface CreateAuditLogDto {
@@ -21,80 +23,36 @@ export interface CreateAuditLogDto {
   deviceId?: string;
 }
 
-export interface AuditQuery {
-  page?: number;
-  limit?: number;
-  userId?: string;
-  action?: AuditAction;
-  entity?: string;
-  patientId?: string;
-  from?: string;
-  to?: string;
-  sort?: TableSortKey<'audit'>;
-  dir?: SortDir;
-  userIds?: string[];
-  actions?: AuditAction[];
-  entities?: string[];
-  /** Start of the file reference (« #1a2b3c4d » or « 1a2b ») */
-  patientRef?: string;
-  /** IP addresses */
-  ips?: string[];
-  /** Part of an IP address */
-  ipContains?: string;
-  /** Device ids, as GET /audit-logs/devices gives them */
-  deviceIds?: string[];
-}
-
 const EXPORT_MAX_ROWS = 10_000;
 
 const USER = { select: { id: true, firstName: true, lastName: true, email: true, role: true } };
 
 /**
- * The database order of a sort key of the journal (whitelisted by the DTO), then the date
- * (newest first) and the id so that pages never overlap.
+ * The ORDER BY of a sort key of the journal (whitelisted by the DTO), then the date (newest first)
+ * and the id so that pages never overlap. On audit_log `a` joined to "user" `u`.
  */
-export function auditOrder(sort: TableSortKey<'audit'>, dir: SortDir): Prisma.AuditLogOrderByWithRelationInput[] {
-  const then: Prisma.AuditLogOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }];
+export function auditOrderSql(sort: TableSortKey<'audit'>, dir: SortDir): Prisma.Sql {
+  const by = Prisma.raw(dir === 'asc' ? 'ASC' : 'DESC');
+  const then = Prisma.sql`a.created_at DESC, a.id ASC`;
   switch (sort) {
     case 'user':
-      return [{ user: { lastName: dir } }, { user: { firstName: dir } }, ...then];
+      return Prisma.sql`u.last_name ${by}, u.first_name ${by}, ${then}`;
     case 'action':
-      return [{ action: dir }, ...then];
+      return Prisma.sql`a.action ${by}, ${then}`;
     case 'entity':
-      return [{ entity: dir }, ...then];
+      return Prisma.sql`a.entity ${by}, ${then}`;
     case 'patientId':
-      return [{ patientId: { sort: dir, nulls: 'last' } }, ...then];
+      return Prisma.sql`a.patient_id ${by} NULLS LAST, ${then}`;
     case 'ipAddress':
-      return [{ ipAddress: { sort: dir, nulls: 'last' } }, ...then];
+      return Prisma.sql`a.ip_address ${by} NULLS LAST, ${then}`;
     case 'device':
-      return [{ deviceId: { sort: dir, nulls: 'last' } }, ...then];
+      return Prisma.sql`a.device_id ${by} NULLS LAST, ${then}`;
     default:
-      return [{ createdAt: dir }, { id: 'asc' }];
+      return Prisma.sql`a.created_at ${by}, a.id ASC`;
   }
 }
 
-/** The filters of the journal as a Prisma condition (shared by the list and the export). */
-function auditWhere(query: AuditQuery): Prisma.AuditLogWhereInput {
-  const { userId, action, entity, patientId, from, to } = query;
-  const { userIds, actions, entities, patientRef, ips, ipContains, deviceIds } = query;
-  const and: Prisma.AuditLogWhereInput[] = [];
-  if (userIds?.length) and.push({ userId: { in: userIds } });
-  if (actions?.length) and.push({ action: { in: actions } });
-  if (entities?.length) and.push({ entity: { in: entities } });
-  const ref = patientRef?.trim().replace(/^#/, '').toLowerCase();
-  if (ref) and.push({ patientId: { startsWith: ref } });
-  if (ips?.length) and.push({ ipAddress: { in: ips } });
-  if (ipContains) and.push({ ipAddress: { contains: ipContains, mode: 'insensitive' } });
-  if (deviceIds?.length) and.push({ deviceId: { in: deviceIds } });
-  return {
-    ...(userId ? { userId } : {}),
-    ...(action ? { action } : {}),
-    ...(entity ? { entity } : {}),
-    ...(patientId ? { patientId } : {}),
-    ...(from || to ? { createdAt: dateRange(from, to)! } : {}),
-    ...(and.length ? { AND: and } : {}),
-  };
-}
+const whereOf = (query: AuditQueryDto) => auditFilterSql(query, dateRange(query.from, query.to) ?? {});
 
 @Injectable()
 export class AuditService {
@@ -107,23 +65,36 @@ export class AuditService {
   }
 
   /** The whole trail (admin), newest first unless sorted by another column. */
-  async findAll(query: AuditQuery) {
-    const { page = 1, limit = 50, sort = 'createdAt', dir = 'desc' } = query;
-    const where = auditWhere(query);
-    const [total, data] = await Promise.all([
-      this.prisma.auditLog.count({ where }),
-      this.prisma.auditLog.findMany({
-        where,
-        include: { user: USER },
-        orderBy: auditOrder(sort, dir),
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    ]);
+  async findAll(query: AuditQueryDto) {
+    const { page = 1, limit = 50 } = query;
+    const [total, ids] = await Promise.all([this.count(query), this.pageIds(query, limit, (page - 1) * limit)]);
+    const data = await this.withUsers(ids);
     return {
       data: data.map((row) => ({ ...row, deviceLabel: deviceLabel(row.userAgent) })),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
+  }
+
+  private async count(query: AuditQueryDto): Promise<number> {
+    const [{ n }] = await this.prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM audit_log a WHERE ${whereOf(query)}`;
+    return Number(n);
+  }
+
+  /** The ids of a page of the filtered journal, in its order: raw SQL, as Prisma cannot express `inet <<=`. */
+  private async pageIds(query: AuditQueryDto, take: number, skip = 0): Promise<string[]> {
+    const { sort = 'createdAt', dir = 'desc' } = query;
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT a.id FROM audit_log a JOIN "user" u ON u.id = a.user_id
+      WHERE ${whereOf(query)} ORDER BY ${auditOrderSql(sort, dir)} LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => r.id);
+  }
+
+  /** These entries with their user, in the order of the ids. */
+  private async withUsers(ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await this.prisma.auditLog.findMany({ where: { id: { in: ids } }, include: { user: USER } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
   /** The addresses the journal holds, each once, to filter it by them. */
@@ -153,18 +124,11 @@ export class AuditService {
   }
 
   /** The filtered journal as a CSV (same sort as the list), without any patient name: a file reference only. */
-  async exportCsv(query: AuditQuery): Promise<string> {
-    const { sort = 'createdAt', dir = 'desc' } = query;
-    const where = auditWhere(query);
-    if ((await this.prisma.auditLog.count({ where })) > EXPORT_MAX_ROWS) {
+  async exportCsv(query: AuditQueryDto): Promise<string> {
+    if ((await this.count(query)) > EXPORT_MAX_ROWS) {
       throw new BadRequestException('L’export est limité à 10 000 lignes. Réduisez la période ou ajoutez un filtre.');
     }
-    const rows = await this.prisma.auditLog.findMany({
-      where,
-      include: { user: USER },
-      orderBy: auditOrder(sort, dir),
-      take: EXPORT_MAX_ROWS,
-    });
+    const rows = await this.withUsers(await this.pageIds(query, EXPORT_MAX_ROWS));
     return toCsv([
       ['Date', 'Utilisateur', 'Action', 'Sur', 'Dossier', 'Adresse IP', 'Réseau', 'Appareil'],
       ...rows.map((r) => [

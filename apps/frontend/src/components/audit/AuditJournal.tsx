@@ -1,38 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import type { UserDto } from '@vp/types';
 import { Download, SearchX } from 'lucide-react';
 import { useState } from 'react';
 
-import {
-  useDebouncedValue,
-  useTableFilters,
-} from '../../hooks/useTableFilters';
+import { type AuditFilterState, useAuditCriteria } from '../../hooks/useAuditFilters';
+import { useDebouncedValue } from '../../hooks/useTableFilters';
 import { useTableSort } from '../../hooks/useTableSort';
-import { useUsers } from '../../hooks/useUsers';
 import api from '../../lib/api';
-import {
-  AUDIT_ACTIONS,
-  AUDIT_ENTITIES,
-  type AuditAction,
-  type AuditEntry,
-  type Column,
-  downloadAuditCsv,
-  patientRef,
-} from '../../lib/audit';
+import { AUDIT_ACTIONS, AUDIT_ENTITIES, type AuditEntry, type Column, downloadAuditCsv, patientRef } from '../../lib/audit';
+import { journalDates, journalParams } from '../../lib/audit-filters';
 import { apiMessage } from '../../lib/patient-import';
-import {
-  type ColumnFilterDef,
-  compact,
-  containsOf,
-  type FilterValue,
-  type Filters,
-  instantsOf,
-  listFilter,
-  matchesNothing,
-  NO_ROWS,
-  textOf,
-  valuesOf,
-} from '../../lib/table';
+import { type FilterValue, matchesNothing, NO_ROWS } from '../../lib/table';
 import { formatLongDate, formatTime } from '../../lib/utils';
 import { EmptyState } from '../shared/EmptyState';
 import { Pagination } from '../shared/Pagination';
@@ -46,53 +23,13 @@ import { Card } from '../ui/card';
 import { LoadingSpinner } from '../ui/loading-screen';
 import { toast } from '../ui/toaster';
 
-/** What the journal's columns send to the API (ids, actions, references: nothing about patients). */
-function auditParams(filters: Filters<Column>) {
-  const ref = textOf(filters.patientId)?.replace(/^#/, '');
-  const ip = ipContains(filters);
-  return compact({
-    ...instantsOf(filters.createdAt),
-    userIds: valuesOf(filters.user),
-    deviceIds: valuesOf(filters.device),
-    actions: valuesOf(filters.action),
-    entities: valuesOf(filters.entity),
-    // Only what the API accepts: a reference is hexadecimal
-    patientRef: ref && /^[0-9a-f-]{1,36}$/i.test(ref) ? ref : undefined,
-    // « Contient » is matched by the API: the addresses holding it may be many, and new ones come in
-    ipContains: ip ?? undefined,
-    ips: ip === undefined ? valuesOf(filters.ipAddress) : undefined,
-  });
-}
-
-/** The « contient » text of the IP filter; null when no address can hold it (the API would refuse it). */
-function ipContains(filters: Filters<Column>): string | null | undefined {
-  const text = containsOf(filters.ipAddress);
-  if (text === undefined) return undefined;
-  return /^[0-9a-f.:]{1,45}$/i.test(text) ? text : null;
-}
-
-/** The journal: who read or changed what, and when, sorted and filtered by each column. */
-export function AuditJournal({
-  filters,
-  setFilter,
-  reset,
-  activeCount,
-}: ReturnType<typeof useTableFilters<Column>>) {
-  const { data: users = [] } = useUsers();
-  const { data: ipAddresses = [] } = useQuery({
-    queryKey: ['audit-logs', 'ip-addresses'],
-    queryFn: async () =>
-      (await api.get<string[]>('/audit-logs/ip-addresses')).data,
-  });
-  const { data: devices = [] } = useQuery({
-    queryKey: ['audit-logs', 'devices'],
-    queryFn: async () =>
-      (
-        await api.get<{ id: string; label: string; user: string }[]>(
-          '/audit-logs/devices',
-        )
-      ).data,
-  });
+/**
+ * The journal: who read or changed what, and when, sorted and filtered by each column. Its
+ * filters are the page's (in the URL): those set on the dashboard show here, and back.
+ */
+export function AuditJournal({ audit }: { audit: AuditFilterState }) {
+  const { filters, setFilter, reset, activeCount } = audit;
+  const { defs } = useAuditCriteria(filters);
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const { sort, toggle, ready } = useTableSort('audit', {
@@ -101,46 +38,10 @@ export function AuditJournal({
   });
   const sentFilters = useDebouncedValue(filters);
 
-  const columnFilters: Record<Column, ColumnFilterDef> = {
-    createdAt: { type: 'date' },
-    user: {
-      type: 'enum',
-      options: (users as UserDto[]).map((u) => ({
-        value: u.id,
-        label: `${u.firstName} ${u.lastName}`,
-      })),
-    },
-    action: {
-      type: 'enum',
-      options: (Object.keys(AUDIT_ACTIONS) as AuditAction[]).map((a) => ({
-        value: a,
-        label: AUDIT_ACTIONS[a].label,
-      })),
-    },
-    entity: {
-      type: 'enum',
-      options: Object.entries(AUDIT_ENTITIES).map(([value, label]) => ({
-        value,
-        label,
-      })),
-    },
-    patientId: { type: 'text', placeholder: '#1a2b3c4d' },
-    ipAddress: listFilter(ipAddresses, true),
-    device: {
-      type: 'enum',
-      options: devices.map((d) => ({
-        value: d.id,
-        label: `${d.label} — ${d.user}`,
-      })),
-    },
-  };
-
-  // A list text matching no value, or no possible address: an empty list without asking the API
-  const nothing =
-    matchesNothing({ ...sentFilters, ipAddress: undefined }) ||
-    ipContains(sentFilters) === null;
+  // A list text matching no value, or an address not typed whole: an empty list without asking the API
+  const nothing = matchesNothing(sentFilters);
   const listParams = {
-    ...auditParams(sentFilters),
+    ...journalParams(sentFilters),
     sort: sort.key,
     dir: sort.dir,
   };
@@ -201,8 +102,8 @@ export function AuditJournal({
       filter={
         <ColumnFilter
           label={label}
-          def={columnFilters[key]}
-          value={filters[key]}
+          def={defs[key]}
+          value={key === 'createdAt' ? journalDates(filters) : filters[key]}
           onChange={filterBy(key)}
         />
       }

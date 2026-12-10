@@ -201,13 +201,14 @@ describe('StatsQueryDto', () => {
       Object.values(e.constraints ?? {}),
     );
 
-  it('accepts one user and one network the stats name', () => {
+  it('takes the shared filter: users, addresses or networks of any prefix', () => {
     const period = { from: '2026-12-01', to: '2026-12-07' };
-    expect(invalid({ ...period, userId: '6f1c2b0e-1d2a-4c3b-9a8e-123456789abc', network: '192.168.1.0/24' })).toEqual([]);
-    expect(invalid({ ...period, network: '2a01:cb15:1:2::/64' })).toEqual([]);
-    for (const network of ['192.168.1.0', '999.1.1.0/24', '192.168.1.0/64', '2a01::/24', "1.2.3.0/24'; --", '1.2.3.0/24/8'])
-      expect(invalid({ ...period, network })).toEqual(['Réseau non reconnu.']);
-    expect(invalid({ ...period, userId: 'nope' })).toEqual(['Utilisateur inconnu.']);
+    expect(invalid({ ...period, userIds: '6f1c2b0e-1d2a-4c3b-9a8e-123456789abc', ips: ['192.168.1.7', '2a01:cb15::/32'] })).toEqual([]);
+    expect(invalid({ ...period, ips: '90.12.0.0/16', actions: 'LOGIN' })).toEqual([]);
+    expect(invalid({ ...period, ips: '90.12.0.0/4' })).toEqual(['Adresse IP ou réseau non reconnu (ex. 90.12.4.7 ou 90.12.4.0/24).']);
+    expect(invalid({ ...period, userIds: 'nope' })).toEqual(['Utilisateur inconnu.']);
+    // The former single-value parameters are gone
+    expect(invalid({ ...period, network: '192.168.1.0/24' }).length).toBe(1);
   });
 
   it('accepts a period of up to 366 days', () => {

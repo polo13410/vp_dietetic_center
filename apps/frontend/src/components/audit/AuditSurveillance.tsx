@@ -1,16 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
-import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
 
+import { type AuditFilterState, useAuditCriteria } from '../../hooks/useAuditFilters';
 import api from '../../lib/api';
-import { type AuditStats, type Column, parisDay } from '../../lib/audit';
+import { type AuditStats, parisDay } from '../../lib/audit';
+import {
+  type AuditFilters,
+  CRITERIA,
+  CRITERION_KEYS,
+  type Criterion,
+  criteriaParams,
+  lastDays,
+  periodOf,
+  valuesFor,
+} from '../../lib/audit-filters';
 import { apiMessage } from '../../lib/patient-import';
-import type { Filters } from '../../lib/table';
 import { CustomizableGrid } from '../shared/CustomizableGrid';
 import { DatePicker } from '../shared/DatePicker';
 import { Field } from '../shared/Field';
 import { SegmentedControl } from '../shared/SegmentedControl';
+import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { Button } from '../ui/button';
 import { LoadingSpinner } from '../ui/loading-screen';
 
@@ -32,45 +43,37 @@ const PRESETS = [
   { value: 'dates', label: 'Dates' },
 ] as const;
 
-/** The last `days` days, today (Paris) included. */
-function lastDays(days: number) {
-  const to = parisDay(new Date());
-  return { from: format(subDays(parseISO(to), days - 1), 'yyyy-MM-dd'), to };
-}
-
-export type OpenJournal = (filters: Filters<Column>) => void;
+export type OpenJournal = (filters: AuditFilters) => void;
 type Period = { from: string; to: string };
 
-/**
- * What the dashboard is narrowed to, on top of the period. Every figure clicked adds to it;
- * « Voir dans le journal » opens the journal on the same scope.
- */
-export interface Scope {
-  day: string | null;
-  user: { id: string; name: string } | null;
-  network: { network: string; ips: string[] } | null;
+/** The preset the dates are (the last 7, 30 or 90 days), else « Dates ». */
+function presetOf(filters: AuditFilters): Preset {
+  if (!filters.createdAt) return '30';
+  const period = periodOf(filters);
+  const found = (['7', '30', '90'] as const).find((n) => {
+    const last = lastDays(Number(n));
+    return last.from === period.from && last.to === period.to;
+  });
+  return found ?? 'dates';
 }
 
 /** What a tile can do with a figure: narrow the dashboard, or open the journal on it. */
 export interface Drill {
-  scope: Scope;
+  filters: AuditFilters;
+  day: string | null;
   setDay: (day: string | null) => void;
-  setUser: (user: Scope['user']) => void;
-  setNetwork: (network: Scope['network']) => void;
-  /** The journal on the current scope, plus these filters */
-  openJournal: OpenJournal;
+  /** Adds the value to the criterion's, or takes it out */
+  toggle: (key: Criterion, value: string) => void;
+  /** The journal on the current filters, plus these */
+  openJournal: (extra?: AuditFilters) => void;
 }
 
-function useStats({ from, to }: Period, scope: Scope) {
-  const params = {
-    from,
-    to,
-    ...(scope.user && { userId: scope.user.id }),
-    ...(scope.network && { network: scope.network.network }),
-  };
+function useStats({ from, to }: Period, filters: AuditFilters) {
+  const params = { from, to, ...criteriaParams(filters) };
   return useQuery({
     queryKey: ['audit-stats', params],
-    queryFn: async () => (await api.get<AuditStats>('/audit-logs/stats', { params })).data,
+    queryFn: async () =>
+      (await api.get<AuditStats>('/audit-logs/stats', { params, paramsSerializer: { indexes: null } })).data,
     staleTime: 5 * 60_000,
     // A new filter keeps the figures on screen until the new ones come
     placeholderData: (previous) => previous,
@@ -78,52 +81,48 @@ function useStats({ from, to }: Period, scope: Scope) {
 }
 
 /**
- * The surveillance tab: the signals to check first, then the period's figures. A day, a user or
- * a network clicked narrows the whole dashboard (the filters show at the top and can be
- * removed one by one); the journal opens on the same scope when the detail is needed.
+ * The surveillance tab: the signals to check first, then the period's figures. The filters are
+ * the page's (in the URL, shared with the journal): picked at the top, or a day, a user, a
+ * network, a device or a file clicked; each shows as a chip that removes it. « Voir dans le
+ * journal » shows the entries behind the same figures.
  */
-export function AuditSurveillance({ openJournal }: { openJournal: OpenJournal }) {
-  const [preset, setPreset] = useState<Preset>('30');
-  const [period, setPeriod] = useState<Period>(() => lastDays(30));
-  const [scope, setScope] = useState<Scope>({ day: null, user: null, network: null });
+export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
+  const { filters, setFilter, toggle, showJournal, reset } = audit;
+  const { defs, labelOf } = useAuditCriteria(filters);
+  // « Dates » chosen on the last 30 days still shows the date fields
+  const [custom, setCustom] = useState(false);
+  const preset = custom ? 'dates' : presetOf(filters);
+  const period = periodOf(filters);
+  const day = filters.day?.type === 'date' ? (filters.day.from ?? null) : null;
   const today = parisDay(new Date());
 
+  const changePeriod = (next: Period | null) => setFilter('createdAt', next ? { type: 'date', ...next } : undefined);
   const choose = (value: Preset) => {
-    setPreset(value);
-    if (value !== 'dates') setPeriod(lastDays(Number(value)));
-    setScope((s) => ({ ...s, day: null }));
-  };
-  const changePeriod = (next: Period) => {
-    setPeriod(next);
-    setScope((s) => ({ ...s, day: null }));
+    setCustom(value === 'dates');
+    // The default (30 days) is left out of the URL: a saved link keeps showing the last 30 days
+    if (value !== 'dates') changePeriod(value === '30' ? null : lastDays(Number(value)));
   };
 
   // The timeline (per day, per hour) keeps the whole period; the rest follows the chosen day
-  const timeline = useStats(period, scope);
-  const detailPeriod = scope.day ? { from: scope.day, to: scope.day } : period;
-  const detail = useStats(detailPeriod, scope);
-  const filtered = Boolean(scope.day || scope.user || scope.network);
+  const timeline = useStats(period, filters);
+  const detailPeriod = day ? { from: day, to: day } : period;
+  const detail = useStats(detailPeriod, filters);
+  const chips = CRITERION_KEYS.flatMap((key) => valuesFor(filters, key).map((value) => ({ key, value })));
+  const filtered = Boolean(day || chips.length);
 
   const drill: Drill = {
-    scope,
-    setDay: (day) => setScope((s) => ({ ...s, day })),
-    setUser: (user) => setScope((s) => ({ ...s, user })),
-    setNetwork: (network) => setScope((s) => ({ ...s, network })),
-    openJournal: (extra) =>
-      openJournal({
-        createdAt: { type: 'date', ...detailPeriod },
-        ...(scope.user && { user: { type: 'enum', values: [scope.user.id] } }),
-        ...(scope.network && { ipAddress: { type: 'enum', values: scope.network.ips } }),
-        ...extra,
-      }),
+    filters,
+    day,
+    setDay: (next) => setFilter('day', next ? { type: 'date', from: next, to: next } : undefined),
+    toggle,
+    openJournal: (extra = {}) => showJournal({ ...filters, ...extra }),
   };
-
   const stats = detail.data;
   const error = detail.error ?? timeline.error;
 
   return (
     <div className="space-y-6">
-      <SignalList openJournal={openJournal} />
+      <SignalList openJournal={showJournal} />
 
       {/* The scope of every figure below: stays in view while scrolling */}
       <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-end gap-x-4 gap-y-3 border-b bg-background px-1 py-3">
@@ -147,25 +146,43 @@ export function AuditSurveillance({ openJournal }: { openJournal: OpenJournal })
             </Field>
           </>
         )}
-        <ul className="flex min-h-11 flex-1 flex-wrap items-center gap-2" aria-label="Filtres">
-          {scope.day && <FilterChip label="Jour" value={longDay(scope.day)} onRemove={() => drill.setDay(null)} />}
-          {scope.user && <FilterChip label="Utilisateur" value={scope.user.name} onRemove={() => drill.setUser(null)} />}
-          {scope.network && (
-            <FilterChip label="Réseau" value={scope.network.network} mono onRemove={() => drill.setNetwork(null)} />
-          )}
+        <div role="group" aria-label="Ajouter un filtre" className="flex flex-wrap items-center gap-2">
+          {CRITERION_KEYS.map((key) => (
+            <ColumnFilter
+              key={key}
+              label={CRITERIA[key].label}
+              def={defs[key]}
+              value={filters[key]}
+              onChange={(value) => setFilter(key, value)}
+            >
+              {CRITERIA[key].label}
+            </ColumnFilter>
+          ))}
+        </div>
+        <Button variant="outline" onClick={() => showJournal()}>
+          Voir dans le journal <ArrowUpRight aria-hidden />
+        </Button>
+        <ul className="flex min-h-11 basis-full flex-wrap items-center gap-2" aria-label="Filtres">
+          {day && <FilterChip label="Jour" value={longDay(day)} onRemove={() => drill.setDay(null)} />}
+          {chips.map(({ key, value }) => (
+            <FilterChip
+              key={`${key}-${value}`}
+              label={CRITERIA[key].label}
+              value={labelOf(key, value)}
+              mono={key === 'ipAddress' || key === 'patientId'}
+              onRemove={() => toggle(key, value)}
+            />
+          ))}
           {filtered ? (
             <li>
-              <Button variant="ghost" size="sm" onClick={() => setScope({ day: null, user: null, network: null })}>
+              <Button variant="ghost" size="sm" onClick={() => reset({ createdAt: filters.createdAt })}>
                 Tout effacer
               </Button>
             </li>
           ) : (
-            <li className="text-sm text-muted-foreground">Cliquez un jour, un utilisateur ou un réseau pour filtrer</li>
+            <li className="text-sm text-muted-foreground">Choisissez un filtre, ou cliquez un jour, un nom, un réseau</li>
           )}
         </ul>
-        <Button variant="outline" onClick={() => drill.openJournal({})}>
-          Voir dans le journal <ArrowUpRight aria-hidden />
-        </Button>
       </div>
 
       {!stats || !timeline.data ? (

@@ -57,6 +57,8 @@ describe.skipIf(!url)('stats on a real database', () => {
         row('2026-12-07T22:59:00Z', { action: 'LOGIN_FAILED', entity: 'session' }), // Monday 12-07, 23 h 59 in Paris
         // After the period
         row('2026-12-07T23:00:00Z', { patientId: patient }),
+        // 12-08 in Paris: an IPv4 seen as IPv4-mapped IPv6
+        row('2026-12-08T10:00:00Z', { ipAddress: `::ffff:${net}.3` }),
       ],
     });
   });
@@ -97,17 +99,43 @@ describe.skipIf(!url)('stats on a real database', () => {
     expect(stats.heatmap[0 * 24 + 23]).toBeGreaterThanOrEqual(1);
   });
 
-  it('narrows every figure to one user or one network', async () => {
-    const mine = await service.stats('2026-12-01', '2026-12-07', { userId });
+  it('narrows every figure to a user, a network, an exact address, a mapped IPv4', async () => {
+    const mine = await service.stats('2026-12-01', '2026-12-07', { userIds: [userId] });
     expect(mine.users.map((u) => u.id)).toEqual([userId]);
     expect(mine.totals.accesses).toMatchObject({ value: 5, previous: 2 });
 
-    const v4 = await service.stats('2026-12-01', '2026-12-07', { userId, network: `${net}.0/24` });
+    const v4 = await service.stats('2026-12-01', '2026-12-07', { userIds: [userId], ips: [`${net}.0/24`] });
     expect(v4.networks.map((n) => n.network)).toEqual([`${net}.0/24`]);
     expect(v4.totals.accesses.value).toBe(4);
     // The /64 keeps its first sighting from before the period
-    const v6only = await service.stats('2026-12-01', '2026-12-07', { network: `${v6}::/64` });
+    const v6only = await service.stats('2026-12-01', '2026-12-07', { ips: [`${v6}::/64`] });
     expect(v6only.networks).toEqual([expect.objectContaining({ network: `${v6}::/64`, isNew: false })]);
+
+    // One host: .2 only (the login), not .1 nor « .20 » that a text match would take
+    const host = await service.stats('2026-12-01', '2026-12-07', { ips: [`${net}.2`] });
+    expect(host.totals.accesses.value).toBe(1);
+    expect(host.users.find((u) => u.id === userId)!.networks).toEqual([{ network: `${net}.0/24`, ips: [`${net}.2`], accesses: 1 }]);
+    // Several values OR'ed; a wider IPv6 prefix holds the /64
+    const both = await service.stats('2026-12-01', '2026-12-07', { userIds: [userId], ips: [`${net}.2`, `${v6.split(':').slice(0, 2).join(':')}::/32`] });
+    expect(both.totals.accesses.value).toBe(2);
+    // The mapped IPv4 entry (« ::ffff:${net}.3 ») is found by its IPv4, alone or in its /24, and by its mapped form
+    for (const ip of [`${net}.3`, `::ffff:${net}.3`]) {
+      const mapped = await service.stats('2026-12-08', '2026-12-08', { ips: [ip] });
+      expect(mapped.totals.accesses.value, ip).toBe(1);
+    }
+    const mappedNet = await service.stats('2026-12-08', '2026-12-08', { userIds: [userId], ips: [`${net}.0/24`] });
+    // With the READ of 0 h in Paris on .1
+    expect(mappedNet.totals.accesses.value).toBe(2);
+  });
+
+  it('shows a user the filter names even without any entry: zero figures, her last login', async () => {
+    const stats = await service.stats('2026-10-01', '2026-10-07', { userIds: [userId] });
+    expect(stats.totals.accesses).toMatchObject({ value: 0, previous: 0 });
+    expect(stats.users).toEqual([
+      { id: userId, name: 'Ana Lys', accesses: 0, patients: 0, lastLogin: '2026-12-01T08:00:00.000Z', networks: [], devices: [] },
+    ]);
+    // Without naming her, nobody idle is listed
+    expect((await service.stats('2026-10-01', '2026-10-07')).users.find((u) => u.id === userId)).toBeUndefined();
   });
 
   it('counts the totals of both periods', async () => {

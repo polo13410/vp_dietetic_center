@@ -65,7 +65,7 @@ export class MeController {
   @Audited({ action: AuditAction.UPDATE, entity: 'preferences', entityId: 'result:id' })
   @ApiOperation({ summary: 'Enregistrer la disposition d’un onglet de la fiche patient (null : par défaut)' })
   updateLayout(@CurrentUser() user: AccessUser, @Body() dto: UpdateLayoutDto) {
-    return this.me.updateLayout(user.id, dto);
+    return this.me.updateLayout(user, dto);
   }
 
   // ─── Activity (printed on invoices) ────────────────────────────────────────────

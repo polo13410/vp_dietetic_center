@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ChartData, ChartSourceInfo, ChartTile } from '@vp/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuditStats, SecuritySignal } from '../../lib/audit';
@@ -7,7 +8,7 @@ import AuditPage from '../../pages/admin/AuditPage';
 import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/patient-fixtures';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock('../../lib/api', () => ({ default: api, api }));
 
 const CLAIRE = '2c9d4e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
@@ -79,6 +80,40 @@ const EMPTY: AuditStats = {
   topPatients: [],
 };
 
+const PATIENT = '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d';
+const INFO: ChartSourceInfo = {
+  label: 'Journal d’accès',
+  metrics: [
+    { key: 'accesses', label: 'Accès' },
+    { key: 'patients', label: 'Dossiers distincts' },
+  ],
+  dimensions: [
+    { key: 'user', label: 'Utilisateur', filter: 'userIds' },
+    { key: 'action', label: 'Action', filter: 'actions' },
+    { key: 'patient', label: 'Dossier', filter: 'patientRef' },
+  ],
+};
+
+/** The engine's answer, from the fixture's stats: per day by action, or the files ranked */
+function chartOf(stats: AuditStats, params: Record<string, string>): ChartData {
+  const [from, to] = params.range.split('..');
+  if (params.x === 'patient') {
+    // Sign-ins are about no file
+    const buckets = [...stats.topPatients.map((p) => ({ key: p.patientId as string | null, label: p.ref, total: p.accesses })), { key: null, label: 'Non renseigné', total: 5 }];
+    return { range: { from, to }, buckets, series: [], total: buckets.reduce((a, b) => a + b.total, 0) };
+  }
+  const days = withDays(stats, { from, to }).perDay;
+  const actions = ['READ', 'EXPORT'] as const;
+  return {
+    range: { from, to },
+    buckets: days.map((d) => ({ key: d.day, label: d.day, total: (d.counts.READ ?? 0) + (d.counts.EXPORT ?? 0) })),
+    series: stats.perDay.length
+      ? actions.map((a) => ({ key: a, label: a === 'READ' ? 'Consultation' : 'Export', total: 0, values: days.map((d) => d.counts[a] ?? 0) }))
+      : [],
+    total: days.reduce((sum, d) => sum + (d.counts.READ ?? 0) + (d.counts.EXPORT ?? 0), 0),
+  };
+}
+
 /** Every day of the asked period, as the API gives them, with the fixture's counts where it has some. */
 function withDays(stats: AuditStats, { from, to }: { from: string; to: string }): AuditStats {
   const perDay: AuditStats['perDay'] = [];
@@ -89,8 +124,12 @@ function withDays(stats: AuditStats, { from, to }: { from: string; to: string })
   return { ...stats, perDay };
 }
 
-function serve(stats: AuditStats, signals: SecuritySignal[] | null) {
-  api.get.mockImplementation(async (url: string, config?: { params: { from: string; to: string } }) => {
+function serve(stats: AuditStats, signals: SecuritySignal[] | null, tiles?: { id: string; chart: ChartTile }[]) {
+  api.get.mockImplementation(async (url: string, config?: { params: { from: string; to: string } & Record<string, string> }) => {
+    if (url === '/charts/sources/audit') return { data: INFO };
+    if (url === '/charts/aggregate') return { data: chartOf(stats, config!.params) };
+    if (url === '/me' && tiles)
+      return { data: { id: 'u1', role: 'ADMIN', ui: { layouts: { audit: { blocks: tiles.map((t) => ({ ...t, size: 'M', hidden: false })) } } } } };
     if (url === '/audit-logs/stats') return { data: stats.perDay.length ? withDays(stats, config!.params) : stats };
     if (url === '/audit-logs/signals') return signals ? { data: signals } : Promise.reject(new Error('down'));
     if (url === '/audit-logs/signals/history') return { data: { data: [], meta: { total: 0, page: 1, totalPages: 0 } } };
@@ -103,18 +142,25 @@ function serve(stats: AuditStats, signals: SecuritySignal[] | null) {
   });
 }
 
-function renderTab({ stats = STATS, signals = SIGNALS as SecuritySignal[] | null, me = 'u1', path = '/admin/audit' } = {}) {
+function renderTab({
+  stats = STATS,
+  signals = SIGNALS as SecuritySignal[] | null,
+  me = 'u1',
+  path = '/admin/audit',
+  tiles = undefined as { id: string; chart: ChartTile }[] | undefined,
+} = {}) {
   useAuthStore.setState({
     user: { id: me, email: 'a@b.fr', firstName: 'Valérie', lastName: 'Admin', role: 'ADMIN' as never },
     isAuthenticated: true,
   });
-  serve(stats, signals);
+  serve(stats, signals, tiles);
   renderWithProviders(<AuditPage />, path);
   return { user: userEvent.setup() };
 }
 
 const paramsOf = (path: string) => api.get.mock.calls.filter(([url]) => url === path).map(([, config]) => config.params);
 const statsCalls = () => paramsOf('/audit-logs/stats');
+const chartCalls = () => paramsOf('/charts/aggregate');
 /** The journal's last query, once it shows */
 const journalQuery = async () => {
   await screen.findByRole('tab', { name: 'Journal', selected: true });
@@ -210,7 +256,7 @@ describe('AuditSurveillance', () => {
     await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
     await waitFor(() => expect(statsCalls()).toContainEqual({ ...base, userIds: [CLAIRE], ips: ['90.2.0.0/24'] }));
     // The day narrows the figures; the timeline keeps the period
-    await user.click(screen.getByRole('button', { name: /accès du 9 décembre/ }));
+    await user.click(screen.getByRole('button', { name: /^mercredi 9 décembre : 42 accès/ }));
     await waitFor(() =>
       expect(statsCalls()).toContainEqual({ from: '2026-12-09', to: '2026-12-09', userIds: [CLAIRE], ips: ['90.2.0.0/24'] }),
     );
@@ -232,9 +278,9 @@ describe('AuditSurveillance', () => {
 
   it('adds a value to a criterion on each click (OR), and takes it out on a second one', async () => {
     const { user } = renderTab();
-    await user.click(await screen.findByRole('button', { name: 'Filtrer sur le dossier #1a2b3c4d' }));
+    await user.click(await screen.findByRole('button', { name: 'Filtrer sur #1a2b3c4d' }));
     await waitFor(() =>
-      expect(statsCalls().at(-1)).toMatchObject({ patientRef: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' }),
+      expect(statsCalls().at(-1)).toMatchObject({ patientRef: PATIENT }),
     );
     await user.click(screen.getByRole('button', { name: 'Filtrer sur le réseau 90.2.0.0/24' }));
     await user.click(screen.getByRole('button', { name: '88.1.2.0/24' }));
@@ -291,8 +337,59 @@ describe('AuditSurveillance', () => {
   it('shows empty states for an empty period', async () => {
     renderTab({ stats: EMPTY, signals: [] });
     expect(await screen.findByText(/rien à vérifier/i)).toBeInTheDocument();
-    expect(await screen.findByText('Aucun accès sur cette période')).toBeInTheDocument();
-    expect(screen.getByText('Aucun dossier consulté sur cette période')).toBeInTheDocument();
+    // « Activité par jour » and « Dossiers les plus consultés »
+    await waitFor(() => expect(screen.getAllByText('Aucune donnée sur cette période')).toHaveLength(2));
+  });
+
+  it('draws the default panels with the chart engine, on the page’s period', async () => {
+    renderTab();
+    expect(await screen.findByRole('button', { name: /^mercredi 9 décembre : 42 accès — Consultation 40, Export 2$/ })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(chartCalls()).toEqual(
+        expect.arrayContaining([
+          { source: 'audit', metric: 'accesses', x: 'day', breakdown: 'action', range: '2026-11-11..2026-12-10' },
+          { source: 'audit', metric: 'accesses', x: 'patient', range: '2026-11-11..2026-12-10' },
+        ]),
+      ),
+    );
+    expect(await screen.findByText('#1a2b3c4d')).toBeInTheDocument();
+    expect(screen.queryByText('Non renseigné')).not.toBeInTheDocument();
+  });
+
+  it('shows her pinned charts with their own period; one its source no longer knows says why', async () => {
+    const tile: ChartTile = { title: 'Accès par utilisateur', source: 'audit', metric: 'accesses', x: 'user', range: '7d' };
+    const { user } = renderTab({
+      tiles: [
+        { id: 'chart:a1', chart: tile },
+        { id: 'chart:b2', chart: { ...tile, title: 'Ancien graphique', metric: 'reasons' } },
+      ],
+    });
+    const card = (await screen.findByRole('heading', { name: 'Accès par utilisateur' })).closest('section')!;
+    await waitFor(() => expect(card).toHaveTextContent('7 derniers jours'));
+    await waitFor(() => expect(chartCalls()).toContainEqual({ source: 'audit', metric: 'accesses', x: 'user', range: '7d' }));
+    const old = (await screen.findByRole('heading', { name: 'Ancien graphique' })).closest('section')!;
+    expect(within(old).getByRole('alert')).toHaveTextContent('La mesure « reasons » n’existe pas.');
+
+    // Changed in the editor, saved on her account
+    // The account answers with what it saved
+    api.patch.mockImplementation(async (_: string, body: { blocks: unknown }) => ({ data: { id: 'u1', role: 'ADMIN', ui: { layouts: { audit: { blocks: body.blocks } } } } }));
+    await user.click(within(card).getByRole('button', { name: 'Modifier « Accès par utilisateur »' }));
+    const dialog = await screen.findByRole('dialog');
+    const title = within(dialog).getByLabelText('Titre');
+    await user.clear(title);
+    await user.type(title, 'Qui consulte');
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/me/preferences/layout', {
+        tab: 'audit',
+        blocks: expect.arrayContaining([{ id: 'chart:a1', size: 'M', hidden: false, chart: { ...tile, title: 'Qui consulte' } }]),
+      }),
+    );
+
+    // Removed
+    await user.click(await screen.findByRole('button', { name: 'Modifier « Ancien graphique »' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Retirer du tableau de bord/ }));
+    await waitFor(() => expect(api.patch.mock.calls.at(-1)![1].blocks.some((b: { id: string }) => b.id === 'chart:b2')).toBe(false));
   });
 
   it('never says « rien à vérifier » when the signals cannot be read', async () => {

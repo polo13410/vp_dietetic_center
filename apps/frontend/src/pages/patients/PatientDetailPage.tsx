@@ -67,7 +67,7 @@ export default function PatientDetailPage() {
     <div>
       <PatientHeader patient={patient} appointments={appointments} isAssistant={isAssistant} />
       {isAssistant ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cards gap-4">
           <PatientContactCard patient={patient} />
           <PatientAppointments appointments={appointments} />
         </div>
@@ -127,7 +127,7 @@ function PatientTabs({ patient, appointments }: { patient: Patient; appointments
       </TabsContent>
       <TabsContent value="suivi" className="mt-3 space-y-4">
         <SessionsPanel patientId={patient.id} onStart={start.run} starting={start.isPending} />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cards gap-4">
           <PatientTasks patientId={patient.id} />
           <PatientAppointments appointments={appointments} />
         </div>

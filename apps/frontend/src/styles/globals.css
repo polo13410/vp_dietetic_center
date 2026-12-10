@@ -3,6 +3,17 @@
 /* dark: styles follow the app's theme toggle (.dark on <html>), not the OS setting */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* coarse: touch screens (iPad, phone), whatever their width: an iPad in landscape and a laptop are both 1366 px */
+@custom-variant coarse (@media (pointer: coarse));
+
+/* Grids that fill the width: as many columns as fit, then the next row (docs/DESIGN.md § 4) */
+@utility grid-fields {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+@utility grid-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
 /* Palette, type scale and usage rules: docs/DESIGN.md. Every text pair below meets WCAG AA. */
 @theme inline {
   --color-background: hsl(var(--background));
@@ -196,9 +207,43 @@
     /* 16 px base: every rem-based size scales with the user's browser setting */
     font-size: 100%;
     -webkit-text-size-adjust: 100%;
+    /* No rubber band or pull-to-refresh on the page: in the app only `<main>` scrolls, and a swipe
+       chained to the page moved the whole app, sidebar included, on iPad and phones */
+    overscroll-behavior: none;
+  }
+
+  /* iPad and phone: everything (text, spacing, components) at 75 %, the app felt zoomed in there.
+     Breakpoints do not move: a rem in a media query is the browser's 16 px, not this size. */
+  @media (pointer: coarse) {
+    html {
+      font-size: 75%;
+    }
+
+    /* …but the finger stays the same size: an invisible area of at least 44 × 44 px centred on every
+       control (docs/DESIGN.md § 5). `relative` is only a default: `absolute`, `fixed`… still win. */
+    :where(button, a[href], summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='checkbox'], [role='radio']) {
+      position: relative;
+    }
+    :where(button, a[href], summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='checkbox'], [role='radio'])::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Fields: 36 px at least, the label above takes the rest of the tap */
+    :where(input:not([type='checkbox'], [type='radio'], [type='range']), select) {
+      min-height: 36px;
+    }
   }
 
   body {
+    overscroll-behavior: none;
     @apply bg-background text-foreground font-sans text-base antialiased;
     font-feature-settings:
       'rlig' 1,

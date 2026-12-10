@@ -4,7 +4,7 @@ import { useThemeFromAccount } from '../../hooks/useMe';
 import { SignalsBanner } from '../audit/SignalsBanner';
 
 import { Header } from './Header';
-import { getPageWidth, PageShell } from './PageShell';
+import { PageShell } from './PageShell';
 import { Sidebar } from './Sidebar';
 
 export function AppLayout() {
@@ -20,8 +20,8 @@ export function AppLayout() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
-        <main className="relative flex-1 overflow-y-auto">
-          <PageShell width={getPageWidth(pathname)}>
+        <main className="relative flex-1 overflow-y-auto overscroll-y-contain">
+          <PageShell>
             {/* Admins see unacknowledged security signals on every page but the one that lists them */}
             {pathname !== '/admin/audit' && <SignalsBanner />}
             <Outlet />

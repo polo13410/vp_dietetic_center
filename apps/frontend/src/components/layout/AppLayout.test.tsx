@@ -22,7 +22,7 @@ describe('AppLayout', () => {
     );
 
     const main = screen.getByRole('main');
-    expect(main).toHaveClass('overflow-y-auto', 'relative');
+    expect(main).toHaveClass('overflow-y-auto', 'overscroll-y-contain', 'relative');
     // The frame never scrolls; without `relative` here and on `main`, an sr-only input at the
     // bottom of a long page stretches the document and the whole page scrolls (Settings, lot 12).
     expect(main.closest('.h-dvh')).toHaveClass('overflow-hidden', 'relative');

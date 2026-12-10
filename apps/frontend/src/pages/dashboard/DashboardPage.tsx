@@ -66,7 +66,7 @@ export default function DashboardPage() {
         <Today appointments={data.todayAppointments} canStartSessions={isPractitioner} />
         {/* Follow-ups and invoices need the patients' files: the practitioner's */}
         {isPractitioner && (
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="grid grid-cards items-start gap-5">
             <FollowUps followUps={data.followUps} />
             <InvoicesToIssue />
           </div>
@@ -111,7 +111,7 @@ export function Today({
           description="Profitez-en pour avancer sur les factures ou relancer un patient"
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cards gap-4">
           {appointments.map((appt) => (
             <TodayCard
               key={appt.id}

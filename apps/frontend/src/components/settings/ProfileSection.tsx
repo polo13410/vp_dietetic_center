@@ -18,7 +18,7 @@ export function ProfileSection({ me }: { me: MeDto }) {
       description="Votre nom et votre téléphone"
       action={<SaveIndicator state={state} />}
     >
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-fields gap-5">
         <AutosaveField
           label="Prénom"
           value={me.firstName}

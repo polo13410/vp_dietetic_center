@@ -9,7 +9,13 @@ import { format } from 'date-fns';
 /** What a filter holds, by the type of its column. */
 export type FilterValue =
   | { type: 'text'; value: string }
-  | { type: 'enum'; values: string[] }
+  /**
+   * `values`: the accepted values (any of them). Ticked values win; with nothing ticked, `text`
+   * (typed in the list's field) acts as « contient »: `values` are then the options whose label
+   * contains it, so every reader (applyTableView, the API) only reads `values`. A text that
+   * matches nothing keeps every row out.
+   */
+  | { type: 'enum'; values: string[]; text?: string }
   /** Days (YYYY-MM-DD), both included */
   | { type: 'date'; from?: string; to?: string }
   | { type: 'number'; min?: number; max?: number };
@@ -19,7 +25,8 @@ export type FilterType = FilterValue['type'];
 /** How a column is filtered: its type, and the choices of an enum column. */
 export type ColumnFilterDef =
   | { type: 'text'; placeholder?: string }
-  | { type: 'enum'; options: readonly { value: string; label: string }[] }
+  /** `mono`: the table shows these values in monospace (IP addresses), the list does too */
+  | { type: 'enum'; options: readonly Option[]; mono?: boolean }
   | { type: 'date' }
   | { type: 'number'; unit?: string; integer?: boolean };
 
@@ -29,12 +36,37 @@ export function valuesFilter<Row>(rows: readonly Row[], read: (row: Row) => stri
 }
 
 /** A list to tick of these values, each once, in alphabetical order. */
-export function listFilter(values: readonly (string | null | undefined)[]): ColumnFilterDef {
+export function listFilter(values: readonly (string | null | undefined)[], mono?: boolean): ColumnFilterDef {
   const unique = [...new Set(values.filter((v): v is string => !!v))].sort(collator.compare);
-  return { type: 'enum', options: unique.map((value) => ({ value, label: value })) };
+  return { type: 'enum', options: unique.map((value) => ({ value, label: value })), ...(mono && { mono }) };
 }
 
 export type Filters<K extends string = string> = Partial<Record<K, FilterValue>>;
+
+type Option = { value: string; label: string };
+
+/** The options whose label contains the text (accents and case ignored, every word). */
+export function optionsContaining<O extends Option>(options: readonly O[], text: string): O[] {
+  return options.filter((o) => matchesFilter(o.label, { type: 'text', value: text }));
+}
+
+/**
+ * A list filter once a box is ticked or a text typed: the ticked values if any, else every
+ * option containing the text; undefined when both are empty.
+ */
+export function listFilterValue(options: readonly Option[], ticked: string[], text: string): FilterValue | undefined {
+  if (ticked.length) return { type: 'enum', values: ticked };
+  if (!text.trim()) return undefined;
+  return { type: 'enum', values: optionsContaining(options, text).map((o) => o.value), text };
+}
+
+/** The « contient » text of a list filter with nothing ticked, or undefined. */
+export const containsOf = (filter: FilterValue | undefined) =>
+  filter?.type === 'enum' && filter.text?.trim() ? filter.text.trim() : undefined;
+
+/** A list filter whose text matches no value: the list is empty, no need to ask the API. */
+export const matchesNothing = (filters: Filters) =>
+  Object.values(filters).some((f) => !!containsOf(f) && f?.type === 'enum' && f.values.length === 0);
 
 /** Whether a filter keeps some rows out (an empty one does nothing). */
 export function isActiveFilter(filter: FilterValue | undefined): filter is FilterValue {
@@ -43,7 +75,7 @@ export function isActiveFilter(filter: FilterValue | undefined): filter is Filte
     case 'text':
       return filter.value.trim() !== '';
     case 'enum':
-      return filter.values.length > 0;
+      return filter.values.length > 0 || !!filter.text?.trim();
     case 'date':
       return !!filter.from || !!filter.to;
     case 'number':
@@ -188,3 +220,6 @@ export function instantsOf(filter: FilterValue | undefined): { from?: string; to
 export function compact<T extends Record<string, unknown>>(value: T): Partial<T> {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
+
+/** A page of a paginated list with no row: what a list filter matching nothing gives, without asking the API. */
+export const NO_ROWS = { data: [], meta: { total: 0, page: 1, totalPages: 1 } };

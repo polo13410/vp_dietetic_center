@@ -75,6 +75,13 @@ describe('AuditService', () => {
     });
   });
 
+  it('keeps the addresses containing a text', async () => {
+    await service.findAll({ ipContains: '2a01:cb15' });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
+      AND: [{ ipAddress: { contains: '2a01:cb15', mode: 'insensitive' } }],
+    });
+  });
+
   it('filters by user, action, entity, patient and dates', async () => {
     await service.findAll({
       userId: 'u1',

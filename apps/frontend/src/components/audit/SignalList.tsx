@@ -27,7 +27,7 @@ const LEVELS: Record<SignalLevel, { label: string; tone: 'danger' | 'warning' | 
 
 /** The signals of the last 7 days: urgent and to check first, then infos and acknowledged ones folded. */
 export function SignalList({ openJournal }: { openJournal: OpenJournal }) {
-  const { data: signals, isLoading } = useQuery({
+  const { data: signals, error, isLoading } = useQuery({
     queryKey: ['audit-signals'],
     queryFn: async () => (await api.get<SecuritySignal[]>('/audit-logs/signals')).data,
     staleTime: 5 * 60_000,
@@ -43,6 +43,11 @@ export function SignalList({ openJournal }: { openJournal: OpenJournal }) {
     >
       {isLoading ? (
         <LoadingSpinner />
+      ) : !signals ? (
+        // Never « rien à vérifier » when the signals could not be read
+        <p role="alert" className="rounded-lg bg-destructive/10 p-4 text-base text-destructive">
+          {apiMessage(error) ?? 'Les signaux n’ont pas pu être chargés. Réessayez.'}
+        </p>
       ) : (
         <div className="space-y-3">
           {open.length === 0 && <p className="text-base text-muted-foreground">Rien à vérifier : aucun accès inhabituel.</p>}
@@ -80,7 +85,11 @@ function SignalCard({ signal: s, openJournal }: { signal: SecuritySignal; openJo
   const [asking, setAsking] = useState(false);
   const [cutting, setCutting] = useState(false);
   const name = `${s.user.firstName} ${s.user.lastName}`;
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['audit-signals'] });
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['audit-signals'] }),
+      queryClient.invalidateQueries({ queryKey: ['audit-signal-history'] }),
+    ]);
 
   const ack = async (code?: string) => {
     await api.post('/audit-logs/signals/ack', code ? { key: s.key, code } : { key: s.key });
@@ -143,7 +152,7 @@ function SignalCard({ signal: s, openJournal }: { signal: SecuritySignal; openJo
         description={
           s.userId === me
             ? 'Toutes vos sessions, sur tous vos appareils, sont coupées tout de suite : vous devrez vous reconnecter.'
-            : `Toutes ses sessions, sur tous ses appareils, sont coupées tout de suite. Il faudra se reconnecter avec Google et le code.`
+            : 'Toutes ses sessions, sur tous ses appareils, sont coupées tout de suite. Il faudra se reconnecter avec Google et le code.'
         }
         confirmLabel="Déconnecter"
         variant="destructive"

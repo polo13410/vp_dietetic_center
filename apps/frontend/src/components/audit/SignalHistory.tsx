@@ -4,10 +4,12 @@ import { useState } from 'react';
 
 import api from '../../lib/api';
 import { type SignalHistoryEntry, SIGNAL_RULES, type SignalRule } from '../../lib/audit';
+import { apiMessage } from '../../lib/patient-import';
 import { formatLongDate, formatTime } from '../../lib/utils';
 import { Pagination } from '../shared/Pagination';
 import { Section } from '../shared/Section';
 import { StatusBadge } from '../shared/StatusBadge';
+import { LoadingSpinner } from '../ui/loading-screen';
 
 /** What an entry of the history says was done. */
 function what(e: SignalHistoryEntry) {
@@ -21,7 +23,7 @@ function what(e: SignalHistoryEntry) {
 /** Every acknowledgement (accepted or refused code) and every session cut-off of the period. */
 export function SignalHistory({ from, to }: { from: string; to: string }) {
   const [page, setPage] = useState(1);
-  const { data } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['audit-signal-history', from, to, page],
     queryFn: async () =>
       (
@@ -36,7 +38,13 @@ export function SignalHistory({ from, to }: { from: string; to: string }) {
 
   return (
     <Section icon={History} title="Historique des actions" description="Acquittements et coupures de sessions">
-      {rows.length === 0 ? (
+      {isLoading ? (
+        <LoadingSpinner />
+      ) : !data ? (
+        <p role="alert" className="rounded-lg bg-destructive/10 p-4 text-base text-destructive">
+          {apiMessage(error) ?? 'L’historique n’a pas pu être chargé. Réessayez.'}
+        </p>
+      ) : rows.length === 0 ? (
         <p className="text-base text-muted-foreground">Aucune action sur cette période</p>
       ) : (
         <>

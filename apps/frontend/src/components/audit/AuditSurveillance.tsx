@@ -105,7 +105,8 @@ export function AuditSurveillance({ openJournal }: { openJournal: OpenJournal })
         </>
       )}
 
-      <SignalHistory from={period.from} to={period.to} />
+      {/* A new period starts again at its first page */}
+      <SignalHistory key={`${period.from}-${period.to}`} from={period.from} to={period.to} />
     </div>
   );
 }

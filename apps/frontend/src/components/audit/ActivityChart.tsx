@@ -13,7 +13,9 @@ const GROUPS: { label: string; actions: AuditAction[]; color: string }[] = [
   { label: 'Connexions', actions: ['LOGIN', 'LOGOUT', 'LOGIN_FAILED'], color: 'var(--series-4)' },
 ];
 
-export const longDay = (day: string) =>
+const breakdown = (parts: number[]) => GROUPS.map((g, i) => `${g.label.toLowerCase()} ${parts[i]}`).join(', ');
+
+export const longDay =(day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 /** Entries per day, stacked by kind; a day opens the journal on that day. */
@@ -44,8 +46,10 @@ export function ActivityChart({ perDay, openJournal }: { perDay: AuditStats['per
                 key={d.day}
                 type="button"
                 className="group flex h-full min-w-0 flex-1 flex-col justify-end rounded-t-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-                aria-label={`${d.total} accès du ${longDay(d.day)}`}
-                title={`${longDay(d.day)} : ${GROUPS.map((g, i) => `${g.label.toLowerCase()} ${d.parts[i]}`).join(', ')}`}
+                aria-label={`${d.total} accès du ${longDay(d.day)} : ${breakdown(d.parts)}`}
+                title={`${longDay(d.day)} : ${breakdown(d.parts)}`}
+                // A day without access is not a stop for the keyboard (up to 366 days)
+                tabIndex={d.total ? undefined : -1}
                 onClick={() => openJournal({ createdAt: { type: 'date', from: d.day, to: d.day } })}
               >
                 {/* Top group first, so the stack reads bottom-up in GROUPS order */}

@@ -80,17 +80,17 @@ const EMPTY: AuditStats = {
   topPatients: [],
 };
 
-function serve(stats: AuditStats, signals: SecuritySignal[]) {
+function serve(stats: AuditStats, signals: SecuritySignal[] | null) {
   api.get.mockImplementation(async (url: string) => {
     if (url === '/audit-logs/stats') return { data: stats };
-    if (url === '/audit-logs/signals') return { data: signals };
+    if (url === '/audit-logs/signals') return signals ? { data: signals } : Promise.reject(new Error('down'));
     if (url === '/audit-logs/signals/history') return { data: { data: [], meta: { total: 0, page: 1, totalPages: 0 } } };
     if (url === '/users') return { data: [] };
     throw new Error(`unexpected GET ${url}`);
   });
 }
 
-function renderTab({ stats = STATS, signals = SIGNALS, me = 'u1' } = {}) {
+function renderTab({ stats = STATS, signals = SIGNALS as SecuritySignal[] | null, me = 'u1' } = {}) {
   useAuthStore.setState({
     user: { id: me, email: 'a@b.fr', firstName: 'Valérie', lastName: 'Admin', role: 'ADMIN' as never },
     isAuthenticated: true,
@@ -223,5 +223,11 @@ describe('AuditSurveillance', () => {
     expect(await screen.findByText(/rien à vérifier/i)).toBeInTheDocument();
     expect(await screen.findByText('Aucun accès sur cette période')).toBeInTheDocument();
     expect(screen.getByText('Aucun dossier consulté sur cette période')).toBeInTheDocument();
+  });
+
+  it('never says « rien à vérifier » when the signals cannot be read', async () => {
+    renderTab({ signals: null });
+    expect(await screen.findByText('Les signaux n’ont pas pu être chargés. Réessayez.')).toBeInTheDocument();
+    expect(screen.queryByText(/rien à vérifier/i)).not.toBeInTheDocument();
   });
 });

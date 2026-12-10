@@ -64,6 +64,22 @@ export type SignalRule =
   | 'two_networks'
   | 'account_change';
 
+/** What each rule watches, in a few words (history, headings). */
+export const SIGNAL_RULES: Record<SignalRule, string> = {
+  failed_2fa: 'Codes refusés',
+  volume: 'Beaucoup de dossiers ouverts',
+  new_device: 'Nouvel appareil',
+  device_mismatch: 'Appareil incohérent',
+  two_networks: 'Deux réseaux à la fois',
+  new_network: 'Nouveau réseau',
+  off_hours: 'Heure inhabituelle',
+  account_change: 'Compte modifié',
+};
+
+/** The day (YYYY-MM-DD) of an instant in Paris, as the API counts days. */
+export const parisDay = (date: string | Date) =>
+  new Date(date).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+
 /** A security signal as listed by GET /audit-logs/signals (dates as ISO strings). */
 export interface SecuritySignal {
   key: string;

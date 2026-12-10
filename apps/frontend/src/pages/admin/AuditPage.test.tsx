@@ -36,6 +36,10 @@ describe('AuditPage', () => {
         ? { data: [{ id: 'u1', firstName: 'Valérie', lastName: 'Pera' }] }
         : url === '/audit-logs/ip-addresses'
           ? { data: ['10.0.0.1', '192.168.1.10'] }
+          : url === '/audit-logs/stats'
+            ? Promise.reject(new Error('not served here'))
+          : url === '/audit-logs/signals'
+            ? { data: [] }
           : url === '/audit-logs/devices'
             ? { data: [{ id: 'd1', label: 'Chrome · Windows', user: 'Valérie Pera' }] }
           : { data: { data: [entry], meta: { total: 1, totalPages: 1 } } },
@@ -121,6 +125,6 @@ describe('AuditPage', () => {
 
   it('opens on the surveillance tab by default', async () => {
     renderWithProviders(<AuditPage />, '/admin/audit');
-    expect(await screen.findByText('Surveillance', { selector: 'p' })).toBeInTheDocument();
+    expect(await screen.findByText(/rien à vérifier/i)).toBeInTheDocument();
   });
 });

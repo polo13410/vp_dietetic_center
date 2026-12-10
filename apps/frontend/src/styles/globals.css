@@ -110,6 +110,11 @@
     --info-soft: 206.1 62.2% 92.7%; /* #E1EEF8 */
     --neutral: 140 8% 36.7%; /* #56655B */
     --neutral-soft: 86.7 24.3% 92.7%; /* #EDF1E8 */
+    /* Access log activity series (dataviz palette check passed, light) */
+    --series-1: #3d7a2c;
+    --series-2: #2b74b8;
+    --series-3: #b07a12;
+    --series-4: #8e5bb5;
 
     --area-home: 106.9 47% 32.5%; /* #3D7A2C */
     --area-home-soft: 95.3 43.6% 92.4%; /* #EAF4E3 */
@@ -161,6 +166,11 @@
     --info-soft: 206.8 55.3% 16.7%; /* #132D42 */
     --neutral: 138.8 9.5% 67.1%; /* #A3B3A8 */
     --neutral-soft: 143.1 17.3% 14.7%; /* #1F2C24 */
+    /* Access log activity series (dataviz palette check passed on the dark card) */
+    --series-1: #5fa544;
+    --series-2: #4c93d6;
+    --series-3: #c8922a;
+    --series-4: #a77bd0;
 
     --area-home: 100 44.1% 58.6%; /* #86C467 */
     --area-home-soft: 104.4 36% 14.7%; /* #1F3318 */

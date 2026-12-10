@@ -16,10 +16,10 @@ describe('AuditInterceptor', () => {
     if (options) Reflect.defineMetadata(AUDITED_KEY, options, fn);
     return fn;
   };
-  const context = (fn: () => void, req: Record<string, unknown>) =>
+  const context = (fn: () => void, req: Record<string, unknown>, res: Record<string, unknown> = { locals: {} }) =>
     ({
       getHandler: () => fn,
-      switchToHttp: () => ({ getRequest: () => req }),
+      switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
     }) as any;
   const request = (extra: Record<string, unknown> = {}) => ({
     method: 'GET',
@@ -50,6 +50,7 @@ describe('AuditInterceptor', () => {
       metadata: { method: 'GET', route: '/api/v1/patients/:id' },
       ipAddress: '203.0.113.7',
       userAgent: 'test',
+      deviceId: undefined,
     });
     expect(JSON.stringify(audit.log.mock.calls[0][0])).not.toContain('secret');
   });
@@ -66,6 +67,18 @@ describe('AuditInterceptor', () => {
     const req = request({ user: undefined, params: {} });
     await lastValueFrom(interceptor.intercept(context(fn, req), { handle: () => of({ user: { id: 'u7' } }) }));
     expect(audit.log.mock.calls[0][0]).toMatchObject({ userId: 'u7', action: 'LOGIN' });
+  });
+
+  it('records the device: of the access token, else of the session just opened, else of the cookie', async () => {
+    const fn = handler({ action: AuditAction.LOGIN, entity: 'session', userId: 'result:user.id' });
+    const run = (req: Record<string, unknown>, res?: Record<string, unknown>) =>
+      lastValueFrom(interceptor.intercept(context(fn, req, res), { handle: () => of({ user: { id: 'u7' } }) }));
+    const cookies = { __session: 'dev-cookie.abc' };
+
+    await run(request({ user: { id: 'u1', deviceId: 'dev-token' }, cookies }), { locals: { deviceId: 'dev-new' } });
+    await run(request({ user: undefined, cookies }), { locals: { deviceId: 'dev-new' } });
+    await run(request({ user: undefined, cookies }));
+    expect(audit.log.mock.calls.map((c) => c[0].deviceId)).toEqual(['dev-token', 'dev-new', 'dev-cookie']);
   });
 
   it('records nothing for unmarked routes or failed calls', async () => {

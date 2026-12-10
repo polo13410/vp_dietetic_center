@@ -1,10 +1,11 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Observable, concatMap } from 'rxjs';
 
 import { AuditService } from './audit.service';
 import { AUDITED_KEY, type AuditedOptions } from './audited.decorator';
+import { SESSION_COOKIE, parseSessionCookie } from './device';
 
 /**
  * Writes an audit entry after each successful call to a route marked @Audited, before the response
@@ -24,7 +25,8 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const options = this.reflector.get<AuditedOptions | undefined>(AUDITED_KEY, context.getHandler());
     if (!options) return next.handle();
-    const req = context.switchToHttp().getRequest<Request & { user?: { id: string } }>();
+    const req = context.switchToHttp().getRequest<Request & { user?: { id: string; deviceId?: string } }>();
+    const res = context.switchToHttp().getResponse<Response>();
 
     return next.handle().pipe(
       concatMap(async (result) => {
@@ -41,6 +43,11 @@ export class AuditInterceptor implements NestInterceptor {
             metadata: { method: req.method, route: routeOf(req) },
             ipAddress: req.ip,
             userAgent: req.headers['user-agent'],
+            // The access token's, else the session just opened, else the cookie (sign-out of an older session)
+            deviceId:
+              req.user?.deviceId ??
+              (res.locals?.deviceId as string | undefined) ??
+              parseSessionCookie(req.cookies?.[SESSION_COOKIE]).deviceId,
           })
           .catch(() => this.logger.error('Audit entry not written'));
         return result;

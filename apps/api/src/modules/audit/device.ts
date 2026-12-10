@@ -47,6 +47,9 @@ export function ipFamily(network: string): 4 | 6 {
   return network.includes(':') ? 6 : 4;
 }
 
+// Firebase Hosting (in front of the app) only guarantees to forward a cookie with this name
+export const SESSION_COOKIE = '__session';
+
 // The refresh token is hex and the device id a UUID: neither contains '.', so the first '.' splits unambiguously.
 export function parseSessionCookie(value: string | undefined): { deviceId?: string; refreshToken?: string } {
   if (!value) return {};
@@ -54,7 +57,9 @@ export function parseSessionCookie(value: string | undefined): { deviceId?: stri
   if (dot === -1) return { refreshToken: value };
   const deviceId = value.slice(0, dot);
   const refreshToken = value.slice(dot + 1);
-  return { ...(deviceId && { deviceId }), ...(refreshToken && { refreshToken }) };
+  // Sent by the browser: only an id shaped like ours reaches the tokens and the trail
+  const valid = /^[\w-]{1,64}$/.test(deviceId);
+  return { ...(valid && { deviceId }), ...(refreshToken && { refreshToken }) };
 }
 
 export function sessionCookieValue(deviceId: string, refreshToken?: string): string {

@@ -14,6 +14,7 @@ export interface CreateAuditLogDto {
   metadata?: Record<string, unknown>;
   ipAddress?: string;
   userAgent?: string;
+  deviceId?: string;
 }
 
 export interface AuditQuery {

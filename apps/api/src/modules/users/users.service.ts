@@ -41,6 +41,7 @@ export class UsersService {
         role: true,
         isActive: true,
         lastLoginAt: true,
+        sessionsRevokedAt: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -143,6 +144,21 @@ export class UsersService {
         data: { twoFactorSecret: null, twoFactorEnabledAt: null, twoFactorLastStep: null, twoFactorRecoveryCodes: [] },
       }),
       this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    return { id };
+  }
+
+  /**
+   * Cuts all her sessions now: refresh tokens revoked, access tokens refused (JwtStrategy).
+   * Allowed for oneself: an attacker may be on the account of the only admin.
+   */
+  async revokeSessions(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Utilisateur introuvable');
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id }, data: { sessionsRevokedAt: now } }),
+      this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: now } }),
     ]);
     return { id };
   }

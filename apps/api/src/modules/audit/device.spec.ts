@@ -32,6 +32,9 @@ describe('session cookie', () => {
     expect(parseSessionCookie('abc')).toEqual({ refreshToken: 'abc' }); // old format, before this change
     expect(parseSessionCookie('dev-1.')).toEqual({ deviceId: 'dev-1' }); // after sign-out
     expect(parseSessionCookie(undefined)).toEqual({});
+    // Sent by the browser: a device id that is not one of ours is dropped (a new one is issued)
+    expect(parseSessionCookie(`${'x'.repeat(65)}.abc`)).toEqual({ refreshToken: 'abc' });
+    expect(parseSessionCookie('<script>.abc')).toEqual({ refreshToken: 'abc' });
     expect(sessionCookieValue('dev-1', 'abc')).toBe('dev-1.abc');
     expect(sessionCookieValue('dev-1')).toBe('dev-1.');
   });

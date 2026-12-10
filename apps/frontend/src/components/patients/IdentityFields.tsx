@@ -27,7 +27,7 @@ export function IdentityFields({ value, onChange, errors, autoFocus }: IdentityF
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-fields gap-5">
         <Field label="Prénom" required error={errors.firstName}>
           <Input
             value={value.firstName}
@@ -49,7 +49,7 @@ export function IdentityFields({ value, onChange, errors, autoFocus }: IdentityF
         </Field>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-fields gap-5">
         <div className="space-y-1.5">
           <p id={sexLabel} className="text-base font-medium">
             Sexe

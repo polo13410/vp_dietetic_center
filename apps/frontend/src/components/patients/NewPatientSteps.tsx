@@ -86,7 +86,7 @@ function GrowingTextarea({
 export function ContactStep({ value, onChange, errors }: StepProps<ContactDraft>) {
   const set = (key: keyof ContactDraft) => (v: string) => onChange({ ...value, [key]: v });
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid grid-fields gap-5">
       <TextField
         label="Téléphone"
         type="tel"
@@ -114,7 +114,7 @@ export function ContactStep({ value, onChange, errors }: StepProps<ContactDraft>
         autoComplete="off"
         value={value.address}
         onChange={set('address')}
-        className="sm:col-span-2"
+        className="col-span-full"
       />
       <TextField
         label="Code postal"
@@ -133,13 +133,13 @@ export function ContactStep({ value, onChange, errors }: StepProps<ContactDraft>
 export function SituationStep({ value, onChange }: StepProps<SituationDraft>) {
   const set = (key: keyof SituationDraft) => (v: string) => onChange({ ...value, [key]: v });
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid grid-fields gap-5">
       <TextField
         label="Situation familiale"
         hint="Par exemple : mariée, deux enfants"
         value={value.familySituation}
         onChange={set('familySituation')}
-        className="sm:col-span-2"
+        className="col-span-full"
         autoFocus
       />
       <TextField label="Profession" value={value.profession} onChange={set('profession')} />
@@ -149,7 +149,7 @@ export function SituationStep({ value, onChange }: StepProps<SituationDraft>) {
         hint="Médecin, bouche-à-oreille, ancien patient…"
         value={value.referralSource}
         onChange={set('referralSource')}
-        className="sm:col-span-2"
+        className="col-span-full"
       />
     </div>
   );
@@ -159,14 +159,14 @@ export function SituationStep({ value, onChange }: StepProps<SituationDraft>) {
 
 export function MedicalStep({ value, onChange, errors }: StepProps<MedicalDraft>) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid grid-fields gap-5">
       <GrowingTextarea
         label="Motif de consultation"
         value={value.consultationReason}
         onChange={(consultationReason) => onChange({ ...value, consultationReason })}
-        className="sm:col-span-2"
+        className="col-span-full"
       />
-      <Field label="Taille (cm)" hint="Pour calculer l’IMC et le MB" error={errors.height} className="sm:col-span-2">
+      <Field label="Taille (cm)" hint="Pour calculer l’IMC et le MB" error={errors.height} className="col-span-full">
         <Input
           inputMode="decimal"
           value={value.height}
@@ -282,7 +282,7 @@ export function SummaryStep({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-fields gap-4">
         <SummaryGroup title="Qui est‑ce ?" onEdit={() => onEdit(0)}>
           <p className="text-base font-medium">{name}</p>
           {identityLine(identity).map((line) => (

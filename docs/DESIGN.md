@@ -3,7 +3,7 @@
 > Contrat d'interface de la refonte (voir `docs/REFONTE.md` § 2 et § 3.3).
 > Tout écran nouveau ou migré suit ce document. Si un besoin n'y est pas couvert, on complète ce document dans la même PR plutôt que d'inventer un style local.
 
-Les utilisatrices sont des soignantes : sur iPad pendant la consultation (paysage surtout, portrait toléré), sur ordinateur pour l'administratif. L'interface doit être **grande, calme et prévisible** : peu d'éléments par écran, une action principale bien visible, les mêmes composants partout.
+Les utilisatrices sont des soignantes : sur iPad pendant la consultation (paysage surtout, portrait toléré), sur ordinateur pour l'administratif. L'interface doit être **calme et prévisible**, et **dense sur iPad** (tout à 75 %, § 5) : la largeur de l'écran sert à montrer plus de contenu, une action principale bien visible, les mêmes composants partout.
 
 ---
 
@@ -91,24 +91,28 @@ Police système (`font-sans` de Tailwind), aucune police à télécharger. **Tex
 ## 3. Espacements, formes, ombres
 
 - Échelle Tailwind (4 px). Valeurs usuelles : `gap-2` (8) entre icône et texte, `gap-3`/`gap-4` entre éléments d'une ligne, `space-y-6` (24) entre sections d'une page, `p-5 sm:p-6` dans une carte.
-- Marges de page (gabarit) : `px-4 py-6` sur iPad portrait, `px-6 lg:px-8 lg:py-8` au-delà.
+- Marges de page (gabarit) : `px-4 py-5` sur téléphone, `sm:px-6`, puis `lg:px-8 lg:py-7`. Sur écran tactile, elles suivent l'échelle de 75 % (§ 5).
 - Rayon : `--radius` = 0,75 rem (12 px). `rounded-xl` pour les cartes, `rounded-lg` pour les boutons et champs, `rounded-full` pour les badges et pastilles.
 - Ombres très légères (`shadow-sm`) sur les cartes ; les fenêtres et menus ont `shadow-lg`. Pas d'ombres décoratives.
 
-## 4. Largeur de page
+## 4. Largeur de page et grilles
 
-Une seule largeur, centrée, pour toutes les pages ; une variante large pour les écrans qui ont besoin de place.
+Une seule largeur pour toutes les pages : l'écran entier jusqu'à `max-w-[120rem]` (1920 px). Pas de bandes vides sur les côtés : la place libre montre plus de contenu. C'est le gabarit `PageShell` (`components/layout/PageShell.tsx`), utilisé par `AppLayout`. **Une page ne pose pas de `max-w-*` ni de `mx-auto` sur son conteneur racine.** Seuls les longs textes (notes, conseils) gardent une largeur de lecture (`max-w-prose`) là où ils sont affichés.
 
-| Variante  | Largeur max            | Pages                                              |
-| --------- | ---------------------- | -------------------------------------------------- |
-| `default` | `max-w-5xl` (1024 px)  | Toutes, y compris fiche patient et détail de RDV   |
-| `wide`    | `max-w-screen-2xl` (1536 px) | Agenda (`/appointments`) et séance (`/consultations/:id`) |
+Les blocs se placent de gauche à droite puis passent à la ligne, chacun entre une largeur mini et la place disponible (utilités de `globals.css`) :
 
-C'est le gabarit `PageShell` (`components/layout/PageShell.tsx`), utilisé par `AppLayout`, qui fixe largeur et marges selon l'adresse (`getPageWidth`). **Une page ne pose plus de `max-w-*` ni de `mx-auto` sur son conteneur racine** : quand on migre une page, on retire ces classes. Pour passer une nouvelle page en large, on l'ajoute dans `getPageWidth`.
+| Utilité       | Pour                                   | Colonnes                                                    |
+| ------------- | -------------------------------------- | ----------------------------------------------------------- |
+| `grid-fields` | Champs d'un formulaire (un groupe)     | autant de 15 rem que possible ; les colonnes vides restent (champs alignés d'un groupe à l'autre) |
+| `grid-cards`  | Cartes d'une page, d'une liste         | autant de 22 rem que possible ; les cartes s'étirent pour remplir la ligne |
+
+Un champ qui doit prendre toute la ligne (texte long) pose `col-span-full`. On garde les grilles calculées quand les largeurs ont un sens (`sm:grid-cols-6` + `col-span-*` pour une adresse, `grid-cols-[11rem_1fr]` pour date + texte) et la grille personnalisable des onglets de la fiche (`CustomizableGrid`, en fractions de la largeur). Pas de `sm:grid-cols-2 lg:grid-cols-3` pour un formulaire ou une liste de cartes dans le nouveau code. Les tableaux ont un `min-w-[…rem]` et défilent de côté seulement si la page est plus étroite.
 
 ## 5. Règles tactiles et d'accès
 
-- **Cibles ≥ 44 × 44 px** : boutons (`h-11`), champs (`h-11`), éléments de menu (`min-h-11`), liens de la barre latérale, boutons-icônes (`size-11`). La taille `sm` des boutons garde 44 px de haut (texte et marges plus petits) ; ne pas réduire les boutons par `className="h-8"` dans le nouveau code.
+- **Échelle tactile** : sur écran tactile (`@media (pointer: coarse)`, variante Tailwind `coarse:`), `html` est à 75 % : texte, marges et composants (tout est en rem) rétrécissent ensemble. Le critère est le type d'écran et non la largeur (un iPad paysage et un portable font 1366 px). L'ordinateur reste à 100 %. Les points de rupture (`sm`, `lg`…) ne bougent pas. Pas de tailles en px dans le nouveau code, sauf les seuils tactiles ci-dessous.
+- **Cibles ≥ 44 × 44 px** : sur tactile, chaque bouton, lien, onglet, élément de menu ou case a une zone de toucher invisible d'au moins 44 × 44 px centrée sur lui (`::after`, règle de base de `globals.css`), même si le contrôle paraît plus petit ; les champs font au moins 36 px de haut. Sur ordinateur, boutons et champs gardent `h-11`, éléments de menu `min-h-11`, boutons-icônes `size-11`. Ne pas réduire les boutons par `className="h-8"` dans le nouveau code ; ne pas poser de `::after` sur un contrôle.
+- **Pas de zoom de Safari sur un champ** : la balise viewport porte `maximum-scale=1` (iOS garde le pincement pour zoomer), les champs peuvent donc être sous 16 px.
 - **Rien qui ne marche qu'au survol** : pas d'information seulement dans un `title` ou une infobulle, pas d'action qui n'apparaît qu'au survol d'une ligne. Une infobulle peut répéter un libellé visible, jamais le remplacer. Les boutons-icônes ont un `aria-label`.
 - **Clavier virtuel** : les champs sont dans le flux normal de la page (pas de pied de page fixe qui recouvre le champ actif) ; les fenêtres longues défilent.
   - Un formulaire de plusieurs champs pose le hook `useKeepFieldVisible` (`hooks/useKeepFieldVisible.ts`) sur son conteneur : il fait défiler le champ actif au-dessus du clavier de l'iPad (qui recouvre `<main>` sans le redimensionner) et donne la hauteur cachée (`keyboardInset`) à ajouter en bas. Sur une fenêtre, il la remonte en haut de l'écran (voir `AppointmentFormDialog`).
@@ -119,7 +123,8 @@ C'est le gabarit `PageShell` (`components/layout/PageShell.tsx`), utilisé par `
 ### Barre latérale
 
 - Ordinateur et iPad paysage (≥ 1024 px) : ouverte (libellés en `text-base`, icône colorée de l'espace). Un bouton la réduit en rail d'icônes ; le choix est mémorisé (`Alt+S` aussi).
-- iPad portrait et plus étroit (< 1024 px) : rail d'icônes par défaut, avec un bouton « Menu » qui ouvre la barre complète par-dessus la page. Elle se referme au choix d'une page, d'un appui hors du menu ou avec Échap.
+- iPad portrait (640 à 1024 px) : rail d'icônes par défaut, avec un bouton « Menu » qui ouvre la barre complète par-dessus la page. Elle se referme au choix d'une page, d'un appui hors du menu ou avec Échap.
+- Téléphone (< 640 px) : pas de rail (il prendrait un cinquième de l'écran) ; le bouton « Menu » est à gauche de l'en-tête.
 - État actif évident : fond doux de l'espace, icône et texte dans sa couleur, barre verticale à gauche, `aria-current="page"`.
 
 ## 6. Composants partagés
@@ -187,6 +192,7 @@ Gardé, choisi par l'utilisatrice (bouton soleil/lune de l'en-tête, mémorisé)
 4. Remplacer les champs maison par `Field` + `Input`/`Select`/`Textarea`.
 5. Remplacer les vides par `EmptyState`, les badges de couleur par `StatusBadge`.
 6. Remplacer `text-sm` par `text-base` pour le contenu, `text-xs` par `text-sm` sauf mention technique ; retirer les couleurs Tailwind en dur.
-7. Vérifier à 1180 × 820 (iPad paysage), 820 × 1180 (iPad portrait) et 1440 px, en clair et en sombre.
+7. Grilles de formulaires et de cartes en `grid-fields` / `grid-cards` (§ 4).
+8. Vérifier sur écran tactile simulé (échelle 75 %) à 1366 × 1024 et 1024 × 768 (iPad paysage), 768 × 1024 (portrait), 390 × 844 (iPhone), puis sur ordinateur à 1440 et 1920 px, en clair et en sombre.
 
 La page témoin est `apps/frontend/src/pages/admin/UsersPage.tsx` (et `components/admin/UserFormDialog.tsx`).

@@ -101,6 +101,17 @@ describe('AuditPage', () => {
     expect(config!.params).not.toHaveProperty('limit');
   });
 
+  it('cannot export when a list filter’s text matches no value (the table is empty, the export would drop that filter)', async () => {
+    renderWithProviders(<AuditPage />, '/admin/audit?tab=journal');
+    await screen.findByText('Valérie Pera');
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Sur' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    const button = screen.getByRole('button', { name: /Exporter \(CSV\)/ });
+    await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(button);
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => url === '/audit-logs/export')).toBe(false);
+  });
+
   // With responseType 'blob', axios hands the error body over as a Blob
   const refuse = async (body: string) => {
     renderWithProviders(<AuditPage />, '/admin/audit?tab=journal');

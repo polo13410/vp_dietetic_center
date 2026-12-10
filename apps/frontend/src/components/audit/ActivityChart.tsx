@@ -15,7 +15,7 @@ const GROUPS: { label: string; actions: AuditAction[]; color: string }[] = [
 
 const breakdown = (parts: number[]) => GROUPS.map((g, i) => `${g.label.toLowerCase()} ${parts[i]}`).join(', ');
 
-export const longDay =(day: string) =>
+export const longDay = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 /** Entries per day, stacked by kind; a day opens the journal on that day. */

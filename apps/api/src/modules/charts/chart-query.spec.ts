@@ -1,11 +1,11 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { CHART_RANGE_PRESETS, resolveChartRange } from '@vp/types';
 import { describe, expect, it } from 'vitest';
 
 import { AuditFilterDto, auditFilterSql } from '../audit/audit-filter';
 
-import { CHART_SOURCES, parseChart } from './chart-query';
+import { CHART_SOURCES, parseChart, PRACTICE_CHART_SOURCES } from './chart-query';
 import { RANGE_PRESETS, resolveRange, timeBuckets } from './chart-range';
 import { aggregateSql, type ChartSource, checkSource } from './chart-source';
 
@@ -61,7 +61,7 @@ describe('chart query', () => {
   });
 
   it('scopes the practice’s sources as PatientAccessService does; admins see no patient data', () => {
-    const rows = (source: string, role: UserRole) => CHART_SOURCES[source].rows({ id: 'me', role });
+    const rows = (source: string, role: UserRole) => PRACTICE_CHART_SOURCES[source].rows({ id: 'me', role });
     for (const source of ['appointments', 'measurements', 'invoices']) {
       expect(rows(source, UserRole.PRATICIENNE).values).toEqual(['me']);
       expect(() => rows(source, UserRole.ADMIN)).toThrow(ForbiddenException);
@@ -72,11 +72,9 @@ describe('chart query', () => {
     expect(() => rows('invoices', UserRole.ASSISTANTE)).toThrow(ForbiddenException);
   });
 
-  it('takes no filter parameter on the practice’s sources', () => {
-    const q = { source: 'appointments', metric: 'appointments', x: 'status', range: '30d' };
-    expect(parseChart(q, TODAY).x).toEqual({ dimension: 'status' });
-    expect(() => parseChart({ ...q, userIds: 'x' }, TODAY)).toThrow();
-    expect(() => parseChart({ ...q, metric: 'accesses' }, TODAY)).toThrow('Mesure inconnue');
+  it('does not offer the practice’s sources yet', () => {
+    for (const source of Object.keys(PRACTICE_CHART_SOURCES))
+      expect(() => parseChart({ source, metric: 'appointments', x: 'status', range: '30d' }, TODAY)).toThrow(BadRequestException);
   });
 });
 
@@ -108,7 +106,7 @@ describe('chart sources', () => {
   });
 
   it('every registered source passes', () => {
-    for (const [id, source] of Object.entries(CHART_SOURCES)) expect(() => checkSource(id, source)).not.toThrow();
+    for (const [id, source] of Object.entries({ ...CHART_SOURCES, ...PRACTICE_CHART_SOURCES })) expect(() => checkSource(id, source)).not.toThrow();
   });
 });
 

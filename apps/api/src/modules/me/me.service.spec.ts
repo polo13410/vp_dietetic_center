@@ -149,12 +149,8 @@ describe('MeService', () => {
       await refused(USER, 'audit', {}, 'réservé aux administrateurs');
       // Her own dashboard takes her sources, never the audit trail
       await refused(USER, 'charts', {}, 'réservé aux administrateurs');
-      await refused(ADMIN, 'charts', { source: 'invoices', metric: 'invoices', breakdown: 'status' }, 'réservées à la praticienne');
-      expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
-      const rdv = { title: 'Rendez-vous par statut', source: 'appointments', metric: 'appointments', x: 'status', range: 'month' };
-      await service.updateLayout(USER, { tab: 'charts', blocks: [{ id: 'chart:r1', size: 'M', hidden: false, chart: rdv }] });
-      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledTimes(1);
-      mockPrisma.userPreferences.upsert.mockClear();
+      // The practice's sources are not offered yet
+      await refused(USER, 'charts', { source: 'appointments', metric: 'appointments', x: 'status' }, 'Bad Request');
       expect(mockPrisma.userPreferences.upsert).not.toHaveBeenCalled();
     });
 

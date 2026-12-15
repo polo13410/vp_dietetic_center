@@ -13,14 +13,15 @@ import { resolveRange, timeBuckets } from './chart-range';
 import { type ChartQuery, type ChartSource, checkSource, TIME_BUCKETS, type TimeBucket } from './chart-source';
 
 /** The datasets charts can be drawn from. */
-export const CHART_SOURCES: Record<string, ChartSource> = {
-  audit: auditChartSource as ChartSource,
+export const CHART_SOURCES: Record<string, ChartSource> = { audit: auditChartSource as ChartSource };
+// shortcut: built but not offered yet (charts are the admin's for now); move them into CHART_SOURCES to open charts to dietitians
+export const PRACTICE_CHART_SOURCES: Record<string, ChartSource> = {
   appointments: appointmentChartSource,
   measurements: measurementChartSource,
   invoices: invoiceChartSource,
 };
 // At startup: a source that would group an encrypted column never runs
-for (const [id, source] of Object.entries(CHART_SOURCES)) checkSource(id, source);
+for (const [id, source] of Object.entries({ ...CHART_SOURCES, ...PRACTICE_CHART_SOURCES })) checkSource(id, source);
 
 const KEY = /^[a-zA-Z]{1,40}$/;
 const MAX_DAYS = 366;

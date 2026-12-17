@@ -130,13 +130,14 @@ export function aggregateSql<F extends object>(q: ChartQuery<F>, rows: Prisma.Sq
       FROM ${source.from}
       WHERE ${source.date} >= ${period.gte} AND ${source.date} < ${period.lt} AND ${rows} AND ${source.filter.sql(q.filter)}
     ),
-    top_x AS (SELECT x FROM base GROUP BY x ORDER BY ${agg} DESC NULLS LAST, x LIMIT ${xTop}),
-    top_b AS (SELECT b FROM base GROUP BY b ORDER BY ${agg} DESC NULLS LAST, b LIMIT ${BREAKDOWN_TOP}),
+    top_x AS (SELECT x, TRUE AS hit FROM base GROUP BY x ORDER BY ${agg} DESC NULLS LAST, x LIMIT ${xTop}),
+    top_b AS (SELECT b, TRUE AS hit FROM base GROUP BY b ORDER BY ${agg} DESC NULLS LAST, b LIMIT ${BREAKDOWN_TOP}),
+    -- Hash joins on (is null, value), not a lookup per row: Postgres would re-rank all rows for each one
     tagged AS (
-      SELECT CASE WHEN k.xin THEN base.x END AS x, NOT k.xin AS xo, CASE WHEN k.bin THEN base.b END AS b, NOT k.bin AS bo, base.v
-      FROM base, LATERAL (SELECT
-        EXISTS (SELECT 1 FROM top_x t WHERE t.x IS NOT DISTINCT FROM base.x) AS xin,
-        EXISTS (SELECT 1 FROM top_b t WHERE t.b IS NOT DISTINCT FROM base.b) AS bin) k
+      SELECT CASE WHEN tx.hit THEN base.x END AS x, tx.hit IS NULL AS xo, CASE WHEN tb.hit THEN base.b END AS b, tb.hit IS NULL AS bo, base.v
+      FROM base
+      LEFT JOIN top_x tx ON (tx.x IS NULL) = (base.x IS NULL) AND coalesce(tx.x, '') = coalesce(base.x, '')
+      LEFT JOIN top_b tb ON (tb.b IS NULL) = (base.b IS NULL) AND coalesce(tb.b, '') = coalesce(base.b, '')
     )
     SELECT x, xo AS "xOther", b, bo AS "bOther", ${agg} AS value, GROUPING(x, xo, b, bo)::int AS g
     FROM tagged GROUP BY GROUPING SETS ((x, xo, b, bo), (x, xo), (b, bo), ())`;

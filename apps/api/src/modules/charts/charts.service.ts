@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import type { AccessUser } from '../../common/access/patient-access.service';
 import { parisDay, parisDays } from '../../common/paris-time';
@@ -14,6 +15,8 @@ const OTHERS = 'Autres';
 const CELL = 0;
 const X_TOTAL = 3;
 const B_TOTAL = 12;
+/** PostgreSQL's query_canceled: here, the statement timeout */
+const QUERY_CANCELED = '57014';
 
 const id = (key: string | null, other: boolean) => (other ? 'other' : key === null ? 'none' : `=${key}`);
 const num = (v: AggregateRow['value']) => (v === null ? 0 : Number(v));
@@ -51,7 +54,16 @@ export class ChartsService {
   async aggregate(query: Record<string, unknown>, user: AccessUser, today = parisDay(new Date())): Promise<ChartData> {
     const q = parseChart(query, today);
     const rows = q.source.rows(user);
-    const result = await this.prisma.$queryRaw<AggregateRow[]>(aggregateSql(q, rows, parisDays(q.range.from, q.range.to)));
+    const sql = aggregateSql(q, rows, parisDays(q.range.from, q.range.to));
+    // Postgres itself cancels a slow chart: a request aborted upstream would keep its pool connection busy
+    const [, result] = await this.prisma
+      .$transaction([this.prisma.$executeRaw`SET LOCAL statement_timeout = '10s'`, this.prisma.$queryRaw<AggregateRow[]>(sql)])
+      .catch((error: unknown) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.meta?.code === QUERY_CANCELED) {
+          throw new ServiceUnavailableException('Ce graphique prend trop de temps à calculer. Réduisez la période.');
+        }
+        throw error;
+      });
     return this.fold(q, result);
   }
 

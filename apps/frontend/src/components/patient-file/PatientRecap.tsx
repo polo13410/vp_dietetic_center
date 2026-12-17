@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { coverageTerms, usePatientCoverages } from '../../lib/invoices';
+import { bmiSeries, type ChartSeries, heightChanges } from '../../lib/measure-timeline';
 import {
   type Brief,
   FILE_ANCHORS,
@@ -31,8 +32,7 @@ import {
   type PatientTab,
   patientTabLink,
   sessionName,
-  useLifeEvents,
-  useMeasurements,
+  useMeasureTimeline,
   usePatientBrief,
 } from '../../lib/patient-file';
 import { cn, formatLongDate, formatNumber, formatTime } from '../../lib/utils';
@@ -284,8 +284,11 @@ function GpReportStatus({ brief }: { brief: Brief }) {
 // ─── Key figures and weight curve ─────────────────────────────────────────────
 
 function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size: RecapSize }) {
-  const { data: measurements = [] } = useMeasurements(brief.patient.id);
-  const { data: events = [] } = useLifeEvents(brief.patient.id);
+  const { data: timeline } = useMeasureTimeline(brief.patient.id);
+  const measurements = timeline?.measurements ?? [];
+  const events = timeline?.lifeEvents ?? [];
+  // Weight, BMI and height, one at a time: their scales are too far apart to share an axis
+  const curves: ChartSeries[] = ['WEIGHT', 'BMI', ...(heightChanges(measurements) ? (['HEIGHT'] as const) : [])];
   const page = size === 'page';
   const weight = brief.metrics.find((m) => m.type === 'WEIGHT');
   const height = brief.metrics.find((m) => m.type === 'HEIGHT');
@@ -336,7 +339,12 @@ function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size
           </div>
         )}
         {weight ? (
-          <MetricsChart measurements={measurements} events={events} types={['WEIGHT']} className={page ? 'h-64' : 'h-32'} />
+          <MetricsChart
+            measurements={[...measurements, ...bmiSeries(measurements)]}
+            events={events}
+            types={curves}
+            className={page ? 'h-64' : 'h-32'}
+          />
         ) : (
           <p className="text-sm text-muted-foreground">Aucune pesée pour l’instant : la courbe apparaîtra à la première séance.</p>
         )}

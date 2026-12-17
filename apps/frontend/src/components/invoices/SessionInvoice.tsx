@@ -23,6 +23,7 @@ import { toast } from '../ui/toaster';
 import { CancelInvoiceDialog } from './CancelInvoiceDialog';
 import { InvoicePreviewButton } from './InvoicePreviewButton';
 import { InvoiceStatusBadge } from './InvoiceStatusBadge';
+import { SendInvoiceButton } from './SendInvoiceButton';
 
 /**
  * The session's invoice: « Faire la facture » with what the séance's header line says (date,
@@ -154,6 +155,7 @@ function IssuedInvoice({ invoice, mismatches }: { invoice: InvoiceDto; mismatche
         <Button variant="outline" onClick={() => download.run(invoice)} disabled={download.pending === invoice.id}>
           <Download aria-hidden /> Télécharger la facture
         </Button>
+        <SendInvoiceButton invoice={invoice} showLabel />
         {mismatches.length === 0 && (
           <Button variant="outline" onClick={() => setConfirmCorrect(true)}>
             <FilePen aria-hidden /> Corriger la facture

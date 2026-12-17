@@ -27,6 +27,7 @@ import { toast } from '../ui/toaster';
 
 import { InvoicePreviewButton } from './InvoicePreviewButton';
 import { InvoiceStatusBadge } from './InvoiceStatusBadge';
+import { SendInvoiceButton } from './SendInvoiceButton';
 
 type Column = TableSortKey<'invoices'>;
 
@@ -193,6 +194,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                       >
                         <Download aria-hidden />
                       </Button>
+                      <SendInvoiceButton invoice={invoice} />
                     </div>
                   </td>
                 </tr>

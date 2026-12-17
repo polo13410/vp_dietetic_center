@@ -1255,7 +1255,7 @@ export const PATIENT_LAYOUTS = {
   ],
   mesures: [
     { id: 'weight', title: 'Poids', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
-    { id: 'corpulence', title: 'Courbe de corpulence', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'corpulence', title: 'IMC de l’enfant selon l’âge', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
     { id: 'height', title: 'Taille', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
     { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
     { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },

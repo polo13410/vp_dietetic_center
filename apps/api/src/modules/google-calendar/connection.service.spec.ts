@@ -231,6 +231,14 @@ describe('CalendarConnectionService', () => {
       expect(mockPrisma.googleCalendarConnection.delete).toHaveBeenCalled();
     });
 
+    it('keeps the access at Google while Gmail still uses it', async () => {
+      mockPrisma.googleCalendarConnection.findUnique.mockResolvedValueOnce(connection);
+      mockPrisma.googleMailConnection.findUnique.mockResolvedValueOnce({ id: 'mail-1' });
+      await service.disconnect('user-1');
+      expect(google.revokeToken).not.toHaveBeenCalled();
+      expect(mockPrisma.googleCalendarConnection.delete).toHaveBeenCalled();
+    });
+
     it('does nothing when not connected', async () => {
       expect(await service.disconnect('user-1')).toMatchObject({ id: null, connected: false });
       expect(mockPrisma.googleCalendarConnection.delete).not.toHaveBeenCalled();

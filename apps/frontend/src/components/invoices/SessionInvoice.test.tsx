@@ -3,18 +3,19 @@ import type { SessionInvoicesDto } from '@vp/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../lib/api';
-import { downloadInvoicePdf } from '../../lib/invoices';
-import { cancelledInvoice, creditNote, replacement } from '../../test/invoice-fixtures';
+import { invoicePdf } from '../../lib/invoices';
+import { cancelledInvoice, creditNote, payerInvoice, replacement } from '../../test/invoice-fixtures';
 import { apiGet, PATIENT_ID, patient, renderWithProviders, sessions } from '../../test/patient-fixtures';
 import { useToastStore } from '../ui/toaster';
 
 import { PatientInvoices } from './PatientInvoices';
+import { SendInvoiceButton } from './SendInvoiceButton';
 import { SessionInvoice } from './SessionInvoice';
 
 vi.mock('../../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../../lib/invoices', async (original) => ({
   ...(await original<typeof import('../../lib/invoices')>()),
-  downloadInvoicePdf: vi.fn(),
+  invoicePdf: vi.fn(),
 }));
 
 /** « Suivi 2 » of the test patient: 50 €, not paid yet */
@@ -91,55 +92,97 @@ describe('SessionInvoice', () => {
 });
 
 describe('Envoyer par mail', () => {
-  const tab = { location: { href: '' }, opener: {} as unknown, close: vi.fn() };
+  const gmail = { enabled: true, connected: true, googleEmail: 'valerie@gmail.com', revoked: false };
+  const routes = (overrides: Record<string, unknown> = {}) =>
+    apiGet({
+      [`/consultations/${session.id}/invoices`]: { payerInvoice: null, current: replacement, mismatches: [], history: [] },
+      [`/patients/${PATIENT_ID}`]: patient,
+      '/me': { email: 'valerie@gmail.com', firstName: 'Valérie', lastName: 'Dupont' },
+      '/me/google-mail': gmail,
+      ...overrides,
+    }) as never;
+
   beforeEach(() => {
-    tab.location.href = '';
-    tab.close.mockReset();
-    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    vi.mocked(api.get).mockImplementation(routes());
+    vi.mocked(api.post).mockReset();
+    vi.mocked(invoicePdf).mockResolvedValue({ blob: new Blob(['%PDF-1.4']), filename: 'facture-2026-0014.pdf' });
+  });
+
+  const openDialog = async () => {
+    renderWithProviders(<SessionInvoice session={session} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('shows the mail to review, then sends it as edited', async () => {
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(patient.email!)).toBeInTheDocument();
+    expect(within(dialog).getByText('facture-2026-0014.pdf')).toBeInTheDocument();
+    const subject = await within(dialog).findByLabelText('Objet');
+    expect(subject).toHaveValue('Facture n° 2026-0014');
+    const message = within(dialog).getByLabelText('Message');
+    expect((message as HTMLTextAreaElement).value).toMatch(/^Bonjour Martine,/);
+    fireEvent.change(message, { target: { value: 'Bonjour Martine, voici la facture.' } });
+
+    vi.mocked(api.post).mockResolvedValue({ data: { ...replacement, sentAt: '2026-12-17T10:00:00.000Z' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [url, form] = vi.mocked(api.post).mock.calls[0] as [string, FormData];
+    expect(url).toBe(`/invoices/${replacement.id}/send`);
+    expect(form.get('subject')).toBe('Facture n° 2026-0014');
+    expect(form.get('body')).toBe('Bonjour Martine, voici la facture.');
+    expect(form.get('pdf')).toBeInstanceOf(Blob);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(useToastStore.getState().toasts.at(-1)?.title).toBe(`Facture envoyée à ${patient.email}`);
+  });
+
+  it('keeps the dialog and the text when the sending fails', async () => {
+    const dialog = await openDialog();
+    await within(dialog).findByText(patient.email!);
+    const message = within(dialog).getByLabelText('Message');
+    fireEvent.change(message, { target: { value: 'Mon texte' } });
+    vi.mocked(api.post).mockRejectedValue({ response: { data: { message: 'Connectez Gmail dans les réglages' } } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Connectez Gmail dans les réglages');
+    expect(within(dialog).getByLabelText('Message')).toHaveValue('Mon texte');
+  });
+
+  it('asks for the e-mail of the patient first', async () => {
+    vi.mocked(api.get).mockImplementation(routes({ [`/patients/${PATIENT_ID}`]: { ...patient, email: null } }));
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/Ajoutez l’e-mail du patient/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+  });
+
+  it('leads to the settings while Gmail is not connected', async () => {
+    vi.mocked(api.get).mockImplementation(routes({ '/me/google-mail': { ...gmail, connected: false, googleEmail: null } }));
+    renderWithProviders(<SessionInvoice session={session} />);
+    expect(await screen.findByRole('link', { name: 'Envoyer par mail' })).toHaveAttribute('href', '/settings#gmail');
+  });
+
+  it('has no button for a payer invoice', async () => {
+    renderWithProviders(<SendInvoiceButton invoice={payerInvoice} showLabel />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/me/google-mail'));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('says when it was sent, and offers to send it again', async () => {
     vi.mocked(api.get).mockImplementation(
-      apiGet({
-        [`/consultations/${session.id}/invoices`]: { payerInvoice: null, current: replacement, mismatches: [], history: [] },
-        [`/patients/${PATIENT_ID}`]: patient,
-        '/me': { email: 'valerie@gmail.com', firstName: 'Valérie', lastName: 'Dupont' },
-      }) as never,
+      routes({
+        [`/consultations/${session.id}/invoices`]: {
+          payerInvoice: null,
+          current: { ...replacement, sentAt: '2026-12-17T10:00:00.000Z' },
+          mismatches: [],
+          history: [],
+        },
+      }),
     );
-  });
-
-  it('opens Gmail with the mail ready and downloads the PDF', async () => {
-    vi.mocked(downloadInvoicePdf).mockResolvedValue();
     renderWithProviders(<SessionInvoice session={session} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
-    // Opened in the click itself, or the pop-up blocker stops it
-    expect(window.open).toHaveBeenCalledWith('', '_blank');
-    await waitFor(() => expect(tab.location.href).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?/));
-    expect(new URL(tab.location.href).searchParams.get('to')).toBe(patient.email);
-    expect(tab.opener).toBeNull();
-    expect(downloadInvoicePdf).toHaveBeenCalledWith(replacement.id);
-    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Le PDF est téléchargé : glissez-le dans le mail');
-  });
-
-  it('says so when the browser blocks the Gmail tab', async () => {
-    vi.mocked(window.open).mockReturnValue(null);
-    vi.mocked(downloadInvoicePdf).mockResolvedValue();
-    renderWithProviders(<SessionInvoice session={session} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
-    await waitFor(() => expect(downloadInvoicePdf).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(useToastStore.getState().toasts.at(-1)?.title).toBe(
-        'Gmail n’a pas pu s’ouvrir : autorisez les fenêtres pop-up pour ce site',
-      ),
-    );
-  });
-
-  it('closes the tab when the PDF cannot be made', async () => {
-    vi.mocked(downloadInvoicePdf).mockRejectedValue(new Error('pdf'));
-    renderWithProviders(<SessionInvoice session={session} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
-    await waitFor(() => expect(tab.close).toHaveBeenCalled());
-    expect(tab.location.href).toBe('');
-    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Le PDF n’a pas pu être préparé. Réessayez.');
+    expect(await screen.findByText('Envoyée le 17/12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Renvoyer' })).toBeInTheDocument();
   });
 });
+
 
 describe('PatientInvoices', () => {
   it('lists the patient’s invoices with what they paid', async () => {

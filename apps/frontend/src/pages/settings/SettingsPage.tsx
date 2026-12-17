@@ -2,12 +2,14 @@ import { ActivitySection } from '../../components/settings/ActivitySection';
 import { AppearanceSection } from '../../components/settings/AppearanceSection';
 import { FormulasSection } from '../../components/settings/FormulasSection';
 import { GoogleCalendarSection } from '../../components/settings/GoogleCalendarSection';
+import { GoogleMailSection } from '../../components/settings/GoogleMailSection';
 import { PracticesSection } from '../../components/settings/PracticesSection';
 import { ProfileSection } from '../../components/settings/ProfileSection';
 import { SecuritySection } from '../../components/settings/SecuritySection';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { useActivity, useFormulas, useMe, usePractices } from '../../hooks/useMe';
+import { useScrollToHash } from '../../hooks/useScrollToHash';
 import { useAuthStore } from '../../stores/authStore';
 
 /**
@@ -16,6 +18,8 @@ import { useAuthStore } from '../../stores/authStore';
  */
 export default function SettingsPage() {
   const isPractitioner = useAuthStore((s) => s.user?.role === 'PRATICIENNE');
+  // « Envoyer par mail » without Gmail leads to #gmail, near the bottom
+  useScrollToHash();
   const me = useMe();
   const activity = useActivity(isPractitioner);
   const practices = usePractices(isPractitioner);
@@ -47,6 +51,7 @@ export default function SettingsPage() {
           )}
           {isPractitioner && formulas.data && <FormulasSection formulas={formulas.data} />}
           {isPractitioner && <GoogleCalendarSection email={me.data.email} />}
+          {isPractitioner && <GoogleMailSection email={me.data.email} />}
           <SecuritySection me={me.data} />
           <AppearanceSection />
         </div>

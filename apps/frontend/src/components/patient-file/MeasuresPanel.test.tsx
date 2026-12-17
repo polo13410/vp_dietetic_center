@@ -172,11 +172,19 @@ describe('MeasuresPanel', () => {
 
     expect(await screen.findByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Taille' })).toBeInTheDocument();
+    // The adult BMI curve is not for a child
+    expect(screen.queryByRole('heading', { name: 'IMC' })).not.toBeInTheDocument();
     expect(screen.getByText(/Seuils internationaux IOTF \(filles\) : Cole TJ et al\. BMJ 2000/)).toBeInTheDocument();
     const [weight] = rows();
     expect(weight).toHaveTextContent('Surpoids (IOTF)');
     expect(weight).toHaveTextContent('formule adulte');
     expect(weight).toHaveTextContent('Calculé avec la taille du 1 juin : 140 cm');
+  });
+
+  it('draws the BMI of an adult over time', async () => {
+    mocked.get.mockImplementation(apiGet(ROUTES) as never);
+    renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
+    expect(await screen.findByRole('heading', { name: 'IMC' })).toBeInTheDocument();
   });
 
   it('guides when nothing was measured yet', async () => {
@@ -191,7 +199,7 @@ describe('MeasuresPanel', () => {
     expect(screen.queryByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).not.toBeInTheDocument();
   });
 
-  it('keeps its former layout by default: one block per row until a wide screen, a single growth chart whole width', async () => {
+  it('keeps its layout by default: one block per row until a wide screen, the BMI and the height side by side', async () => {
     const grown = {
       ...measureTimeline,
       measurements: [
@@ -204,7 +212,8 @@ describe('MeasuresPanel', () => {
     await screen.findByRole('list', { name: 'Frise des mesures' });
     expect(layoutBlocks()).toEqual([
       ['weight', 'col-span-12 lg:col-span-12'],
-      ['height', 'col-span-12 lg:col-span-12'],
+      ['bmi', 'col-span-12 lg:col-span-6'],
+      ['height', 'col-span-12 lg:col-span-6'],
       ['timeline', 'col-span-12 lg:col-span-12'],
     ]);
     expect(screen.getByRole('button', { name: 'Personnaliser' })).toBeInTheDocument();

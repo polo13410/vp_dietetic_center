@@ -1,5 +1,20 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { AuditAction, UserRole } from '@prisma/client';
 import type { Response } from 'express';
 
@@ -8,7 +23,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 
-import { CancelInvoiceDto, InvoicePeriodQueryDto } from './dto/invoice.dto';
+import { CancelInvoiceDto, InvoicePeriodQueryDto, SendInvoiceDto } from './dto/invoice.dto';
+import { InvoiceMailService } from './invoice-mail';
 import { InvoicesService } from './invoices.service';
 
 const uuid = new ParseUUIDPipe();
@@ -20,7 +36,10 @@ const uuid = new ParseUUIDPipe();
 @Roles(UserRole.PRATICIENNE)
 @Controller({ path: 'invoices', version: '1' })
 export class InvoicesController {
-  constructor(private readonly invoices: InvoicesService) {}
+  constructor(
+    private readonly invoices: InvoicesService,
+    private readonly mail: InvoiceMailService,
+  ) {}
 
   @Get()
   @Audited({ action: AuditAction.READ, entity: 'invoice' })
@@ -78,6 +97,22 @@ export class InvoicesController {
   @ApiOperation({ summary: 'Annuler la facture (avoir) ; la séance redevient sans facture' })
   cancel(@CurrentUser() user: AccessUser, @Param('id', uuid) id: string, @Body() dto: CancelInvoiceDto) {
     return this.invoices.cancel(user, id, dto.reason);
+  }
+
+  @Post(':id/send')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('pdf', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @ApiConsumes('multipart/form-data')
+  @Audited({ action: AuditAction.UPDATE, entity: 'invoice', patientId: 'result:patientId', entityId: 'result:id' })
+  @ApiOperation({ summary: 'Envoyer la facture au patient depuis mon Gmail, le PDF joint' })
+  send(
+    @CurrentUser() user: AccessUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: SendInvoiceDto,
+    @UploadedFile() pdf: Express.Multer.File | undefined,
+  ) {
+    if (!pdf) throw new BadRequestException('Le PDF de la facture manque.');
+    return this.mail.send(user, id, dto, pdf.buffer);
   }
 }
 

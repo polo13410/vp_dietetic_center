@@ -5,9 +5,13 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { PrismaClient, UserRole } from '@prisma/client';
+import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { parisDays } from '../../common/paris-time';
+
+import { parseChart } from './chart-query';
+import { aggregateSql } from './chart-source';
 import { ChartsService } from './charts.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -149,5 +153,13 @@ describe.skipIf(!url)('charts on a real database', () => {
       ['2026-11', 13],
       ['2026-12', 6],
     ]);
+  });
+
+  // A lookup per row re-ranked every row for each one: a distinct count over a month ran for minutes
+  it('ranks the top values once, not per row', async () => {
+    const q = parseChart({ source: 'audit', metric: 'users', x: 'day', breakdown: 'ip', range: '2026-12-01..2026-12-03' }, '2026-12-10');
+    const sql = aggregateSql(q, Prisma.sql`TRUE`, parisDays(q.range.from, q.range.to));
+    const plan = await prisma.$queryRaw<{ 'QUERY PLAN': string }[]>(Prisma.sql`EXPLAIN ${sql}`);
+    expect(plan.map((r) => r['QUERY PLAN']).join('\n')).not.toMatch(/SubPlan/);
   });
 });

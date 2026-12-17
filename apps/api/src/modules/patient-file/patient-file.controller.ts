@@ -153,7 +153,7 @@ export class PatientFileController {
   @Get('measurements/timeline')
   @Audited({ action: AuditAction.READ, entity: 'measurement', patientId: 'param:patientId' })
   @ApiOperation({
-    summary: 'Onglet Mesures : mesures (IMC et MB avec la taille de leur date), faits marquants, courbe de corpulence',
+    summary: 'Onglet Mesures : mesures (IMC et MB avec la taille de leur date), faits marquants, IMC de l’enfant selon l’âge',
   })
   measureTimeline(@CurrentUser() user: AccessUser, @Param('patientId', uuid) patientId: string) {
     return this.file.getMeasureTimeline(user, patientId);

@@ -170,7 +170,7 @@ describe('MeasuresPanel', () => {
     mocked.get.mockImplementation(apiGet({ ...ROUTES, [`/patients/${PATIENT_ID}/measurements/timeline`]: child }) as never);
     renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
 
-    expect(await screen.findByRole('heading', { name: 'Courbe de corpulence' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Taille' })).toBeInTheDocument();
     expect(screen.getByText(/Seuils internationaux IOTF \(filles\) : Cole TJ et al\. BMJ 2000/)).toBeInTheDocument();
     const [weight] = rows();
@@ -188,7 +188,7 @@ describe('MeasuresPanel', () => {
     );
     renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
     expect(await screen.findByText('Aucune mesure pour l’instant')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Courbe de corpulence' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).not.toBeInTheDocument();
   });
 
   it('keeps its former layout by default: one block per row until a wide screen, a single growth chart whole width', async () => {

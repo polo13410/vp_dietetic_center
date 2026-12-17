@@ -40,7 +40,7 @@ const ALL_METRICS = Object.keys(METRICS) as MetricType[];
 
 /**
  * The « Mesures » tab: the curves on top (weight with the life events, height when it changes, the
- * corpulence chart under 18, the extra measurements), then one timeline, latest first, of every
+ * child BMI-for-age chart under 18, the extra measurements), then one timeline, latest first, of every
  * measurement and life event. A measurement can be added at any date, before the follow-up too
  * (« à cette époque je faisais 70 kg »), and each row is corrected or deleted in place.
  */
@@ -77,8 +77,8 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
             corpulence && (
               <Section
                 icon={Baby}
-                title="Courbe de corpulence"
-                description="IMC selon l’âge (en années), avant 18 ans"
+                title="IMC de l’enfant selon l’âge"
+                description="Courbes de référence IOTF, avant 18 ans"
                 id="corpulence"
                 size="compact"
               >

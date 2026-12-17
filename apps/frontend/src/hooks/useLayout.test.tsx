@@ -25,7 +25,7 @@ const me = (layouts: MeDto['ui']['layouts'] = {}): MeDto => ({
 });
 
 const plain = (blocks: LayoutBlock[]) => blocks.map(({ id, size, hidden }) => ({ id, size, hidden }));
-const moved = (blocks: LayoutBlock[]) => [blocks[4], ...blocks.slice(0, 4)];
+const moved = (blocks: LayoutBlock[]) => [blocks[blocks.length - 1], ...blocks.slice(0, -1)];
 
 function setup(profile?: MeDto) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -44,12 +44,12 @@ describe('useLayout', () => {
 
   it('uses the default layout until she changes it', () => {
     const { result } = setup(me());
-    expect(result.current.blocks.map((b) => b.id)).toEqual(['weight', 'corpulence', 'height', 'extras', 'timeline']);
+    expect(result.current.blocks.map((b) => b.id)).toEqual(['weight', 'bmi', 'corpulence', 'height', 'extras', 'timeline']);
   });
 
   it('uses the layout saved on her account', () => {
     const { result } = setup(me({ mesures: { blocks: [{ id: 'timeline', size: 'M', hidden: false }] } }));
-    expect(result.current.blocks[4]).toMatchObject({ id: 'timeline', size: 'M' });
+    expect(result.current.blocks[5]).toMatchObject({ id: 'timeline', size: 'M' });
   });
 
   it('shows a change at once, saves the changes made in a row together, and keeps what her account answers', async () => {
@@ -73,14 +73,14 @@ describe('useLayout', () => {
 
     // The account wins: another device saved another layout in between
     await act(async () => answer({ data: me({ mesures: { blocks: [{ id: 'extras', size: 'M', hidden: false }] } }) }));
-    await waitFor(() => expect(result.current.blocks[3]).toMatchObject({ id: 'extras', size: 'M' }));
+    await waitFor(() => expect(result.current.blocks[4]).toMatchObject({ id: 'extras', size: 'M' }));
   });
 
   it('goes back to the default layout with « Réinitialiser » (null)', async () => {
     vi.mocked(api.patch).mockResolvedValue({ data: me() });
     const { result } = setup(me({ mesures: { blocks: [{ id: 'timeline', size: 'M', hidden: false }] } }));
     act(() => result.current.reset());
-    await waitFor(() => expect(result.current.blocks[4]).toMatchObject({ id: 'timeline', size: 'full' }));
+    await waitFor(() => expect(result.current.blocks[5]).toMatchObject({ id: 'timeline', size: 'full' }));
     act(() => result.current.flush());
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     expect(api.patch).toHaveBeenCalledWith('/me/preferences/layout', { tab: 'mesures', blocks: null });

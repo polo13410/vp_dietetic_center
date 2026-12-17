@@ -7,7 +7,7 @@ const ids = (blocks: { id: string }[]) => blocks.map((b) => b.id);
 
 describe('patient file layouts', () => {
   it('gives the default layout when nothing is saved, or nothing usable', () => {
-    expect(ids(mergeLayout('mesures', undefined))).toEqual(['weight', 'corpulence', 'height', 'extras', 'timeline']);
+    expect(ids(mergeLayout('mesures', undefined))).toEqual(['weight', 'bmi', 'corpulence', 'height', 'extras', 'timeline']);
     expect(mergeLayout('mesures', { blocks: 'x' })).toEqual(defaultLayout('mesures'));
     expect(mergeLayout('mesures', { blocks: [{ id: 'gone', size: 'M', hidden: false }] })).toEqual(defaultLayout('mesures'));
   });
@@ -25,6 +25,8 @@ describe('patient file layouts', () => {
     expect(layout.map(({ id, size, hidden }) => ({ id, size, hidden }))).toEqual([
       { id: 'timeline', size: 'M', hidden: false },
       { id: 'weight', size: 'M', hidden: false },
+      // Added since: after the block it follows by default
+      { id: 'bmi', size: 'M', hidden: false },
       { id: 'corpulence', size: 'full', hidden: true },
       { id: 'height', size: 'L', hidden: false },
       { id: 'extras', size: 'full', hidden: false },
@@ -58,10 +60,11 @@ describe('patient file layouts', () => {
         { id: 'weight', size: 'full', hidden: false },
       ],
     });
-    expect(ids(layout)).toEqual(['timeline', 'corpulence', 'height', 'extras', 'weight']);
+    expect(ids(layout)).toEqual(['timeline', 'corpulence', 'height', 'extras', 'weight', 'bmi']);
     // With none of the blocks before it saved, it goes first
     expect(ids(mergeLayout('mesures', { blocks: [{ id: 'timeline', size: 'full', hidden: false }] }))).toEqual([
       'weight',
+      'bmi',
       'corpulence',
       'height',
       'extras',

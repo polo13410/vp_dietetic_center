@@ -3,13 +3,19 @@ import type { SessionInvoicesDto } from '@vp/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../lib/api';
+import { downloadInvoicePdf } from '../../lib/invoices';
 import { cancelledInvoice, creditNote, replacement } from '../../test/invoice-fixtures';
-import { apiGet, PATIENT_ID, renderWithProviders, sessions } from '../../test/patient-fixtures';
+import { apiGet, PATIENT_ID, patient, renderWithProviders, sessions } from '../../test/patient-fixtures';
+import { useToastStore } from '../ui/toaster';
 
 import { PatientInvoices } from './PatientInvoices';
 import { SessionInvoice } from './SessionInvoice';
 
 vi.mock('../../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('../../lib/invoices', async (original) => ({
+  ...(await original<typeof import('../../lib/invoices')>()),
+  downloadInvoicePdf: vi.fn(),
+}));
 
 /** « Suivi 2 » of the test patient: 50 €, not paid yet */
 const session = sessions[0];
@@ -81,6 +87,44 @@ describe('SessionInvoice', () => {
     expect(screen.getByText('-50,00 € · Annule la 2026-0010')).toBeInTheDocument();
     expect(screen.getByText('50,00 € · Annulée par l’avoir A-2026-0001 · Remplacée par la 2026-0014')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Télécharger l’avoir n° A-2026-0001' })).toBeInTheDocument();
+  });
+});
+
+describe('Envoyer par mail', () => {
+  const tab = { location: { href: '' }, opener: {} as unknown, close: vi.fn() };
+  beforeEach(() => {
+    tab.location.href = '';
+    tab.close.mockReset();
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    vi.mocked(api.get).mockImplementation(
+      apiGet({
+        [`/consultations/${session.id}/invoices`]: { payerInvoice: null, current: replacement, mismatches: [], history: [] },
+        [`/patients/${PATIENT_ID}`]: patient,
+        '/me': { email: 'valerie@gmail.com', firstName: 'Valérie', lastName: 'Dupont' },
+      }) as never,
+    );
+  });
+
+  it('opens Gmail with the mail ready and downloads the PDF', async () => {
+    vi.mocked(downloadInvoicePdf).mockResolvedValue();
+    renderWithProviders(<SessionInvoice session={session} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
+    // Opened in the click itself, or the pop-up blocker stops it
+    expect(window.open).toHaveBeenCalledWith('', '_blank');
+    await waitFor(() => expect(tab.location.href).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?/));
+    expect(new URL(tab.location.href).searchParams.get('to')).toBe(patient.email);
+    expect(tab.opener).toBeNull();
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(replacement.id);
+    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Le PDF est téléchargé : glissez-le dans le mail');
+  });
+
+  it('closes the tab when the PDF cannot be made', async () => {
+    vi.mocked(downloadInvoicePdf).mockRejectedValue(new Error('pdf'));
+    renderWithProviders(<SessionInvoice session={session} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(tab.location.href).toBe('');
+    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Le PDF n’a pas pu être préparé. Réessayez.');
   });
 });
 

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { invoiceMailUrl } from './invoice-mail';
+import type { InvoiceDto } from './invoices';
 import { formatLongDate } from './utils';
 
 const me = { firstName: 'Valérie', lastName: 'Dupont', email: 'valerie@gmail.com' };
-const invoice = { type: 'INVOICE' as const, number: '2026-0042', serviceDate: '2026-12-12T09:00:00.000Z' };
+const invoice = { type: 'INVOICE' as InvoiceDto['type'], number: '2026-0042', serviceDate: '2026-12-12T09:00:00.000Z' };
 const patient = { firstName: 'Martine', email: 'martine.roux@example.com' };
 
 const params = (url: string) => new URL(url).searchParams;
@@ -25,7 +26,7 @@ describe('invoiceMailUrl', () => {
   });
 
   it('names a credit note as such', () => {
-    const p = params(invoiceMailUrl({ invoice: { ...invoice, type: 'CREDIT_NOTE', number: 'A-2026-0001' }, patient, me }));
+    const p = params(invoiceMailUrl({ invoice: { ...invoice, type: 'CREDIT_NOTE' as InvoiceDto['type'], number: 'A-2026-0001' }, patient, me }));
     expect(p.get('su')).toBe('Avoir n° A-2026-0001');
     expect(p.get('body')).toContain('l’avoir de votre séance');
   });

@@ -9,6 +9,7 @@ import { SecuritySection } from '../../components/settings/SecuritySection';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { useActivity, useFormulas, useMe, usePractices } from '../../hooks/useMe';
+import { useScrollToHash } from '../../hooks/useScrollToHash';
 import { useAuthStore } from '../../stores/authStore';
 
 /**
@@ -17,6 +18,8 @@ import { useAuthStore } from '../../stores/authStore';
  */
 export default function SettingsPage() {
   const isPractitioner = useAuthStore((s) => s.user?.role === 'PRATICIENNE');
+  // « Envoyer par mail » without Gmail leads to #gmail, near the bottom
+  useScrollToHash();
   const me = useMe();
   const activity = useActivity(isPractitioner);
   const practices = usePractices(isPractitioner);

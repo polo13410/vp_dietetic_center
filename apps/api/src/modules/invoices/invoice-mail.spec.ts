@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InvoiceRecipient, InvoiceType } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -84,6 +84,20 @@ describe('InvoiceMailService', () => {
     mockPrisma.invoice.findUnique.mockResolvedValueOnce({ ...invoice, patientId: null, patient: null });
     await expect(service.send(user, 'inv-1', message, pdf)).rejects.toBeInstanceOf(BadRequestException);
     expect(gmail.request).not.toHaveBeenCalled();
+  });
+
+  it('refuses an address that is not one e-mail (imported files)', async () => {
+    for (const email of ['a@x.fr\nBcc: b@y.fr', 'a@x.fr; b@y.fr', 'a@x.fr (fille)']) {
+      mockPrisma.invoice.findUnique.mockResolvedValueOnce({ ...invoice, patient: { email } });
+      await expect(service.send(user, 'inv-1', message, pdf)).rejects.toThrow("Corrigez l'e-mail du patient");
+    }
+    expect(gmail.request).not.toHaveBeenCalled();
+  });
+
+  it('says Gmail refused the sending, not a server error', async () => {
+    gmail.request.mockRejectedValueOnce(Object.assign(new Error('Gmail API has not been used'), { response: { status: 403 } }));
+    await expect(service.send(user, 'inv-1', message, pdf)).rejects.toBeInstanceOf(BadGatewayException);
+    expect(mockPrisma.invoice.update).not.toHaveBeenCalled();
   });
 
   it('does not send a payer invoice', async () => {

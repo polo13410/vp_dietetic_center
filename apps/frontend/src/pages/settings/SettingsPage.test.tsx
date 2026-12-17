@@ -18,6 +18,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../lib/api', () => ({ default: api, api }));
 
+const scrollToHash = vi.hoisted(() => vi.fn());
+vi.mock('../../hooks/useScrollToHash', () => ({ useScrollToHash: scrollToHash }));
+
 const practitioner: MeDto = {
   id: 'u1',
   email: 'michelle@example.fr',
@@ -124,6 +127,11 @@ beforeEach(() => {
 });
 
 describe('SettingsPage', () => {
+  it('goes to the section named in the link (« Envoyer par mail » leads to #gmail)', async () => {
+    renderPage();
+    await waitFor(() => expect(scrollToHash).toHaveBeenCalled());
+  });
+
   it('shows a practitioner the six sections with what is saved', async () => {
     renderPage();
     expect(await screen.findByDisplayValue('Valérie')).toBeInTheDocument();

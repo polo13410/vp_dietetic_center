@@ -1,7 +1,8 @@
 import { randomBytes } from 'crypto';
 
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InvoiceRecipient, InvoiceType } from '@prisma/client';
+import { isEmail } from 'class-validator';
 
 import { AccessUser, PatientAccessService } from '../../common/access/patient-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -106,6 +107,8 @@ export class InvoiceMailService {
     }
     const to = invoice.patient?.email?.trim();
     if (!to) throw new BadRequestException("Ajoutez l'e-mail du patient dans son dossier.");
+    // Imported files keep any text here: one address only, never a line break in the headers
+    if (!isEmail(to)) throw new BadRequestException("Corrigez l'e-mail du patient dans son dossier : une seule adresse.");
 
     const gmail = await this.mail.authorizedClient(user.id);
     if (gmail === 'revoked') throw new BadRequestException(RECONNECT);
@@ -123,7 +126,8 @@ export class InvoiceMailService {
     try {
       await gmail.client.request({ url: GMAIL_SEND, method: 'POST', data: { raw } });
     } catch (error) {
-      if (!isRevoked(error)) throw error;
+      // Gmail API off, quota, Google unreachable: said as such, not as a server error
+      if (!isRevoked(error)) throw new BadGatewayException("Gmail n'a pas accepté l'envoi. Réessayez plus tard.");
       await this.mail.markRevoked(user.id);
       throw new BadRequestException(RECONNECT);
     }

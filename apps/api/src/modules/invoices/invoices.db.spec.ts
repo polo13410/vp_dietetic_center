@@ -226,6 +226,13 @@ describe.skipIf(!url)('invoices on a real database', () => {
       await expect(invoices.issue(user, s.id, NOW)).resolves.toMatchObject({ number: '2026-0002' });
     });
 
+    it('sent by mail: the date of sending is set on an issued invoice, its copies stay guarded', async () => {
+      const { user, newSession } = await practitionerWithPatient();
+      const invoice = await invoices.issue(user, (await newSession()).id, NOW);
+      await expect(prisma.invoice.update({ where: { id: invoice.id }, data: { sentAt: NOW } })).resolves.toMatchObject({ sentAt: NOW });
+      await expect(prisma.invoice.update({ where: { id: invoice.id }, data: { amountCents: 1 } })).rejects.toThrow();
+    });
+
     it('wrong practice details: corrected in the settings, then « Corriger la facture »', async () => {
       const { user, newSession } = await practitionerWithPatient();
       const invoice = await invoices.issue(user, (await newSession()).id, NOW);

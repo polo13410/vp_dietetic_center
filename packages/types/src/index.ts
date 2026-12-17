@@ -152,6 +152,17 @@ export interface MeDto {
 export type CalendarSyncStatus = 'NONE' | 'PENDING' | 'SYNCED' | 'FAILED';
 
 /** GET /me/google-calendar (and the answer of every change to it) */
+/** Settings › Envoi des factures par Gmail: her invoices leave from her own Gmail. */
+export interface GoogleMailStatusDto {
+  /** On with the Google Calendar sync of this deployment: otherwise the section is hidden */
+  enabled: boolean;
+  connected: boolean;
+  /** The sender */
+  googleEmail: string | null;
+  /** She withdrew the access in her Google account: to connect again */
+  revoked: boolean;
+}
+
 export interface GoogleCalendarStatusDto {
   /** The sync is on for this deployment: otherwise the section is hidden */
   enabled: boolean;
@@ -839,6 +850,8 @@ export interface InvoiceDto {
   cancelReason: string | null;
   creditNoteId: string | null;
   replacedById: string | null;
+  /** Patient invoices: last sent from her Gmail (null: never) */
+  sentAt: string | null;
   createdAt: string;
   /** Invoices: the credit note that cancels it */
   creditNote: InvoiceLinkDto | null;

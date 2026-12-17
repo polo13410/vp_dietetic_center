@@ -14,6 +14,7 @@ import {
   toggleValue,
   toSearch,
 } from '../lib/audit-filters';
+import { type ChartConfig, chartFromSearch, chartToSearch } from '../lib/chart-config';
 import { type ColumnFilterDef, type FilterValue, isActiveFilter, listFilter, valuesOf } from '../lib/table';
 
 import { useUsers } from './useUsers';
@@ -23,12 +24,14 @@ export type AuditTab = 'surveillance' | 'journal';
 /**
  * The filter of the audit page and its tab, held in the URL so that both tabs, a reload and a
  * shared link see the same. A text on the way (« 90.12. », a reference being typed) stays here
- * as a draft until it means a value: the URL only ever holds what the API takes.
+ * as a draft until it means a value: the URL only ever holds what the API takes. The journal's
+ * chart is kept there too, next to the filter.
  */
 export function useAuditFilters() {
   const [search, setSearch] = useSearchParams();
   const [drafts, setDrafts] = useState<AuditFilters>({});
   const tab: AuditTab = search.get('tab') === 'journal' ? 'journal' : 'surveillance';
+  const chart = useMemo(() => chartFromSearch(search), [search]);
 
   // The URLs written here, oldest first: the router shows them a render later than the drafts
   const written = useRef<string[]>([]);
@@ -46,15 +49,15 @@ export function useAuditFilters() {
     return url;
   }, [search, drafts]);
 
-  /** These filters (and this tab) in the URL; replaced, not pushed: typing would flood the history. */
+  /** These filters (this tab, this chart) in the URL; replaced, not pushed: typing would flood the history. */
   const write = useCallback(
-    (next: AuditFilters, nextTab: AuditTab = tab) => {
-      const params = toSearch(next);
+    (next: AuditFilters, nextTab: AuditTab = tab, nextChart: ChartConfig = chart) => {
+      const params = chartToSearch(nextChart, toSearch(next));
       if (nextTab === 'journal') params.set('tab', nextTab);
       written.current.push(params.toString());
       setSearch(params, { replace: true });
     },
-    [setSearch, tab],
+    [setSearch, tab, chart],
   );
 
   const setFilter = useCallback(
@@ -72,6 +75,8 @@ export function useAuditFilters() {
     filters,
     tab,
     setFilter,
+    chart,
+    setChart: (next: ChartConfig) => write(filters, tab, next),
     setTab: (next: string) => write(filters, next === 'journal' ? 'journal' : 'surveillance'),
     /** Adds the value to its criterion, or takes it out (a click on a chart, a name, a network) */
     toggle: (key: Criterion, value: string) => setFilter(key, toggleValue(filters[key], key, value)),

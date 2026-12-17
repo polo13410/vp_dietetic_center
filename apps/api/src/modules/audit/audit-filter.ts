@@ -66,6 +66,9 @@ export type AuditFilter = Pick<AuditFilterDto, keyof AuditFilterDto>;
 /** « ::ffff:1.2.3.4 » is the IPv4 1.2.3.4, as networkOf() reads it. */
 const plainIp = (ip: string) => /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1] ?? ip;
 
+/** The address of an entry of audit_log `a` as an inet; an IPv4 stored as « ::ffff:1.2.3.4 » reads as the IPv4. */
+export const IP_INET = Prisma.sql`(CASE WHEN a.ip_address ILIKE '::ffff:%.%' THEN substr(a.ip_address, 8) ELSE a.ip_address END)::inet`;
+
 /**
  * The filter as an SQL condition on audit_log aliased `a` (« TRUE » without any), every value a
  * parameter: shared by the dashboard, the journal and its export. `period`: instants, both included.
@@ -79,11 +82,10 @@ export function auditFilterSql(filter: AuditFilter, period: { gte?: Date; lte?: 
   // Hexadecimal and dashes only (DTO): no LIKE wildcard can slip in
   const ref = patientRef?.trim().replace(/^#/, '').toLowerCase();
   if (ref) parts.push(Prisma.sql`a.patient_id LIKE ${`${ref}%`}`);
-  // An IPv4 stored as « ::ffff:1.2.3.4 » is matched as an IPv4.
   // shortcut: casts each address to inet (no index); fine at a practice's volume
   if (ips?.length)
     parts.push(
-      Prisma.sql`(CASE WHEN a.ip_address ILIKE '::ffff:%.%' THEN substr(a.ip_address, 8) ELSE a.ip_address END)::inet <<= ANY(${ips.map(plainIp)}::inet[])`,
+      Prisma.sql`${IP_INET} <<= ANY(${ips.map(plainIp)}::inet[])`,
     );
   if (deviceIds?.length) parts.push(Prisma.sql`a.device_id = ANY(${deviceIds}::text[])`);
   if (period.gte) parts.push(Prisma.sql`a.created_at >= ${period.gte}`);

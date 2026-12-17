@@ -199,6 +199,7 @@ model User {
   practice       PractitionerProfile?
   refreshTokens  RefreshToken[]
   googleCalendar GoogleCalendarConnection?
+  googleMail     GoogleMailConnection?
   patients       Patient[]                 @relation("PractitionerPatients")
   appointments   Appointment[]             @relation("PractitionerAppointments")
   consultations  Consultation[]            @relation("PractitionerConsultations")
@@ -349,6 +350,26 @@ model GoogleCalendarConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("google_calendar_connection")
+}
+
+/// Her Gmail, to send her invoices from her own address: only the gmail.send scope. Apart from
+/// the calendar: she connects and disconnects each one on its own (same OAuth client and key).
+model GoogleMailConnection {
+  id                    String    @id @default(uuid())
+  userId                String    @unique @map("user_id")
+  /// Address of the Google account that gave access (the one she signs in with): the sender
+  googleEmail           String    @map("google_email")
+  /// Refresh token, encrypted (AES-256-GCM, see token-crypto.ts)
+  refreshTokenEncrypted String    @map("refresh_token_encrypted")
+  scopes                String[]  @default([])
+  connectedAt           DateTime  @default(now()) @map("connected_at")
+  /// Set when Google refuses the token (access withdrawn): she has to connect again
+  revokedAt             DateTime? @map("revoked_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_mail_connection")
 }
 
 // ─── Patient ──────────────────────────────────────────────────────────────────
@@ -767,6 +788,9 @@ model Invoice {
   creditNoteId String?   @unique @map("credit_note_id")
   /// Invoices only: the invoice issued in its place ("remplace la n° 2026-0012")
   replacedById String?   @unique @map("replaced_by_id")
+
+  /// Patient invoices: last sent to the patient from her Gmail (null: never). Not guarded.
+  sentAt DateTime? @map("sent_at")
 
   createdAt DateTime @default(now()) @map("created_at")
 

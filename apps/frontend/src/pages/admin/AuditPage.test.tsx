@@ -38,7 +38,7 @@ describe('AuditPage', () => {
         ? { data: [{ id: 'u1', firstName: 'Valérie', lastName: 'Pera' }] }
         : url === '/audit-logs/ip-addresses'
           ? { data: ['10.0.0.1', '192.168.1.10'] }
-          : url === '/audit-logs/stats'
+          : url === '/audit-logs/stats' || url.startsWith('/charts/')
             ? Promise.reject(new Error('not served here'))
           : url === '/audit-logs/signals'
             ? { data: [] }

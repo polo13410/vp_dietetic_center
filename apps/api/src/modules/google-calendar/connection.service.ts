@@ -161,7 +161,7 @@ export class CalendarConnectionService {
   }
 
   /**
-   * Withdraws the access at Google, then forgets the token. Events already in her calendar stay
+   * Withdraws the access at Google (unless her Gmail still uses it), then forgets the token. Events already in her calendar stay
    * there; Google refusing the revocation (already withdrawn) does not stop the disconnection.
    */
   async disconnect(userId: string): Promise<CalendarConnectionStatus & { id: string | null }> {
@@ -169,7 +169,9 @@ export class CalendarConnectionService {
     if (!connection) return { id: null, ...(await this.status(userId)) };
 
     const tokenKey = this.settings.tokenKey;
-    if (tokenKey && !connection.revokedAt) {
+    // Withdrawing it at Google withdraws the whole access of the app: not while her Gmail uses it
+    const mail = await this.prisma.googleMailConnection.findUnique({ where: { userId }, select: { id: true } });
+    if (tokenKey && !connection.revokedAt && !mail) {
       try {
         await this.createClient().revokeToken(decryptToken(connection.refreshTokenEncrypted, tokenKey));
       } catch {

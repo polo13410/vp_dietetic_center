@@ -23,6 +23,8 @@ import { Card } from '../ui/card';
 import { LoadingSpinner } from '../ui/loading-screen';
 import { toast } from '../ui/toaster';
 
+import { AuditChart } from './AuditChart';
+
 /**
  * The journal: who read or changed what, and when, sorted and filtered by each column. Its
  * filters are the page's (in the URL): those set on the dashboard show here, and back.
@@ -112,6 +114,8 @@ export function AuditJournal({ audit }: { audit: AuditFilterState }) {
 
   return (
     <div className="space-y-6">
+      <AuditChart audit={audit} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-base text-muted-foreground" aria-live="polite">
           {data?.meta.total ?? 0} entrée{(data?.meta.total ?? 0) > 1 ? 's' : ''}

@@ -10,13 +10,15 @@ import {
   YAxis,
 } from 'recharts';
 
-import { EVENT_CATEGORIES, type LifeEvent, type Measurement, METRICS, type MetricType } from '../../lib/patient-file';
+import type { ChartPoint, ChartSeries } from '../../lib/measure-timeline';
+import { EVENT_CATEGORIES, type LifeEvent, METRICS } from '../../lib/patient-file';
 import { cn, formatDate, formatLongDate, formatNumber } from '../../lib/utils';
 
 const DAY = 86_400_000;
+const SERIES: Record<ChartSeries, { label: string; unit: string }> = { ...METRICS, BMI: { label: 'IMC', unit: '' } };
 
 /**
- * One measurement over time (the weight curve, or the extra measurements), with the patient's life
+ * One measurement over time (weight, BMI, height, or the extra measurements), with the patient's life
  * events drawn on it and listed underneath, so a change can be read against what was happening.
  */
 export function MetricsChart({
@@ -25,10 +27,10 @@ export function MetricsChart({
   types,
   className,
 }: {
-  measurements: Measurement[];
+  measurements: ChartPoint[];
   events?: LifeEvent[];
   /** The measurements that can be shown; a choice appears when there are several */
-  types: MetricType[];
+  types: ChartSeries[];
   /** Height of the chart (default h-64) */
   className?: string;
 }) {
@@ -36,7 +38,7 @@ export function MetricsChart({
     const present = new Set(measurements.map((m) => m.type));
     return types.filter((t) => present.has(t));
   }, [measurements, types]);
-  const [selected, setSelected] = useState<MetricType | null>(null);
+  const [selected, setSelected] = useState<ChartSeries | null>(null);
   const [hovered, setHovered] = useState<HoveredEvent | null>(null);
   const series = selected && available.includes(selected) ? selected : available[0];
 
@@ -51,7 +53,7 @@ export function MetricsChart({
 
   if (!series) return null;
 
-  const { unit, label } = METRICS[series];
+  const { unit, label } = SERIES[series];
   const values = data.map((d) => d.value);
   const pad = Math.max((Math.max(...values) - Math.min(...values)) * 0.2, 1);
   const domain: [number, number] = [Math.floor(Math.min(...values) - pad), Math.ceil(Math.max(...values) + pad)];
@@ -79,7 +81,7 @@ export function MetricsChart({
                   : 'border-input bg-card text-foreground hover:bg-accent',
               )}
             >
-              {METRICS[t].label}
+              {SERIES[t].label}
             </button>
           ))}
         </div>
@@ -107,7 +109,7 @@ export function MetricsChart({
             />
             <Tooltip
               labelFormatter={(t) => formatLongDate(new Date(Number(t)))}
-              formatter={(v) => [`${formatNumber(Number(v), 1)} ${unit}`, label]}
+              formatter={(v) => [`${formatNumber(Number(v), 1)} ${unit}`.trim(), label]}
               contentStyle={{ fontSize: 14, borderRadius: 8 }}
             />
             {shownEvents.map((e) => (
@@ -143,7 +145,7 @@ export function MetricsChart({
 
       {/* Values and events in words too: nothing is only readable on hover */}
       <p className="sr-only">
-        {data.map((d) => `${formatLongDate(new Date(d.t))} : ${formatNumber(d.value, 1)} ${unit}`).join(' ; ')}
+        {data.map((d) => `${formatLongDate(new Date(d.t))} : ${formatNumber(d.value, 1)} ${unit}`.trim()).join(' ; ')}
       </p>
       {shownEvents.length > 0 && (
         <ul className="space-y-0.5 text-sm text-muted-foreground">

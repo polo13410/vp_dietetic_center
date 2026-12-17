@@ -1,9 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Country, Prisma, Theme } from '@prisma/client';
 
+import type { AccessUser } from '../../common/access/patient-access.service';
 import { LAYOUT_TABS, layoutError, readLayout } from '../../common/layout/patient-layout';
+import { parisDay } from '../../common/paris-time';
 import { isTableSortKey, TABLE_IDS, validTableSort } from '../../common/table/table-sort';
 import { PrismaService } from '../../prisma/prisma.service';
+import { checkTile } from '../charts/chart-query';
 
 import type { UpdateActivityDto, UpdateLayoutDto, UpdateMeDto, UpdateTableSortDto } from './dto/me.dto';
 import { isPng, MAX_SIGNATURE_BYTES, pngDataUrl } from './signature';
@@ -96,16 +99,27 @@ export class MeService {
   /**
    * Saves her layout of one tab of the patient's file (null: back to the default one). Only the
    * tab's own blocks, once each, at a width they take, are accepted; the allergies cannot be
-   * hidden. The other tabs' layouts, the sorts and the other keys of her preferences are kept.
+   * hidden. A pinned chart must be one she can draw (its source, measure, axes and period).
+   * The other tabs' layouts, the sorts and the other keys of her preferences are kept.
    */
-  async updateLayout(userId: string, { tab, blocks }: UpdateLayoutDto) {
+  async updateLayout(user: AccessUser, { tab, blocks }: UpdateLayoutDto) {
     if (blocks) {
       const error = layoutError(tab, blocks);
       if (error) throw new BadRequestException(error);
+      const today = parisDay(new Date());
+      for (const { chart } of blocks) if (chart) checkTile(chart, user, today);
     }
-    return this.changeUi(userId, (ui) => {
+    return this.changeUi(user.id, (ui) => {
       const layouts = { ...(isObject(ui.layouts) ? ui.layouts : {}) };
-      if (blocks) layouts[tab] = { blocks: blocks.map(({ id, size, hidden }) => ({ id, size, hidden })) };
+      if (blocks)
+        layouts[tab] = {
+          blocks: blocks.map(({ id, size, hidden, chart }) => ({
+            id,
+            size,
+            hidden,
+            ...(chart && { chart: { title: chart.title.trim(), source: chart.source, metric: chart.metric, x: chart.x, ...(chart.breakdown && { breakdown: chart.breakdown }), range: chart.range } }),
+          })),
+        };
       else delete layouts[tab];
       return { ...ui, layouts };
     });

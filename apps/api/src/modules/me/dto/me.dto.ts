@@ -19,6 +19,7 @@ import {
 import {
   LAYOUT_SIZES,
   LAYOUT_TABS,
+  MAX_TILE_TITLE,
   type LayoutSize,
   type LayoutTab,
   MAX_LAYOUT_BLOCKS,
@@ -42,6 +43,23 @@ export class UpdateTableSortDto {
   dir!: SortDir | 'none';
 }
 
+const CHART_KEY = /^[a-zA-Z]{1,40}$/;
+
+/** A chart pinned on a dashboard; its measure and axes are checked against its source by the service. */
+export class ChartTileDto {
+  @ApiProperty()
+  @IsString()
+  @Matches(/\S/, { message: 'Le titre du graphique ne peut pas être vide.' })
+  @MaxLength(MAX_TILE_TITLE)
+  title!: string;
+
+  @ApiProperty() @Matches(CHART_KEY) source!: string;
+  @ApiProperty() @Matches(CHART_KEY) metric!: string;
+  @ApiProperty({ description: 'Pas de temps ou dimension' }) @Matches(CHART_KEY) x!: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(CHART_KEY) breakdown?: string;
+  @ApiProperty({ description: 'Période relative (30d) ou « du..au »' }) @Matches(/^[a-z0-9.-]{2,30}$/) range!: string;
+}
+
 /** One block of a tab as she arranged it. Which blocks a tab has is checked by the service. */
 export class LayoutBlockDto {
   @ApiProperty({ description: 'Bloc, parmi ceux de l’onglet' })
@@ -56,6 +74,12 @@ export class LayoutBlockDto {
   @ApiProperty()
   @IsBoolean()
   hidden!: boolean;
+
+  @ApiPropertyOptional({ type: ChartTileDto, description: 'Un graphique épinglé (bloc « chart:… »)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ChartTileDto)
+  chart?: ChartTileDto;
 }
 
 /**

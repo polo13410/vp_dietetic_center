@@ -175,12 +175,12 @@ describe('CustomizableGrid', () => {
 
     const handles = screen.getAllByRole('button', { name: /^Déplacer/ }).map((b) => b.getAttribute('aria-label'));
     expect(handles).toEqual([
-      'Déplacer « Courbe de corpulence »',
+      'Déplacer « IMC de l’enfant selon l’âge »',
       'Déplacer « Poids »',
       'Déplacer « Taille »',
       'Déplacer « Toutes les mesures »',
     ]);
     await act(async () => new Promise((resolve) => setTimeout(resolve, LAYOUT_SAVE_DELAY + 50)));
-    expect(sent().blocks!.map((b) => b.id)).toEqual(['corpulence', 'weight', 'height', 'extras', 'timeline']);
+    expect(sent().blocks!.map((b) => b.id)).toEqual(['bmi', 'corpulence', 'weight', 'height', 'extras', 'timeline']);
   });
 });

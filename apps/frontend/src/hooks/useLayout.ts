@@ -71,7 +71,7 @@ export function useLayout(tab: LayoutTab) {
 
   const setBlocks = useCallback(
     (next: readonly LayoutBlock[]) => {
-      const value = isDefaultLayout(tab, next) ? null : next.map(({ id, size, hidden }) => ({ id, size, hidden }));
+      const value = isDefaultLayout(tab, next) ? null : next.map(({ id, size, hidden, chart }) => ({ id, size, hidden, ...(chart && { chart }) }));
       if (!me) {
         setLocal(value);
         return;

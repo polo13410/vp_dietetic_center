@@ -152,6 +152,17 @@ export interface MeDto {
 export type CalendarSyncStatus = 'NONE' | 'PENDING' | 'SYNCED' | 'FAILED';
 
 /** GET /me/google-calendar (and the answer of every change to it) */
+/** Settings › Envoi des factures par Gmail: her invoices leave from her own Gmail. */
+export interface GoogleMailStatusDto {
+  /** On with the Google Calendar sync of this deployment: otherwise the section is hidden */
+  enabled: boolean;
+  connected: boolean;
+  /** The sender */
+  googleEmail: string | null;
+  /** She withdrew the access in her Google account: to connect again */
+  revoked: boolean;
+}
+
 export interface GoogleCalendarStatusDto {
   /** The sync is on for this deployment: otherwise the section is hidden */
   enabled: boolean;
@@ -606,6 +617,105 @@ export interface CreateTaskDto {
 
 // ─── Audit ────────────────────────────────────────────────────────────────────
 
+// ─── Charts ───────────────────────────────────────────────────────────────────
+
+/** Steps of a time axis (Paris time). They are not dimension keys: `x=day` is a time axis. */
+export const CHART_TIME_BUCKETS = ['hour', 'day', 'week', 'month'] as const;
+export type ChartTimeBucket = (typeof CHART_TIME_BUCKETS)[number];
+
+/**
+ * Relative periods, kept as such in a chart so that it stays current; any other period is written
+ * « 2026-11-01..2026-11-30 ». The API keeps a copy (it cannot import this package at run time);
+ * a test checks both agree.
+ */
+export const CHART_RANGE_PRESETS = {
+  month: 'Mois en cours',
+  'last-month': 'Mois dernier',
+  '7d': '7 derniers jours',
+  '30d': '30 derniers jours',
+  '90d': '90 derniers jours',
+  year: 'Depuis le 1er janvier',
+} as const;
+export type ChartRangePreset = keyof typeof CHART_RANGE_PRESETS;
+
+const chartDay = (day: string, add: number) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + add)).toISOString().slice(0, 10);
+};
+
+/** The days (both included) of a preset or of « from..to », seen on `today` (a Paris day); null when unknown. */
+export function resolveChartRange(range: string, today: string): { from: string; to: string } | null {
+  const month = `${today.slice(0, 7)}-01`;
+  switch (range) {
+    case 'month':
+      return { from: month, to: today };
+    case 'last-month': {
+      const to = chartDay(month, -1);
+      return { from: `${to.slice(0, 7)}-01`, to };
+    }
+    case '7d':
+    case '30d':
+    case '90d':
+      return { from: chartDay(today, 1 - parseInt(range, 10)), to: today };
+    case 'year':
+      return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  }
+  const [from, to, ...rest] = range.split('..');
+  // A real calendar day only (« 2026-02-30 » is not one)
+  const isDay = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && chartDay(d, 0) === d;
+  return isDay(from) && isDay(to) && !rest.length ? { from, to } : null;
+}
+
+/** A measure or a dimension a chart can use, as GET /charts/sources/:source lists them. */
+export interface ChartSourceInfo {
+  label: string;
+  metrics: { key: string; label: string }[];
+  /** `filter`: the filter parameter a value can be added to (a click on a bar) */
+  dimensions: { key: string; label: string; filter?: string }[];
+}
+
+/**
+ * GET /charts/aggregate: ready to draw. `buckets` are the X values in order (time steps as keys:
+ * « 2026-12-01 », « 2026-12-01T14 », a week's Monday, « 2026-12 »), empty ones included; `series`
+ * the breakdown's values (none without one), each with a value per bucket. A key null: no value;
+ * `other`: « Autres », the values past the first ones.
+ */
+export interface ChartData {
+  range: { from: string; to: string };
+  buckets: { key: string | null; label: string; other?: true; total: number }[];
+  series: { key: string | null; label: string; other?: true; total: number; values: number[] }[];
+  total: number;
+}
+
+/**
+ * A chart saved on a dashboard: the parameters of GET /charts/aggregate (the filter is the page's)
+ * and its title. The period stays relative (« 30d ») so that the tile stays current.
+ */
+export interface ChartTile {
+  title: string;
+  source: string;
+  metric: string;
+  /** A time step (CHART_TIME_BUCKETS) or a dimension */
+  x: string;
+  breakdown?: string;
+  range: string;
+}
+
+const CHART_KEY = /^[a-zA-Z]{1,40}$/;
+const CHART_RANGE = /^[a-z0-9.-]{2,30}$/;
+export const MAX_TILE_TITLE = 80;
+
+/** A saved tile of the right shape, or null; whether its source still knows it is checked when drawn. */
+export function readChartTile(value: unknown): ChartTile | null {
+  if (!value || typeof value !== 'object') return null;
+  const { title, source, metric, x, breakdown, range } = value as Record<string, unknown>;
+  const key = (v: unknown): v is string => typeof v === 'string' && CHART_KEY.test(v);
+  if (typeof title !== 'string' || !title.trim() || title.length > MAX_TILE_TITLE) return null;
+  if (!key(source) || !key(metric) || !key(x) || (breakdown !== undefined && !key(breakdown))) return null;
+  if (typeof range !== 'string' || !CHART_RANGE.test(range)) return null;
+  return { title: title.trim(), source, metric, x, ...(breakdown !== undefined && { breakdown }), range };
+}
+
 // ─── Common ───────────────────────────────────────────────────────────────────
 
 export interface PaginatedResponse<T> {
@@ -740,6 +850,8 @@ export interface InvoiceDto {
   cancelReason: string | null;
   creditNoteId: string | null;
   replacedById: string | null;
+  /** Patient invoices: last sent from her Gmail (null: never) */
+  sentAt: string | null;
   createdAt: string;
   /** Invoices: the credit note that cancels it */
   creditNote: InvoiceLinkDto | null;
@@ -1156,7 +1268,8 @@ export const PATIENT_LAYOUTS = {
   ],
   mesures: [
     { id: 'weight', title: 'Poids', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
-    { id: 'corpulence', title: 'Courbe de corpulence', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'bmi', title: 'IMC', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
+    { id: 'corpulence', title: 'IMC de l’enfant selon l’âge', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
     { id: 'height', title: 'Taille', sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true },
     { id: 'extras', title: 'Mesures complémentaires', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
     { id: 'timeline', title: 'Toutes les mesures', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
@@ -1170,16 +1283,29 @@ export const PATIENT_LAYOUTS = {
     { id: 'users', title: 'Utilisateurs', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
     { id: 'history', title: 'Historique des actions', sizes: NOT_SMALL, size: 'full', hidden: false, hideable: true },
   ],
+  // Her charts on the home dashboard: only the ones she pins
+  charts: [],
 } as const satisfies Record<string, readonly LayoutBlockDef[]>;
 
 export type LayoutTab = keyof typeof PATIENT_LAYOUTS;
 export type LayoutBlockId<T extends LayoutTab = LayoutTab> = (typeof PATIENT_LAYOUTS)[T][number]['id'];
 
-/** One block as she arranged it: the order is the array's. */
+/** One block as she arranged it: the order is the array's. A chart she pinned carries its chart. */
 export interface LayoutBlock {
   id: string;
   size: LayoutSize;
   hidden: boolean;
+  chart?: ChartTile;
+}
+
+/** The tabs whose grid also takes the charts she pins (« chart:… » blocks) */
+export const CHART_LAYOUT_TABS: readonly LayoutTab[] = ['audit', 'charts'];
+export const CHART_BLOCK_ID = /^chart:[a-z0-9]{1,24}$/;
+export const MAX_CHART_TILES = 20;
+
+/** A pinned chart's block: its title is the chart's, never a third wide */
+export function chartBlockDef(id: string, chart: ChartTile): LayoutBlockDef {
+  return { id, title: chart.title, sizes: NOT_SMALL, size: 'M', hidden: false, hideable: true };
 }
 
 /** A block of a tab with its definition and how she arranged it */
@@ -1207,7 +1333,15 @@ export function readLayout(tab: LayoutTab, value: unknown): LayoutBlock[] | null
   const result: LayoutBlock[] = [];
   for (const raw of blocks) {
     if (!raw || typeof raw !== 'object') continue;
-    const { id, size, hidden } = raw as { id?: unknown; size?: unknown; hidden?: unknown };
+    const { id, size, hidden, chart: rawChart } = raw as { id?: unknown; size?: unknown; hidden?: unknown; chart?: unknown };
+    const chart = readChartTile(rawChart);
+    if (CHART_LAYOUT_TABS.includes(tab) && typeof id === 'string' && CHART_BLOCK_ID.test(id) && chart) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const def = chartBlockDef(id, chart);
+      result.push({ id, size: def.sizes.includes(size as LayoutSize) ? (size as LayoutSize) : def.size, hidden: hidden === true, chart });
+      continue;
+    }
     const def = layoutBlockDef(tab, id);
     if (!def || seen.has(def.id)) continue;
     seen.add(def.id);
@@ -1237,7 +1371,10 @@ export function defaultLayout(tab: LayoutTab): ResolvedLayoutBlock[] {
 export function mergeLayout(tab: LayoutTab, saved: unknown): ResolvedLayoutBlock[] {
   const kept = readLayout(tab, saved);
   if (!kept) return defaultLayout(tab);
-  const result: ResolvedLayoutBlock[] = kept.map((block) => ({ ...block, def: layoutBlockDef(tab, block.id)! }));
+  const result: ResolvedLayoutBlock[] = kept.map((block) => ({
+    ...block,
+    def: block.chart ? chartBlockDef(block.id, block.chart) : layoutBlockDef(tab, block.id)!,
+  }));
   const defaults = defaultLayout(tab);
   defaults.forEach((block, index) => {
     if (result.some((b) => b.id === block.id)) return;

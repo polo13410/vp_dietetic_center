@@ -17,6 +17,7 @@ import {
   valuesFor,
 } from '../../lib/audit-filters';
 import { apiMessage } from '../../lib/patient-import';
+import { ChartTileCard } from '../charts/ChartTileCard';
 import { CustomizableGrid } from '../shared/CustomizableGrid';
 import { DatePicker } from '../shared/DatePicker';
 import { Field } from '../shared/Field';
@@ -25,14 +26,13 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { Button } from '../ui/button';
 import { LoadingSpinner } from '../ui/loading-screen';
 
-import { ActivityChart, longDay } from './ActivityChart';
+import { auditPickFor } from './AuditChart';
 import { FilterChip } from './FilterChip';
 import { HourHeatmap } from './HourHeatmap';
 import { NetworksPanel } from './NetworksPanel';
 import { SignalHistory } from './SignalHistory';
 import { SignalList } from './SignalList';
 import { StatTiles } from './StatTiles';
-import { TopPatients } from './TopPatients';
 import { UsersPanel } from './UsersPanel';
 
 type Preset = '7' | '30' | '90' | 'dates';
@@ -44,6 +44,9 @@ const PRESETS = [
 ] as const;
 
 export type OpenJournal = (filters: AuditFilters) => void;
+
+const longDay = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 type Period = { from: string; to: string };
 
 /** The preset the dates are (the last 7, 30 or 90 days), else « Dates ». */
@@ -119,6 +122,13 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
   };
   const stats = detail.data;
   const error = detail.error ?? timeline.error;
+  // The charts: the page's criteria; a day of « Activité par jour » narrows the rest of the page
+  const chartFilter = criteriaParams(filters);
+  const pickFor = (param: string) =>
+    param === 'day'
+      ? { toggle: (key: string) => drill.setDay(day === key ? null : key), active: (key: string) => day === key }
+      : auditPickFor(audit)(param);
+  const span = (p: Period) => `${p.from}..${p.to}`;
 
   return (
     <div className="space-y-6">
@@ -201,13 +211,31 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
             profile="lg"
             scope="Cette disposition est enregistrée sur votre compte."
             blocks={{
-              activity: { render: () => <ActivityChart perDay={timeline.data!.perDay} drill={drill} /> },
+              // Charts of the engine, on the page's period (pinned ones keep their own)
+              activity: {
+                render: () => (
+                  <ChartTileCard
+                    tile={{ title: 'Activité par jour', source: 'audit', metric: 'accesses', x: 'day', breakdown: 'action', range: span(period) }}
+                    filter={chartFilter}
+                    pickFor={pickFor}
+                  />
+                ),
+              },
               heatmap: {
                 render: () => (
                   <HourHeatmap heatmap={timeline.data!.heatmap} perDay={timeline.data!.perDay} today={today} drill={drill} />
                 ),
               },
-              topPatients: { render: () => <TopPatients patients={stats.topPatients} drill={drill} /> },
+              topPatients: {
+                render: () => (
+                  <ChartTileCard
+                    tile={{ title: 'Dossiers les plus consultés', source: 'audit', metric: 'accesses', x: 'patient', range: span(detailPeriod) }}
+                    filter={chartFilter}
+                    hideNone
+                    pickFor={pickFor}
+                  />
+                ),
+              },
               networks: { render: () => <NetworksPanel networks={stats.networks} drill={drill} /> },
               users: { render: () => <UsersPanel users={stats.users} drill={drill} /> },
               // A new period starts again at its first page
@@ -217,6 +245,9 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
                 ),
               },
             }}
+            tile={(chart, edit) => (
+              <ChartTileCard tile={chart} filter={chartFilter} pickFor={pickFor} onChange={edit.change} onRemove={edit.remove} />
+            )}
           />
         </>
       )}

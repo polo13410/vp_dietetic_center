@@ -55,6 +55,7 @@ const base: InvoiceDto = {
   cancelReason: null,
   creditNoteId: null,
   replacedById: null,
+  sentAt: null,
   createdAt: '2026-09-23T10:00:00.000Z',
   creditNote: null,
   replacedBy: null,

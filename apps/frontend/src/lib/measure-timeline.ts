@@ -36,6 +36,24 @@ export function heightChanges(measurements: Pick<TimelineMeasurement, 'type' | '
   return new Set(measurements.filter((m) => m.type === 'HEIGHT').map((m) => m.value)).size > 1;
 }
 
+/** A curve of the charts: a measurement, or the BMI computed at each weighing. */
+export type ChartSeries = MetricType | 'BMI';
+export interface ChartPoint {
+  type: ChartSeries;
+  value: number;
+  measuredAt: string;
+}
+
+/**
+ * The BMI of each weighing, adults only: a child's raw BMI misleads, their curve is the IOTF chart
+ * of the « Mesures » tab. Judged at each weighing, so a teenager followed into adulthood gets theirs.
+ */
+export function bmiSeries(measurements: TimelineMeasurement[]): ChartPoint[] {
+  return measurements.flatMap((m) =>
+    m.figures?.bmi && !m.figures.minor ? [{ type: 'BMI' as const, value: m.figures.bmi.value, measuredAt: m.measuredAt }] : [],
+  );
+}
+
 /** Whether any measurement of these types was taken. */
 export function hasAny(measurements: Pick<TimelineMeasurement, 'type'>[], types: MetricType[]): boolean {
   return measurements.some((m) => types.includes(m.type));

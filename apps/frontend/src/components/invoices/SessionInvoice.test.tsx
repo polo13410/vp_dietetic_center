@@ -173,15 +173,35 @@ describe('Envoyer par mail', () => {
       routes({
         [`/consultations/${session.id}/invoices`]: {
           payerInvoice: null,
-          current: { ...replacement, sentAt: '2026-12-17T10:00:00.000Z' },
+          current: { ...replacement, sentAt: `${new Date().getFullYear()}-12-17T10:00:00.000Z` },
           mismatches: [],
           history: [],
         },
       }),
     );
     renderWithProviders(<SessionInvoice session={session} />);
-    expect(await screen.findByText('Envoyée le 17/12')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Renvoyer' })).toBeInTheDocument();
+    // Beside the amount and the date it was made, not among the buttons
+    expect(await screen.findByText(/· envoyée le .*17 décembre/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Renvoyer par mail' })).toBeInTheDocument();
+  });
+
+  it('marks a sent invoice in the list: under its status, and on the mail button', async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        [`/patients/${PATIENT_ID}/invoices`]: {
+          invoices: [{ ...replacement, sentAt: `${new Date().getFullYear()}-12-17T10:00:00.000Z` }, creditNote],
+          totals: { collectedCents: 5000, unpaidCents: 0, count: 1, byPaymentMethod: {} },
+        },
+      }),
+    );
+    renderWithProviders(<PatientInvoices patientId={PATIENT_ID} />);
+    const [sent, other] = (await screen.findAllByRole('row')).slice(1);
+    expect(within(sent).getByText('envoyée le 17 décembre')).toBeInTheDocument();
+    const button = await within(sent).findByRole('button', {
+      name: 'Renvoyer par mail : facture-2026-0014.pdf, envoyée le 17 décembre',
+    });
+    expect(button).toHaveAttribute('title', 'Envoyée le 17 décembre · renvoyer par mail');
+    expect(within(other).queryByText(/envoyée le/)).not.toBeInTheDocument();
   });
 });
 

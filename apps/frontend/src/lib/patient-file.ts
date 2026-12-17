@@ -383,7 +383,6 @@ export function usePatientList<T>(patientId: string | undefined, resource: strin
 
 export const useMeasurements = (patientId?: string) => usePatientList<Measurement>(patientId, 'measurements');
 export const useFileEntries = (patientId?: string) => usePatientList<FileEntryDto>(patientId, 'file-entries');
-export const useLifeEvents = (patientId?: string) => usePatientList<LifeEvent>(patientId, 'life-events');
 export const useConsultations = (patientId?: string) => usePatientList<Consultation>(patientId, 'consultations');
 
 /** The « Mesures » tab: every measurement and life event, latest first, with their figures. */

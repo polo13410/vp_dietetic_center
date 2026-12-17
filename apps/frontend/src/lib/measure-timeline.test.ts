@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { measureTimeline } from '../test/patient-fixtures';
 
-import { heightChanges, parseDecimal, timelineRows } from './measure-timeline';
+import { bmiSeries, heightChanges, parseDecimal, timelineRows } from './measure-timeline';
 
 describe('measure timeline', () => {
   it('puts measurements and life events in one list, latest first', () => {
@@ -33,6 +33,15 @@ describe('measure timeline', () => {
         { type: 'HEIGHT', value: 126 },
       ]),
     ).toBe(true);
+  });
+
+  it('draws the BMI of each adult weighing, never a child’s raw BMI', () => {
+    const weights = measureTimeline.measurements.filter((m) => m.type === 'WEIGHT');
+    expect(bmiSeries(measureTimeline.measurements)).toEqual(
+      weights.map((m) => ({ type: 'BMI', value: m.figures!.bmi!.value, measuredAt: m.measuredAt })),
+    );
+    const child = weights.map((m) => ({ ...m, figures: { ...m.figures!, minor: true } }));
+    expect(bmiSeries(child)).toEqual([]);
   });
 
   it('reads a value typed with a comma', () => {

@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../lib/api';
-import { apiGet, brief, PATIENT_ID, renderWithProviders, ROUTES } from '../../test/patient-fixtures';
+import { apiGet, brief, measureTimeline, PATIENT_ID, renderWithProviders, ROUTES } from '../../test/patient-fixtures';
 
 import { PatientRecap } from './PatientRecap';
 
@@ -44,6 +44,31 @@ describe('PatientRecap', () => {
     renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
     expect(await screen.findByText('−2,5 kg')).toBeInTheDocument();
     expect(screen.getByText(/depuis le bilan \(79 kg\)/)).toBeInTheDocument();
+  });
+
+  it('switches the key figures curve between weight and BMI', async () => {
+    renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
+    const pills = await screen.findByRole('group', { name: 'Mesure affichée' });
+    expect(within(pills).getAllByRole('button').map((b) => b.textContent)).toEqual(['Poids', 'IMC']);
+    fireEvent.click(within(pills).getByRole('button', { name: 'IMC' }));
+    expect(screen.getByRole('img', { name: 'Courbe : IMC' })).toBeInTheDocument();
+  });
+
+  it('offers the height of a growing child, not their raw BMI', async () => {
+    const child = measureTimeline.measurements.map((m) => (m.figures ? { ...m, figures: { ...m.figures, minor: true } } : m));
+    const height = measureTimeline.measurements.find((m) => m.type === 'HEIGHT')!;
+    get.mockImplementation(
+      apiGet({
+        ...ROUTES,
+        [`/patients/${PATIENT_ID}/measurements/timeline`]: {
+          ...measureTimeline,
+          measurements: [...child, { ...height, id: 'h-old', value: 150, measuredAt: '2025-01-10T00:00:00.000Z' }],
+        },
+      }) as never,
+    );
+    renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
+    const pills = await screen.findByRole('group', { name: 'Mesure affichée' });
+    expect(within(pills).getAllByRole('button').map((b) => b.textContent)).toEqual(['Poids', 'Taille']);
   });
 
   it('puts allergies, contact and the GP report in view', async () => {

@@ -72,7 +72,10 @@ function useSendInvoice() {
       form.append('subject', subject);
       form.append('body', body);
       form.append('pdf', blob, filename);
-      return (await api.post<InvoiceDto>(`/invoices/${id}/send`, form)).data;
+      // The client sends JSON by default: axios would turn the form into JSON, the PDF lost
+      return (
+        await api.post<InvoiceDto>(`/invoices/${id}/send`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+      ).data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   });

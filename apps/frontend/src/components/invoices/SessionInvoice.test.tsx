@@ -127,7 +127,9 @@ describe('Envoyer par mail', () => {
     vi.mocked(api.post).mockResolvedValue({ data: { ...replacement, sentAt: '2026-12-17T10:00:00.000Z' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    const [url, form] = vi.mocked(api.post).mock.calls[0] as [string, FormData];
+    const [url, form, config] = vi.mocked(api.post).mock.calls[0] as [string, FormData, unknown];
+    // The API client sends JSON by default: a file needs a multipart body
+    expect(config).toEqual({ headers: { 'Content-Type': 'multipart/form-data' } });
     expect(url).toBe(`/invoices/${replacement.id}/send`);
     expect(form.get('subject')).toBe('Facture n° 2026-0014');
     expect(form.get('body')).toBe('Bonjour Martine, voici la facture.');

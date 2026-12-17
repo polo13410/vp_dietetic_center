@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MeDto } from '@vp/types';
-import { Mail, Send } from 'lucide-react';
+import { Mail, MailCheck, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -10,7 +10,7 @@ import api from '../../lib/api';
 import { invoiceMail } from '../../lib/invoice-mail';
 import { type InvoiceDto, invoiceFilename, invoicePdf } from '../../lib/invoices';
 import { usePatient } from '../../lib/patient-file';
-import { formatDate } from '../../lib/utils';
+import { formatLongDate } from '../../lib/utils';
 import { GMAIL_SETTINGS } from '../settings/GoogleMailSection';
 import { Field } from '../shared/Field';
 import { Button } from '../ui/button';
@@ -20,7 +20,7 @@ import { Textarea } from '../ui/textarea';
 import { toast } from '../ui/toaster';
 
 /**
- * « Envoyer par mail » (« Renvoyer » once sent): she reviews the mail, then it leaves from her
+ * « Envoyer par mail » (« Renvoyer par mail » once sent): she reviews the mail, then it leaves from her
  * Gmail with the PDF attached. Gmail not connected: the button leads to the settings. Patient
  * invoices only: payers have no e-mail.
  */
@@ -29,25 +29,25 @@ export function SendInvoiceButton({ invoice, showLabel = false }: { invoice: Inv
   const [open, setOpen] = useState(false);
   if (invoice.recipient === 'PAYER' || !invoice.patientId || !gmail?.enabled) return null;
 
-  const label = invoice.sentAt ? 'Renvoyer' : 'Envoyer par mail';
+  // Sent: the icon says so and the tooltip says when; the date itself sits beside the status
+  const sentOn = invoice.sentAt ? `envoyée le ${formatLongDate(invoice.sentAt, true)}` : null;
+  const label = sentOn ? 'Renvoyer par mail' : 'Envoyer par mail';
+  const Icon = sentOn ? MailCheck : Mail;
   const buttonProps = {
     variant: showLabel ? ('outline' as const) : ('ghost' as const),
     size: showLabel ? ('default' as const) : ('icon' as const),
-    'aria-label': showLabel ? undefined : `${label} : ${invoiceFilename(invoice)}`,
-    title: showLabel ? undefined : label,
+    'aria-label': showLabel ? undefined : `${label} : ${invoiceFilename(invoice)}${sentOn ? `, ${sentOn}` : ''}`,
+    title: showLabel ? undefined : sentOn ? `Envoyée le ${formatLongDate(invoice.sentAt, true)} · renvoyer par mail` : label,
   };
   const content = (
     <>
-      <Mail aria-hidden />
+      <Icon aria-hidden />
       {showLabel && label}
     </>
   );
 
   return (
     <>
-      {invoice.sentAt && (
-        <span className="text-sm text-muted-foreground">Envoyée le {formatDate(invoice.sentAt, 'dd/MM')}</span>
-      )}
       {gmail.connected && !gmail.revoked ? (
         <Button type="button" {...buttonProps} onClick={() => setOpen(true)}>
           {content}

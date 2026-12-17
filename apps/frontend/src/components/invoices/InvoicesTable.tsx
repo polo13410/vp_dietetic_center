@@ -180,6 +180,11 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <InvoiceStatusBadge invoice={invoice} />
+                    {invoice.sentAt && (
+                      <span className="block pt-1 text-sm text-muted-foreground">
+                        envoyée le {formatLongDate(invoice.sentAt, true)}
+                      </span>
+                    )}
                   </td>
                   <td className="sticky right-0 bg-card py-1.5 pr-3">
                     <div className="flex justify-end">

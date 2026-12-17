@@ -144,6 +144,7 @@ function IssuedInvoice({ invoice, mismatches }: { invoice: InvoiceDto; mismatche
         <InvoiceStatusBadge invoice={invoice} />
         <p className="text-base text-muted-foreground">
           {formatAmount(invoice.amountCents)} · faite le {formatLongDay(invoice.issuedAt)}
+          {invoice.sentAt && ` · envoyée le ${formatLongDay(invoice.sentAt)}`}
         </p>
       </div>
       {invoice.replaces && (

@@ -118,6 +118,19 @@ describe('Envoyer par mail', () => {
     expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Le PDF est téléchargé : glissez-le dans le mail');
   });
 
+  it('says so when the browser blocks the Gmail tab', async () => {
+    vi.mocked(window.open).mockReturnValue(null);
+    vi.mocked(downloadInvoicePdf).mockResolvedValue();
+    renderWithProviders(<SessionInvoice session={session} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par mail' }));
+    await waitFor(() => expect(downloadInvoicePdf).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(useToastStore.getState().toasts.at(-1)?.title).toBe(
+        'Gmail n’a pas pu s’ouvrir : autorisez les fenêtres pop-up pour ce site',
+      ),
+    );
+  });
+
   it('closes the tab when the PDF cannot be made', async () => {
     vi.mocked(downloadInvoicePdf).mockRejectedValue(new Error('pdf'));
     renderWithProviders(<SessionInvoice session={session} />);

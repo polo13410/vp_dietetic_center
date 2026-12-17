@@ -33,10 +33,12 @@ export function SendInvoiceButton({ invoice, showLabel = false }: { invoice: Inv
         queryClient.fetchQuery({ queryKey: ['me'], queryFn: async () => (await api.get<MeDto>('/me')).data }),
         downloadInvoicePdf(invoice.id),
       ]);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = invoiceMailUrl({ invoice, patient, me });
+      if (!tab) {
+        toast({ title: 'Gmail n’a pas pu s’ouvrir : autorisez les fenêtres pop-up pour ce site', variant: 'destructive' });
+        return;
       }
+      tab.opener = null;
+      tab.location.href = invoiceMailUrl({ invoice, patient, me });
       toast({ title: 'Le PDF est téléchargé : glissez-le dans le mail' });
     } catch {
       tab?.close();

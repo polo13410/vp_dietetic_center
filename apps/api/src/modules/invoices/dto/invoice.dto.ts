@@ -21,3 +21,16 @@ export class CancelInvoiceDto {
   @MaxLength(500)
   reason?: string;
 }
+
+/** The mail of « Envoyer par mail », as she reviewed it (the PDF comes as the `pdf` file). */
+export class SendInvoiceDto {
+  @ApiProperty({ example: 'Facture n° 2026-0012' })
+  @IsString()
+  @MaxLength(200)
+  subject!: string;
+
+  @ApiProperty({ description: "Le message, modifiable avant l'envoi" })
+  @IsString()
+  @MaxLength(5000)
+  body!: string;
+}

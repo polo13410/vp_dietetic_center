@@ -4,6 +4,7 @@ import type { AuditStats } from '../../lib/audit';
 import { valuesFor } from '../../lib/audit-filters';
 import { cn, formatLongDate } from '../../lib/utils';
 import { Section } from '../shared/Section';
+import { cell, headCell, tableHead } from '../shared/table/rhythm';
 
 import type { Drill } from './AuditSurveillance';
 
@@ -22,22 +23,22 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-base">
-            <thead>
-              <tr className="border-y border-border bg-muted text-left text-sm text-muted-foreground">
-                <th className="py-2 pl-5 pr-3 font-medium sm:pl-6">Nom</th>
-                <th className="w-48 px-3 py-2 font-medium">Entrées</th>
-                <th className="px-3 py-2 text-right font-medium">Dossiers</th>
-                <th className="px-3 py-2 font-medium">Réseaux</th>
-                <th className="px-3 py-2 font-medium">Appareils</th>
-                <th className="py-2 pl-3 pr-5 font-medium sm:pr-6">Dernière connexion</th>
+            <thead className={tableHead}>
+              <tr className="border-y border-border">
+                <th className={headCell}>Nom</th>
+                <th className={cn(headCell, 'w-48')}>Entrées</th>
+                <th className={cn(headCell, 'text-right')}>Dossiers</th>
+                <th className={headCell}>Réseaux</th>
+                <th className={headCell}>Appareils</th>
+                <th className={headCell}>Dernière connexion</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {users.map((u) => {
                 const isChosen = picked('user', u.id);
                 return (
-                  <tr key={u.id} className={cn('align-top', isChosen && 'bg-muted/60')}>
-                    <td className="py-3 pl-5 pr-3 sm:pl-6">
+                  <tr key={u.id} className={cn(isChosen && 'bg-muted/60')}>
+                    <td className={cell}>
                       <button
                         type="button"
                         className={cn(link, 'font-medium')}
@@ -48,7 +49,7 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                         {u.name}
                       </button>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={cell}>
                       <div className="flex items-center gap-3">
                         <span className="w-10 text-right tabular-nums">{u.accesses.toLocaleString('fr-FR')}</span>
                         <span className="h-1.5 flex-1 rounded-full bg-muted" aria-hidden>
@@ -59,14 +60,14 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                         </span>
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{u.patients}</td>
-                    <td className="px-3 py-3 text-sm">
-                      <ul className="space-y-1">
+                    <td className={cn(cell, 'text-right tabular-nums')}>{u.patients}</td>
+                    <td className={cell}>
+                      <ul>
                         {u.networks.map((n) => (
                           <li key={n.network}>
                             <button
                               type="button"
-                              className={cn(link, 'font-mono text-xs')}
+                              className={cn(link, 'font-mono text-xs/6')}
                               aria-pressed={picked('ipAddress', n.network)}
                               onClick={() => drill.toggle('ipAddress', n.network)}
                               title={`${n.accesses} entrées · ${n.ips.length} adresse${n.ips.length > 1 ? 's' : ''}`}
@@ -77,8 +78,8 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                         ))}
                       </ul>
                     </td>
-                    <td className="px-3 py-3 text-sm">
-                      <ul className="space-y-1">
+                    <td className={cell}>
+                      <ul>
                         {u.devices.map((d) => (
                           <li key={`${d.id}-${d.label}`}>
                             {d.id ? (
@@ -98,7 +99,7 @@ export function UsersPanel({ users, drill }: { users: AuditStats['users']; drill
                         ))}
                       </ul>
                     </td>
-                    <td className="whitespace-nowrap py-3 pl-3 pr-5 text-sm text-muted-foreground sm:pr-6">
+                    <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>
                       {u.lastLogin ? formatLongDate(u.lastLogin, true) : '—'}
                     </td>
                   </tr>

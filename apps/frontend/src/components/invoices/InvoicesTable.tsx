@@ -22,6 +22,7 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../shared/table/SortableHeader';
 import { TableFiltersBar } from '../shared/table/TableFiltersBar';
+import { actionCell, cell, headCell, subLine, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { toast } from '../ui/toaster';
 
@@ -103,7 +104,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
       <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[44rem] text-base">
-          <thead className="bg-muted text-left text-sm text-muted-foreground">
+          <thead className={tableHead}>
             <tr>
               {columns.map(([key, label]) => (
                 <SortableHeader
@@ -113,7 +114,6 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                   sort={table.sort as { key: Column; dir: 'asc' | 'desc' }}
                   onSort={table.toggle}
                   align={key === 'amount' ? 'right' : 'left'}
-                  className={cn(key === 'number' && 'pl-5')}
                   filter={
                     <ColumnFilter
                       label={label}
@@ -125,7 +125,7 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                 />
               ))}
               {/* Kept in view when the table scrolls sideways on a narrow screen */}
-              <th scope="col" className="sticky right-0 w-24 bg-muted pr-3">
+              <th scope="col" className={cn(headCell, 'sticky right-0 bg-muted')}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -139,18 +139,18 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
               const struck = !counted && 'line-through decoration-1';
               const links = linksText(invoice);
               return (
-                <tr key={invoice.id} className={cn('h-14 border-t align-top', !counted && 'text-muted-foreground')}>
-                  <td className="min-w-[9rem] py-3 pl-5 pr-3">
+                <tr key={invoice.id} className={cn('border-t', !counted && 'text-muted-foreground')}>
+                  <td className={cell}>
                     <span className={cn('whitespace-nowrap font-medium', struck)}>{invoice.number}</span>
                     {links.map((line) => (
-                      <span key={line} className="block text-sm">
+                      <span key={line} className={cn(subLine, 'whitespace-nowrap text-inherit')}>
                         {line}
                       </span>
                     ))}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">{formatLongDate(invoice.issuedAt, true)}</td>
+                  <td className={cn(cell, 'whitespace-nowrap')}>{formatLongDate(invoice.issuedAt, true)}</td>
                   {showPatient && (
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className={cn(cell, 'whitespace-nowrap')}>
                       {invoice.patientId ? (
                         <Link
                           to={`/patients/${invoice.patientId}?onglet=factures`}
@@ -163,30 +163,30 @@ export function InvoicesTable({ invoices, showPatient = false }: { invoices: Inv
                       )}
                     </td>
                   )}
-                  <td className="px-3 py-3">
+                  <td className={cell}>
                     {invoice.serviceLabel}
-                    <span className="block whitespace-nowrap text-sm text-muted-foreground">
+                    <span className={cn(subLine, 'whitespace-nowrap')}>
                       séance du {formatLongDate(invoice.serviceDate, true)}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                  <td className={cn(cell, 'whitespace-nowrap text-right')}>
                     <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents, invoice.currency)}</span>
-                    <span className="block text-sm text-muted-foreground">{PAYMENT_METHODS[invoice.paymentMethod]}</span>
+                    <span className={subLine}>{PAYMENT_METHODS[invoice.paymentMethod]}</span>
                     {!!invoice.payerCents && invoice.payerCents > 0 && (
-                      <span className="block min-w-[9rem] whitespace-normal text-sm text-muted-foreground">
+                      <span className={cn(subLine, 'min-w-[9rem] whitespace-normal')}>
                         + {formatAmount(invoice.payerCents, invoice.currency)} {invoice.payerName ?? 'organisme'}
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">
+                  <td className={cn(cell, 'whitespace-nowrap')}>
                     <InvoiceStatusBadge invoice={invoice} />
                     {invoice.sentAt && (
-                      <span className="block pt-1 text-sm text-muted-foreground">
+                      <span className={subLine}>
                         envoyée le {formatLongDate(invoice.sentAt, true)}
                       </span>
                     )}
                   </td>
-                  <td className="sticky right-0 bg-card py-1.5 pr-3">
+                  <td className={cn(actionCell, 'sticky right-0 bg-card')}>
                     <div className="flex justify-end">
                       <InvoicePreviewButton invoice={invoice} />
                       <Button

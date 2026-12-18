@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 
 import { cn } from '../../../lib/utils';
 
+import { headCell } from './rhythm';
+
 const SORTED: Record<SortDir, 'ascending' | 'descending'> = { asc: 'ascending', desc: 'descending' };
 
 /**
@@ -35,14 +37,14 @@ export function SortableHeader<K extends string>({
     <th
       scope="col"
       aria-sort={active ? SORTED[sort.dir] : 'none'}
-      className={cn('whitespace-nowrap px-3 py-1 font-medium', className)}
+      className={cn(headCell, className)}
     >
-      <div className={cn('flex items-center gap-0.5', align === 'right' && 'justify-end')}>
+      <div className={cn('flex items-center gap-1', align === 'right' && 'justify-end')}>
         <button
           type="button"
           onClick={() => onSort(sortKey)}
           className={cn(
-            '-mx-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            '-ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg pl-2 pr-1 text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             active && 'text-foreground',
           )}
         >

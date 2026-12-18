@@ -22,7 +22,7 @@ import {
   textOf,
   valuesOf,
 } from '../../lib/table';
-import { formatLongDate, formatTime, todayISO } from '../../lib/utils';
+import { cn, formatLongDate, formatTime, todayISO } from '../../lib/utils';
 import { EmptyState } from '../shared/EmptyState';
 import { Pagination } from '../shared/Pagination';
 import { StatusBadge } from '../shared/StatusBadge';
@@ -30,6 +30,7 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../shared/table/SortableHeader';
 import { TableFiltersBar } from '../shared/table/TableFiltersBar';
+import { actionCell, cell, headCell, subLine, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import {
@@ -155,7 +156,6 @@ export function AppointmentsTable() {
       sortKey={key}
       sort={sort}
       onSort={sortBy}
-      className="first:pl-5"
       filter={<ColumnFilter label={label} def={columnFilters[key]} value={filters[key]} onChange={filterBy(key)} />}
     />
   );
@@ -175,15 +175,15 @@ export function AppointmentsTable() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-base">
-              <thead>
-                <tr className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
+              <thead className={tableHead}>
+                <tr className="border-b border-border">
                   {header('startAt', 'Date')}
                   {header('patient', 'Patient')}
                   {header('formula', 'Type')}
                   {header('type', 'Lieu')}
                   {header('duration', 'Durée')}
                   {header('status', 'Statut')}
-                  <th className="px-5 py-3 text-right font-medium">
+                  <th className={headCell}>
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -194,36 +194,36 @@ export function AppointmentsTable() {
                   const name = `${appt.patient?.firstName ?? ''} ${appt.patient?.lastName ?? ''}`.trim();
                   const open = appt.status === 'SCHEDULED' || appt.status === 'CONFIRMED';
                   return (
-                    <tr key={appt.id} className="h-14">
-                      <td className="whitespace-nowrap py-2 pl-5 pr-3">
+                    <tr key={appt.id}>
+                      <td className={cn(cell, 'whitespace-nowrap')}>
                         <Link to={`/appointments/${appt.id}`} className="font-medium hover:text-primary">
                           {formatLongDate(appt.startAt, true)} · {formatTime(appt.startAt)}
                         </Link>
                       </td>
-                      <td className="px-3 py-2">
+                      <td className={cell}>
                         <Link to={`/patients/${appt.patientId}`} className="hover:text-primary">
                           {name}
                         </Link>
                         {showPractitioner && appt.practitioner && (
-                          <p className="text-sm text-muted-foreground">
+                          <p className={subLine}>
                             avec {appt.practitioner.firstName} {appt.practitioner.lastName}
                           </p>
                         )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className={cell}>
                         {appt.formula?.label ?? <span className="text-muted-foreground">Non précisé</span>}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className={cell}>
                         <StatusBadge status={appt.type} />
                         {showPractice && appt.practice && (
-                          <p className="text-sm text-muted-foreground">{appt.practice.name}</p>
+                          <p className={subLine}>{appt.practice.name}</p>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{appt.duration} min</td>
-                      <td className="px-3 py-2">
+                      <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>{appt.duration} min</td>
+                      <td className={cell}>
                         <StatusBadge status={appt.status} />
                       </td>
-                      <td className="px-5 py-2 text-right">
+                      <td className={cn(actionCell, 'text-right')}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" aria-label={`Actions pour le rendez-vous de ${name}`}>

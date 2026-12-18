@@ -49,7 +49,7 @@ export function CancelInvoiceDialog({
         </DialogHeader>
         <Field
           label="Motif"
-          hint={invoice.recipient === 'PAYER' ? 'Facultatif, par exemple « erreur de période ».' : 'Facultatif, par exemple « séance offerte ».'}
+          hint={invoice.recipient === 'PAYER' ? 'Facultatif, par exemple « erreur de période »' : 'Facultatif, par exemple « séance offerte »'}
         >
           <Textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>

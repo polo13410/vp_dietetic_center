@@ -38,7 +38,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const ROLE_HINT =
-  'Les praticiennes et assistantes voient les patients ; l’administratrice gère les comptes.';
+  'Les praticiennes et assistantes voient les patients ; l’administratrice gère les comptes';
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -124,7 +124,7 @@ export function UserFormDialog({
           <Field
             label="Adresse e-mail de son compte Google"
             required
-            hint="L’adresse utilisée pour se connecter à Google (Gmail ou autre)."
+            hint="L’adresse utilisée pour se connecter à Google (Gmail ou autre)"
             error={errors.email?.message}
           >
             <Input type="email" {...register('email')} autoComplete="off" />

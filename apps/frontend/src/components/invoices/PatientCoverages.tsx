@@ -232,7 +232,7 @@ function CoverageForm({
           ))}
         </select>
       </Field>
-      <div className="space-y-1.5 sm:col-span-6">
+      <div className="space-y-2 sm:col-span-6">
         <label htmlFor="coverage-value" className="block text-base font-medium">
           Part prise en charge, par séance <span className="text-sm font-normal text-muted-foreground">obligatoire</span>
         </label>
@@ -277,7 +277,7 @@ function CoverageForm({
       <Field className="sm:col-span-2" label="Au" hint="Facultatif" error={errors.endDate}>
         <DatePicker value={endDate} onChange={setEndDate} />
       </Field>
-      <Field className="sm:col-span-6" label="Numéro de prise en charge" hint="Facultatif, repris sur la facture de l’organisme.">
+      <Field className="sm:col-span-6" label="Numéro de prise en charge" hint="Facultatif, repris sur la facture de l’organisme">
         <input className={fieldClass} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />
       </Field>
       <div className="flex flex-wrap justify-end gap-2 sm:col-span-6">

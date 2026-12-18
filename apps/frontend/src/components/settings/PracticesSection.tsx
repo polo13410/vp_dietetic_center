@@ -118,7 +118,7 @@ function PracticeRow({ practice, track, withSiret, onArchive }: PracticeRowProps
         <AutosaveField
           className="sm:col-span-6"
           label="Adresse"
-          hint="Numéro et rue."
+          hint="Numéro et rue"
           value={practice.address}
           onSave={save('address')}
           track={track}
@@ -144,7 +144,7 @@ function PracticeRow({ practice, track, withSiret, onArchive }: PracticeRowProps
         <AutosaveField
           className="sm:col-span-3"
           label="Téléphone du cabinet"
-          hint="Facultatif."
+          hint="Facultatif"
           value={practice.phone}
           validate={phoneError}
           onSave={save('phone')}
@@ -155,7 +155,7 @@ function PracticeRow({ practice, track, withSiret, onArchive }: PracticeRowProps
         <AutosaveField
           className="sm:col-span-3"
           label="SIRET de ce cabinet"
-          hint="Seulement s’il diffère de celui de votre activité."
+          hint="Seulement s’il diffère de celui de votre activité"
           value={practice.siret}
           validate={siretError}
           onSave={(siret) => update({ id: practice.id, dto: { siret: siret && digitsOnly(siret) } })}

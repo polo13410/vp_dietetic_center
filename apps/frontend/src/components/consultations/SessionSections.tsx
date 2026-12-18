@@ -260,7 +260,7 @@ export function AversionsAndTastes({ session }: { session: Consultation }) {
       {isSuccess && (
         <div className="grid gap-5 @2xl:grid-cols-2">
           {SESSION_FIELDS.map((field) => (
-            <div key={field} className="space-y-1.5">
+            <div key={field} className="space-y-2">
               <p id={`session-file-${field}`} className="text-base font-medium">
                 {FILE_FIELDS[field]}
               </p>

@@ -42,7 +42,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
         <AutosaveField
           className="sm:col-span-6"
           label="Nom affiché sur les factures"
-          hint="Par exemple : Valérie Dupont, diététicienne nutritionniste."
+          hint="Par exemple : Valérie Dupont, diététicienne nutritionniste"
           value={activity.practiceName}
           onSave={save('practiceName')}
           track={track}
@@ -59,7 +59,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
             <AutosaveField
               className="sm:col-span-3"
               label="GLN"
-              hint="13 chiffres, dans le registre MedReg/NAREG."
+              hint="13 chiffres, dans le registre MedReg/NAREG"
               value={activity.gln}
               validate={glnError}
               onSave={(gln) => update({ gln: gln && digitsOnly(gln) })}
@@ -69,7 +69,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
             <AutosaveField
               className="sm:col-span-3"
               label="N° RCC"
-              hint="Une lettre et 6 chiffres, délivré par SASIS, si vous en avez un."
+              hint="Une lettre et 6 chiffres, délivré par SASIS, si vous en avez un"
               value={activity.rcc}
               validate={rccError}
               onSave={(rcc) => update({ rcc: rcc && rccOnly(rcc) })}
@@ -81,7 +81,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
             <AutosaveField
               className="sm:col-span-2"
               label="SIRET"
-              hint="14 chiffres, sur votre avis de situation Insee."
+              hint="14 chiffres, sur votre avis de situation Insee"
               value={activity.siret}
               validate={siretError}
               onSave={(siret) => update({ siret: siret && digitsOnly(siret) })}
@@ -91,7 +91,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
             <AutosaveField
               className="sm:col-span-2"
               label="N° RPPS"
-              hint="11 chiffres."
+              hint="11 chiffres"
               value={activity.rpps}
               validate={rppsError}
               onSave={(rpps) => update({ rpps: rpps && digitsOnly(rpps) })}
@@ -101,7 +101,7 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
             <AutosaveField
               className="sm:col-span-2"
               label="N° ADELI"
-              hint="9 chiffres, si vous en avez un."
+              hint="9 chiffres, si vous en avez un"
               value={activity.adeli}
               validate={adeliError}
               onSave={(adeli) => update({ adeli: adeli && digitsOnly(adeli) })}
@@ -115,8 +115,8 @@ export function ActivitySection({ activity }: { activity: ActivityDto }) {
           label="Mention TVA"
           hint={
             activity.country === 'CH'
-              ? 'Celle que votre fiduciaire vous a indiquée, par exemple « Prestation exclue du champ de la TVA, art. 21 al. 2 ch. 3 LTVA ».'
-              : 'Celle que votre comptable vous a indiquée, par exemple « TVA non applicable, article 261-4-1° du CGI ».'
+              ? 'Celle que votre fiduciaire vous a indiquée, par exemple « Prestation exclue du champ de la TVA, art. 21 al. 2 ch. 3 LTVA »'
+              : 'Celle que votre comptable vous a indiquée, par exemple « TVA non applicable, article 261-4-1° du CGI »'
           }
           value={activity.vatMention}
           onSave={save('vatMention')}
@@ -156,12 +156,8 @@ function SignatureField({ signature, track, className }: { signature: string | n
   };
 
   return (
-    <div className={`space-y-1.5 ${className ?? ''}`}>
+    <div className={`space-y-2 ${className ?? ''}`}>
       <p className="text-base font-medium">Signature</p>
-      <p id={hintId} className="text-sm text-muted-foreground">
-        Une image PNG de votre signature (500 Ko au plus), de préférence sur fond transparent. Elle figure sur les
-        factures faites à partir de maintenant.
-      </p>
       {signature && (
         <div className="flex h-28 w-64 max-w-full items-center justify-center rounded-lg border bg-white p-2">
           <img src={signature} alt="Votre signature" className="max-h-full max-w-full object-contain" />
@@ -196,6 +192,10 @@ function SignatureField({ signature, track, className }: { signature: string | n
           </Button>
         )}
       </div>
+      <p id={hintId} className="text-sm text-muted-foreground">
+        Une image PNG de votre signature (500 Ko au plus), de préférence sur fond transparent. Elle figure sur les
+        factures faites à partir de maintenant.
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

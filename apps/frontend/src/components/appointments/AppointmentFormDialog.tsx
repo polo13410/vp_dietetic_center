@@ -305,7 +305,7 @@ export function AppointmentFormDialog({
               <Field
                 label="Type de rendez-vous"
                 required={!isEdit}
-                hint="Il donne la durée, que vous pouvez changer."
+                hint="Il donne la durée, que vous pouvez changer"
                 error={errors.formulaId?.message}
               >
                 <select

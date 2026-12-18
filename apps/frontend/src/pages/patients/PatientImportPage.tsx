@@ -19,6 +19,7 @@ import { Field } from '../../components/shared/Field';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { Section } from '../../components/shared/Section';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
+import { actionCell, cell, headCell, tableHead } from '../../components/shared/table/rhythm';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import api from '../../lib/api';
@@ -318,7 +319,7 @@ function Review({
               }}
             />
           </Field>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="text-base font-medium">Sexe</p>
             <SegmentedControl<Sex>
               label="Sexe"
@@ -365,16 +366,16 @@ function Review({
           <p className="px-5 pb-5 text-muted-foreground sm:px-6">Aucune séance dans le fichier.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-y bg-muted/50 text-left text-muted-foreground">
+            <table className="w-full text-base">
+              <thead className={cn(tableHead, 'border-y')}>
                 <tr>
-                  <th className="px-4 py-2 font-medium">Séance</th>
-                  <th className="px-4 py-2 font-medium">Date</th>
-                  <th className="px-4 py-2 font-medium">Prix</th>
-                  <th className="px-4 py-2 font-medium">Paiement</th>
-                  <th className="px-4 py-2 font-medium">Poids</th>
-                  <th className="px-4 py-2 font-medium">Notes</th>
-                  <th className="px-4 py-2 font-medium">
+                  <th className={headCell}>Séance</th>
+                  <th className={headCell}>Date</th>
+                  <th className={headCell}>Prix</th>
+                  <th className={headCell}>Paiement</th>
+                  <th className={headCell}>Poids</th>
+                  <th className={headCell}>Notes</th>
+                  <th className={headCell}>
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -401,30 +402,30 @@ function Review({
                           left && 'text-muted-foreground',
                         )}
                       >
-                        <td className={cn('px-4 py-2 font-medium', left && 'line-through')}>{s.label}</td>
-                        <td className="px-4 py-2">
+                        <td className={cn(cell, 'font-medium', left && 'line-through')}>{s.label}</td>
+                        <td className={cell}>
                           <DatePicker
                             aria-label={`Date de ${s.label}`}
                             aria-invalid={!left && (undated || flagged.has(i))}
                             aria-describedby={
                               [undated && `${noteId}-raw`, own.length > 0 && noteId].filter(Boolean).join(' ') || undefined
                             }
-                            className={cn('w-40', flagged.has(i) && '[&_input]:border-warning')}
+                            className={cn('-my-2.5 w-40', flagged.has(i) && '[&_input]:border-warning')}
                             value={s.date ?? ''}
                             disabled={left}
                             onChange={(day) => setSession(i, { date: day || null })}
                           />
                           {undated && (
-                            <p id={`${noteId}-raw`} className="mt-1 text-sm font-medium text-destructive">
+                            <p id={`${noteId}-raw`} className="mt-3.5 text-sm font-medium text-destructive">
                               {s.rawDate ? `Dans le fichier : « ${s.rawDate} »` : 'Pas de date dans le fichier'}
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-2">{s.priceCents === null ? '—' : formatPrice(s.priceCents)}</td>
-                        <td className="px-4 py-2">{PAYMENT_METHODS[s.paymentMethod]}</td>
-                        <td className="px-4 py-2">{s.weightKg === null ? '—' : `${formatNumber(s.weightKg)} kg`}</td>
-                        <td className="px-4 py-2">{left ? 'Retirée de l’import' : notes.join(', ') || '—'}</td>
-                        <td className="px-2 py-2 text-right">
+                        <td className={cell}>{s.priceCents === null ? '—' : formatPrice(s.priceCents)}</td>
+                        <td className={cell}>{PAYMENT_METHODS[s.paymentMethod]}</td>
+                        <td className={cell}>{s.weightKg === null ? '—' : `${formatNumber(s.weightKg)} kg`}</td>
+                        <td className={cell}>{left ? 'Retirée de l’import' : notes.join(', ') || '—'}</td>
+                        <td className={cn(actionCell, 'text-right')}>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -437,7 +438,7 @@ function Review({
                       </tr>
                       {own.length > 0 && (
                         <tr className={cn('border-b last:border-0', undated && 'bg-destructive/10')}>
-                          <td colSpan={7} className="px-4 pb-3 pt-0">
+                          <td colSpan={7} className="px-6 pb-3 pt-0">
                             <ul id={noteId} className="space-y-1 text-sm text-warning">
                               {own.map((w, k) => (
                                 <li key={k} className="flex items-start gap-2">

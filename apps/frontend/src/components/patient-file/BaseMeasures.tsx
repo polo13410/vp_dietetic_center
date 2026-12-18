@@ -205,12 +205,11 @@ function SexField({ patient }: { patient: Patient }) {
     void save.flush();
   };
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <p className="text-base font-medium" id="sex-label">
         Sexe
       </p>
-      <p className="text-sm text-muted-foreground">Pour calculer le MB</p>
-      <div role="group" aria-labelledby="sex-label" className="flex gap-2">
+      <div role="group" aria-labelledby="sex-label" aria-describedby="sex-hint" className="flex gap-2">
         {(['F', 'M'] as const).map((value) => (
           <Button
             key={value}
@@ -224,6 +223,9 @@ function SexField({ patient }: { patient: Patient }) {
           </Button>
         ))}
       </div>
+      <p id="sex-hint" className="text-sm text-muted-foreground">
+        Pour calculer le MB
+      </p>
       <SaveIndicator state={save.state} />
     </div>
   );

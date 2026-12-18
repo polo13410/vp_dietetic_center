@@ -10,7 +10,7 @@ import { AUDIT_ACTIONS, AUDIT_ENTITIES, type AuditEntry, type Column, downloadAu
 import { journalDates, journalParams } from '../../lib/audit-filters';
 import { apiMessage } from '../../lib/patient-import';
 import { type FilterValue, matchesNothing, NO_ROWS } from '../../lib/table';
-import { formatLongDate, formatTime } from '../../lib/utils';
+import { cn, formatLongDate, formatTime } from '../../lib/utils';
 import { EmptyState } from '../shared/EmptyState';
 import { Pagination } from '../shared/Pagination';
 import { StatusBadge } from '../shared/StatusBadge';
@@ -18,6 +18,7 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../shared/table/SortableHeader';
 import { TableFiltersBar } from '../shared/table/TableFiltersBar';
+import { cell, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { LoadingSpinner } from '../ui/loading-screen';
@@ -100,7 +101,6 @@ export function AuditJournal({ audit }: { audit: AuditFilterState }) {
       sortKey={key}
       sort={sort}
       onSort={sortBy}
-      className="first:pl-5"
       filter={
         <ColumnFilter
           label={label}
@@ -135,8 +135,8 @@ export function AuditJournal({ audit }: { audit: AuditFilterState }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-base">
-              <thead>
-                <tr className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
+              <thead className={tableHead}>
+                <tr className="border-b border-border">
                   {header('createdAt', 'Date')}
                   {header('user', 'Utilisateur')}
                   {header('action', 'Action')}
@@ -151,30 +151,30 @@ export function AuditJournal({ audit }: { audit: AuditFilterState }) {
                   <FilteredEmptyRow colSpan={7} onReset={resetFilters} />
                 )}
                 {entries.map((e) => (
-                  <tr key={e.id} className="h-14">
-                    <td className="whitespace-nowrap py-2 pl-5 pr-3 tabular-nums">
+                  <tr key={e.id}>
+                    <td className={cn(cell, 'whitespace-nowrap tabular-nums')}>
                       {formatLongDate(e.createdAt, true)} ·{' '}
                       {formatTime(e.createdAt)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2">
+                    <td className={cn(cell, 'whitespace-nowrap')}>
                       {e.user.firstName} {e.user.lastName}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className={cell}>
                       <StatusBadge
                         status={e.action}
                         label={AUDIT_ACTIONS[e.action]?.label ?? e.action}
                         tone={AUDIT_ACTIONS[e.action]?.tone ?? 'neutral'}
                       />
                     </td>
-                    <td className="px-3 py-2 text-muted-foreground">
+                    <td className={cn(cell, 'text-muted-foreground')}>
                       {AUDIT_ENTITIES[e.entity] ?? e.entity}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className={cell}>
                       {e.patientId ? (
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="font-mono"
+                          className="-my-2.5 -ml-3 font-mono"
                           onClick={() =>
                             filterBy('patientId')({
                               type: 'text',
@@ -189,10 +189,10 @@ export function AuditJournal({ audit }: { audit: AuditFilterState }) {
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                    <td className={cn(cell, 'font-mono text-xs/6 text-muted-foreground')}>
                       {e.ipAddress ?? '—'}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                    <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>
                       {e.deviceLabel}
                     </td>
                   </tr>

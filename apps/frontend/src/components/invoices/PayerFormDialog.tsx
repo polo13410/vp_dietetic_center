@@ -135,7 +135,7 @@ export function PayerFormDialog({
           <Field className="sm:col-span-4" label="Ville">
             <Input value={form.city} onChange={set('city')} maxLength={100} autoComplete="off" />
           </Field>
-          <Field className="sm:col-span-3" label="Contact" hint="Une personne, un e-mail, un téléphone.">
+          <Field className="sm:col-span-3" label="Contact" hint="Une personne, un e-mail, un téléphone">
             <Input value={form.contact} onChange={set('contact')} maxLength={300} autoComplete="off" />
           </Field>
           <Field className="sm:col-span-3" label="Référence de la convention">

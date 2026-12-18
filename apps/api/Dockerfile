@@ -1,6 +1,6 @@
 # ─── Base ─────────────────────────────────────────────────────────────────────
 FROM node:24-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
 WORKDIR /app
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ RUN pnpm build
 
 # ─── Production ───────────────────────────────────────────────────────────────
 FROM node:24-alpine AS production
-RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
 WORKDIR /app
 
 ENV NODE_ENV=production

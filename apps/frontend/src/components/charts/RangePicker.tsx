@@ -57,13 +57,13 @@ export function RangePicker({ value, onChange }: { value: string; onChange: (ran
           </div>
         </fieldset>
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label htmlFor="chart-range-from" className="text-sm font-medium text-muted-foreground">
               Du
             </label>
             <DatePicker id="chart-range-from" value={days.from} onChange={(d) => d && setDay('from')(d)} max={days.to} />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label htmlFor="chart-range-to" className="text-sm font-medium text-muted-foreground">
               Au
             </label>

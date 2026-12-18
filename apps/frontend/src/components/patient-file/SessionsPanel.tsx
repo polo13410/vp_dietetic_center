@@ -22,6 +22,7 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../shared/table/SortableHeader';
 import { TableFiltersBar } from '../shared/table/TableFiltersBar';
+import { actionCell, cell, headCell, subLine, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { LoadingSpinner } from '../ui/loading-screen';
 
@@ -129,7 +130,7 @@ export function SessionsPanel({
           <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[46rem] text-base">
-              <thead className="bg-muted text-left text-sm text-muted-foreground">
+              <thead className={tableHead}>
                 <tr>
                   {COLUMNS.map(([key, label]) => (
                     <SortableHeader
@@ -139,7 +140,6 @@ export function SessionsPanel({
                       sort={table.sort}
                       onSort={table.toggle}
                       align={NUMBERS.includes(key) ? 'right' : 'left'}
-                      className={cn(key === 'sequence' && 'pl-5')}
                       filter={
                         <ColumnFilter
                           label={label}
@@ -150,7 +150,7 @@ export function SessionsPanel({
                       }
                     />
                   ))}
-                  <th scope="col" className="w-14 pr-3">
+                  <th scope="col" className={headCell}>
                     <span className="sr-only">Textes de la séance</span>
                   </th>
                 </tr>
@@ -164,20 +164,20 @@ export function SessionsPanel({
                   return (
                     <Fragment key={s.id}>
                       <tr
-                        className="h-14 cursor-pointer border-t transition-colors hover:bg-accent/50"
+                        className="cursor-pointer border-t transition-colors hover:bg-accent/50"
                         onClick={() => navigate(`/consultations/${s.id}`)}
                       >
-                        <td className="whitespace-nowrap py-2 pl-5 pr-3 font-medium">
+                        <td className={cn(cell, 'whitespace-nowrap font-medium')}>
                           <Link
                             to={`/consultations/${s.id}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {sessionName(s.sequence)}
                           </Link>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2">{formatLongDate(s.date)}</td>
-                        <td className="whitespace-nowrap px-3 py-2">
+                        <td className={cn(cell, 'whitespace-nowrap')}>{formatLongDate(s.date)}</td>
+                        <td className={cn(cell, 'whitespace-nowrap')}>
                           {s.formulaLabel ? (
                             <>
                               {s.formulaLabel}
@@ -190,11 +190,11 @@ export function SessionsPanel({
                           )}
                         </td>
                         {showPractice && (
-                          <td className="whitespace-nowrap px-3 py-2">
+                          <td className={cn(cell, 'whitespace-nowrap')}>
                             {s.practice?.name ?? <span className="text-muted-foreground">—</span>}
                           </td>
                         )}
-                        <td className="whitespace-nowrap px-3 py-2">
+                        <td className={cn(cell, 'whitespace-nowrap')}>
                           {s.paymentMethod === 'NONE' ? (
                             <StatusBadge status="UNPAID" tone="warning" label={PAYMENT_METHODS.NONE} />
                           ) : (
@@ -205,7 +205,7 @@ export function SessionsPanel({
                         <NumberCell value={s.figures.bmi?.value} />
                         <NumberCell value={s.figures.bmr?.mj} />
                         <NumberCell value={s.figures.bmr?.kcal} digits={1} />
-                        <td className="py-1 pr-3 text-right">
+                        <td className={cn(actionCell, 'text-right')}>
                           <Button
                             size="icon"
                             variant="ghost"
@@ -222,7 +222,7 @@ export function SessionsPanel({
                       </tr>
                       {expanded && (
                         <tr className="bg-background">
-                          <td colSpan={COLUMNS.length + 1} className="px-5 pb-5 pt-2">
+                          <td colSpan={COLUMNS.length + 1} className="px-6 pb-5 pt-2">
                             <SessionTexts session={s} />
                           </td>
                         </tr>
@@ -234,7 +234,7 @@ export function SessionsPanel({
             </table>
           </div>
           {sessions.some((s) => s.figures.bmr?.adultFormulaForMinor) && (
-            <p className="border-t px-5 py-3 text-sm text-muted-foreground">
+            <p className="border-t px-6 py-3 text-sm text-muted-foreground">
               Avant 18 ans, le MB est calculé avec la formule de Black, une formule adulte.
             </p>
           )}
@@ -246,7 +246,7 @@ export function SessionsPanel({
 
 function NumberCell({ value, digits = 2 }: { value?: number | null; digits?: number }) {
   return (
-    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+    <td className={cn(cell, 'whitespace-nowrap text-right tabular-nums')}>
       {value != null ? formatNumber(value, digits) : <span className="text-muted-foreground">—</span>}
     </td>
   );
@@ -256,11 +256,11 @@ function WeightCell({ session }: { session: Consultation }) {
   const { weight } = session.figures;
   const delta = session.weightChange.sincePrevious;
   return (
-    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+    <td className={cn(cell, 'whitespace-nowrap text-right tabular-nums')}>
       {weight !== null ? (
         <>
           {formatNumber(weight, 1)} kg
-          {delta !== null && <span className="block text-sm text-muted-foreground">{formatDelta('WEIGHT', delta)}</span>}
+          {delta !== null && <span className={subLine}>{formatDelta('WEIGHT', delta)}</span>}
         </>
       ) : (
         <span className="text-muted-foreground">—</span>

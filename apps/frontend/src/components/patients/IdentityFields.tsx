@@ -50,12 +50,11 @@ export function IdentityFields({ value, onChange, errors, autoFocus }: IdentityF
       </div>
 
       <div className="grid grid-fields gap-5">
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <p id={sexLabel} className="text-base font-medium">
             Sexe
           </p>
-          <p className="text-sm text-muted-foreground">{BMR_HINT}</p>
-          <div role="group" aria-labelledby={sexLabel} className="flex gap-2">
+          <div role="group" aria-labelledby={sexLabel} aria-describedby={`${sexLabel}-hint`} className="flex gap-2">
             {(['F', 'M'] as const).map((sex) => (
               <Button
                 key={sex}
@@ -70,6 +69,9 @@ export function IdentityFields({ value, onChange, errors, autoFocus }: IdentityF
               </Button>
             ))}
           </div>
+          <p id={`${sexLabel}-hint`} className="text-sm text-muted-foreground">
+            {BMR_HINT}
+          </p>
         </div>
 
         <div>

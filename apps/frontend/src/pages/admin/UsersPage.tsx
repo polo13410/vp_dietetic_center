@@ -12,6 +12,7 @@ import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../../components/shared/table/SortableHeader';
 import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
+import { actionCell, cell, headCell, tableHead } from '../../components/shared/table/rhythm';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
@@ -199,7 +200,7 @@ export default function UsersPage() {
             <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
             <div className="overflow-x-auto">
               <table className="w-full min-w-[56rem] text-base">
-                <thead className="bg-muted text-left text-sm text-muted-foreground">
+                <thead className={tableHead}>
                   <tr>
                     {HEADERS.map(([key, label]) => (
                       <SortableHeader
@@ -208,7 +209,6 @@ export default function UsersPage() {
                         sortKey={key}
                         sort={table.sort}
                         onSort={table.toggle}
-                        className={cn(key === 'name' && 'pl-5 sm:pl-6')}
                         filter={
                           <ColumnFilter
                             label={label}
@@ -219,7 +219,7 @@ export default function UsersPage() {
                         }
                       />
                     ))}
-                    <th scope="col" className="pr-5">
+                    <th scope="col" className={headCell}>
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
@@ -229,11 +229,11 @@ export default function UsersPage() {
                     <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} />
                   )}
                   {table.rows.map((user) => (
-                    <tr key={user.id} className="h-16">
-                      <td className="py-2 pl-5 pr-3 sm:pl-6">
+                    <tr key={user.id}>
+                      <td className={cell}>
                         <div className="flex items-center gap-3">
                           <span
-                            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
+                            className="-my-2.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
                             aria-hidden
                           >
                             {user.firstName[0]}
@@ -244,19 +244,19 @@ export default function UsersPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-3 py-2 text-muted-foreground">{user.email}</td>
-                      <td className="whitespace-nowrap px-3 py-2">{ROLE_LABELS[user.role] ?? user.role}</td>
-                      <td className="px-3 py-2">
+                      <td className={cn(cell, 'text-muted-foreground')}>{user.email}</td>
+                      <td className={cn(cell, 'whitespace-nowrap')}>{ROLE_LABELS[user.role] ?? user.role}</td>
+                      <td className={cell}>
                         {user.isActive ? (
                           <StatusBadge status="ACTIVE" label="Actif" tone="success" />
                         ) : (
                           <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
                         )}
                       </td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">
+                      <td className={cn(cell, 'text-muted-foreground')}>
                         {user.twoFactorEnabledAt ? 'Active' : 'À configurer'}
                       </td>
-                      <td className="py-2 pl-3 pr-5">
+                      <td className={actionCell}>
                         <div className="flex items-center justify-end gap-2">
                           <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
                             <Pencil /> Modifier

@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { Section } from '../../components/shared/Section';
 import { SegmentedControl } from '../../components/shared/SegmentedControl';
+import { cell, headCell, tableHead } from '../../components/shared/table/rhythm';
 import { Button } from '../../components/ui/button';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
@@ -254,33 +255,33 @@ function ByMonth({ totals }: { totals: InvoiceListDto['totals'] }) {
     <Section icon={ListOrdered} title="Par mois" flush>
       <div className="overflow-x-auto border-t">
         <table className="w-full min-w-[32rem] text-base">
-          <thead className="bg-muted text-left text-sm text-muted-foreground">
+          <thead className={tableHead}>
             <tr>
-              <th scope="col" className="px-3 py-3 pl-5 font-medium">
+              <th scope="col" className={headCell}>
                 Mois
               </th>
-              <th scope="col" className="px-3 py-3 text-right font-medium">
+              <th scope="col" className={cn(headCell, 'text-right')}>
                 Encaissé
               </th>
-              <th scope="col" className="px-3 py-3 text-right font-medium">
+              <th scope="col" className={cn(headCell, 'text-right')}>
                 dont organismes
               </th>
-              <th scope="col" className="px-3 py-3 text-right font-medium">
+              <th scope="col" className={cn(headCell, 'text-right')}>
                 Non réglé
               </th>
-              <th scope="col" className="px-3 py-3 pr-5 text-right font-medium">
+              <th scope="col" className={cn(headCell, 'text-right')}>
                 Factures
               </th>
             </tr>
           </thead>
           <tbody>
             {totals.byMonth.map((m) => (
-              <tr key={m.month} className="h-14 border-t">
-                <td className="px-3 py-2 pl-5 first-letter:uppercase">{monthLabel(m.month)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatAmount(m.collectedCents)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatAmount(m.payers.collectedCents)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatAmount(m.unpaidCents)}</td>
-                <td className="px-3 py-2 pr-5 text-right tabular-nums">{m.count}</td>
+              <tr key={m.month} className="border-t">
+                <td className={cn(cell, 'first-letter:uppercase')}>{monthLabel(m.month)}</td>
+                <td className={cn(cell, 'text-right tabular-nums')}>{formatAmount(m.collectedCents)}</td>
+                <td className={cn(cell, 'text-right tabular-nums')}>{formatAmount(m.payers.collectedCents)}</td>
+                <td className={cn(cell, 'text-right tabular-nums')}>{formatAmount(m.unpaidCents)}</td>
+                <td className={cn(cell, 'text-right tabular-nums')}>{m.count}</td>
               </tr>
             ))}
           </tbody>

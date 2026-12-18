@@ -102,7 +102,7 @@ export function SessionDiscount({ session }: { session: Consultation }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <label htmlFor={`discount-${session.id}`} className="block text-base font-medium">
             Remise
           </label>
@@ -126,7 +126,7 @@ export function SessionDiscount({ session }: { session: Consultation }) {
             />
           </div>
         </div>
-        <div className="min-w-[12rem] flex-1 space-y-1.5">
+        <div className="min-w-[12rem] flex-1 space-y-2">
           <label htmlFor={`discount-reason-${session.id}`} className="block text-base font-medium">
             Motif <span className="text-sm font-normal text-muted-foreground">facultatif</span>
           </label>

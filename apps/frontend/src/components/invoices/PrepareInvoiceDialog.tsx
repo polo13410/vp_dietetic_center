@@ -11,11 +11,12 @@ import {
   useIssuePayerInvoice,
   usePayerPreview,
 } from '../../lib/invoices';
-import { formatLongDate } from '../../lib/utils';
+import { cn, formatLongDate } from '../../lib/utils';
 import { InvoicePreviewButton } from '../invoices/InvoicePreviewButton';
 import { DatePicker } from '../shared/DatePicker';
 import { EmptyState } from '../shared/EmptyState';
 import { Field } from '../shared/Field';
+import { cell, headCell, subLine, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { LoadingSpinner } from '../ui/loading-screen';
@@ -125,18 +126,18 @@ export function PrepareInvoiceDialog({
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full min-w-[30rem] text-base">
                   <caption className="sr-only">Séances de la facture</caption>
-                  <thead className="bg-muted text-left text-sm text-muted-foreground">
+                  <thead className={tableHead}>
                     <tr>
-                      <th scope="col" className="px-3 py-2 pl-4 font-medium">
+                      <th scope="col" className={headCell}>
                         Date
                       </th>
-                      <th scope="col" className="px-3 py-2 font-medium">
+                      <th scope="col" className={headCell}>
                         Patient
                       </th>
-                      <th scope="col" className="px-3 py-2 font-medium">
+                      <th scope="col" className={headCell}>
                         Prestation
                       </th>
-                      <th scope="col" className="px-3 py-2 pr-4 text-right font-medium">
+                      <th scope="col" className={cn(headCell, 'text-right')}>
                         Pris en charge
                       </th>
                     </tr>
@@ -144,24 +145,24 @@ export function PrepareInvoiceDialog({
                   <tbody>
                     {sessions.map((s) => (
                       <tr key={s.id} className="border-t">
-                        <td className="whitespace-nowrap px-3 py-2.5 pl-4">{formatLongDate(s.date, true)}</td>
-                        <td className="px-3 py-2.5">
+                        <td className={cn(cell, 'whitespace-nowrap')}>{formatLongDate(s.date, true)}</td>
+                        <td className={cell}>
                           {s.patient.firstName} {s.patient.lastName}
                           {s.coverage?.coverageNumber && (
-                            <span className="block text-sm text-muted-foreground">N° {s.coverage.coverageNumber}</span>
+                            <span className={subLine}>N° {s.coverage.coverageNumber}</span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5">{s.formulaLabel ?? 'Séance'}</td>
-                        <td className="px-3 py-2.5 pr-4 text-right tabular-nums">{formatAmount(s.payerCents ?? 0)}</td>
+                        <td className={cell}>{s.formulaLabel ?? 'Séance'}</td>
+                        <td className={cn(cell, 'text-right tabular-nums')}>{formatAmount(s.payerCents ?? 0)}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="border-t bg-muted/50 font-semibold">
-                      <td className="px-3 py-3 pl-4" colSpan={3}>
+                      <td className={cell} colSpan={3}>
                         Total · {sessions.length} séance{sessions.length > 1 ? 's' : ''}
                       </td>
-                      <td className="px-3 py-3 pr-4 text-right tabular-nums">{formatAmount(data?.totalCents ?? 0)}</td>
+                      <td className={cn(cell, 'text-right tabular-nums')}>{formatAmount(data?.totalCents ?? 0)}</td>
                     </tr>
                   </tfoot>
                 </table>

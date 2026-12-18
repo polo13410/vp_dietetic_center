@@ -410,7 +410,7 @@ function EditMeasurement({
           label="Date"
           hint={
             m.session
-              ? `Celle de la séance « ${sessionName(m.session.sequence)} » : changez la date de la séance, la mesure suit.`
+              ? `Celle de la séance « ${sessionName(m.session.sequence)} » : changez la date de la séance, la mesure suit`
               : undefined
           }
         >

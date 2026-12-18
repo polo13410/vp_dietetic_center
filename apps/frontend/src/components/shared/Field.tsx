@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils';
 
 interface FieldProps {
   label: ReactNode;
-  /** Help shown under the label (format, example, why we ask) */
+  /** Help shown under the control (format, example, why we ask) */
   hint?: ReactNode;
   /** Shows "obligatoire" next to the label, spelled out rather than an asterisk */
   required?: boolean;
@@ -43,17 +43,18 @@ export function Field({ label, hint, required, error, id, className, children }:
     : children;
 
   return (
-    <div className={cn('space-y-1.5', className)}>
+    <div className={cn('space-y-2', className)}>
       <label htmlFor={controlId} className="flex flex-wrap items-baseline gap-x-2 text-base font-medium">
         {label}
         {required && <span className="text-sm font-normal text-muted-foreground">obligatoire</span>}
       </label>
+      {control}
+      {/* Help under the control: fields side by side stay on one line, with or without help */}
       {hint && (
         <p id={hintId} className="text-sm text-muted-foreground">
           {hint}
         </p>
       )}
-      {control}
       {error && (
         <p id={errorId} role="alert" className="text-sm font-medium text-destructive">
           {error}

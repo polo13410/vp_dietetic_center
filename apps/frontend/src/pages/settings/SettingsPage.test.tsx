@@ -139,7 +139,9 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }
     expect(screen.getByDisplayValue('06 12 34 56 78')).toBeInTheDocument();
-    expect(section('Mon profil').getByText('michelle@example.fr')).toBeInTheDocument();
+    const email = section('Mon profil').getByLabelText('Adresse e-mail');
+    expect(email).toHaveValue('michelle@example.fr');
+    expect(email).toHaveAttribute('readonly');
     expect(screen.getByDisplayValue('91234567800011')).toBeInTheDocument();
     expect(screen.getByDisplayValue('139512345')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Bilan')).toBeInTheDocument();

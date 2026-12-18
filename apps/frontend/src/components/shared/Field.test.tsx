@@ -43,6 +43,17 @@ describe('Field', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Le mot de passe est trop court.');
   });
 
+  it('puts the hint under the control, so fields side by side stay aligned', () => {
+    render(
+      <Field label="Téléphone" hint="Figure sur vos factures">
+        <Input />
+      </Field>,
+    );
+    const input = screen.getByLabelText('Téléphone');
+    const hint = screen.getByText('Figure sur vos factures');
+    expect(input.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('keeps the id given to the control', () => {
     render(
       <Field label="Nom">

@@ -41,12 +41,14 @@ export function Section({
     >
       <div
         className={cn(
-          'flex items-start justify-between gap-3',
-          // Compact cards are narrow: the action stays on the title's line
-          compact ? 'flex-nowrap px-4 pb-2 pt-3' : 'flex-wrap p-5 sm:p-6',
+          'flex justify-between gap-3',
+          // Compact cards are narrow: the action stays on the title's line. Otherwise it is centred
+          // on the title block (icon, title and description), not stuck to its top
+          // From tablet width up the description wraps rather than pushing the action under the title
+          compact ? 'flex-nowrap items-start px-4 pb-2 pt-3' : 'flex-wrap items-center p-5 sm:flex-nowrap sm:p-6',
         )}
       >
-        <div className={cn('flex min-w-0 items-center', compact ? 'min-h-11 flex-1 gap-2.5' : 'gap-3')}>
+        <div className={cn('flex min-w-0 flex-1 items-center', compact ? 'min-h-11 gap-2.5' : 'gap-3')}>
           {Icon && (
             <span
               className={cn(

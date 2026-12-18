@@ -318,7 +318,7 @@ function Review({
               }}
             />
           </Field>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="text-base font-medium">Sexe</p>
             <SegmentedControl<Sex>
               label="Sexe"

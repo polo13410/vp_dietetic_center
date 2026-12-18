@@ -1,6 +1,6 @@
 # ─── Base ─────────────────────────────────────────────────────────────────────
 FROM node:24-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
 WORKDIR /app
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────
@@ -33,7 +33,7 @@ WORKDIR /app/apps/frontend
 RUN pnpm build
 
 # ─── Production (Nginx) ───────────────────────────────────────────────────────
-FROM nginx:1.27-alpine AS production
+FROM nginx:1.30-alpine AS production
 
 # Copier le build
 COPY --from=builder /app/apps/frontend/dist /usr/share/nginx/html

@@ -60,7 +60,7 @@ const plain = (text: string) => text.replace(/[  ]/g, ' ');
 
 export const formatLongDay = (iso: string) => plain(longDate.format(new Date(iso)));
 
-/** « 50,00 € », « -50,00 € », « 50.00 CHF » */
+/** « 50,00 € », « −50,00 € », « 50,00 CHF » */
 export function formatAmount(cents: number, currency: Currency = currentCurrency()): string {
   return plain(formatMoney(cents, currency));
 }
@@ -82,7 +82,8 @@ function dayText(iso: string): string {
 
 export function invoiceDocumentContent(invoice: InvoiceDto): InvoiceDocumentContent {
   // In the currency it was issued in, whoever prints it
-  const money = (cents: number) => formatAmount(cents, invoice.currency);
+  // PDF standard fonts have no « − » (U+2212)
+  const money = (cents: number) => formatAmount(cents, invoice.currency).replace('−', '-');
   const creditNote = invoice.type === 'CREDIT_NOTE';
   const payerInvoice = invoice.recipient === 'PAYER';
   const references: string[] = [];

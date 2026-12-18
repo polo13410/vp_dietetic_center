@@ -27,6 +27,7 @@ import { ColumnFilter } from '../shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../shared/table/SortableHeader';
 import { TableFiltersBar } from '../shared/table/TableFiltersBar';
+import { actionCell, cell, headCell, subLine, tableHead } from '../shared/table/rhythm';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -109,7 +110,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
       <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} className="border-t" />
       <div className="overflow-x-auto border-t">
         <table className="w-full min-w-[46rem] text-base">
-          <thead className="bg-muted text-left text-sm text-muted-foreground">
+          <thead className={tableHead}>
             <tr>
               {HEADERS.map(([key, label]) => (
                 <SortableHeader
@@ -119,7 +120,6 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                   sort={table.sort}
                   onSort={table.toggle}
                   align={key === 'amount' ? 'right' : 'left'}
-                  className={cn(key === 'number' && 'pl-5')}
                   filter={
                     <ColumnFilter
                       label={label}
@@ -130,7 +130,7 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                   }
                 />
               ))}
-              <th scope="col" className="sticky right-0 w-28 bg-muted pr-3">
+              <th scope="col" className={cn(headCell, 'sticky right-0 bg-muted')}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -143,11 +143,11 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
               const counted = countsInTotals(invoice);
               const struck = !counted && 'line-through decoration-1';
               return (
-                <tr key={invoice.id} className={cn('border-t align-top', !counted && 'text-muted-foreground')}>
-                  <td className="min-w-[12rem] py-3 pl-5 pr-3">
+                <tr key={invoice.id} className={cn('border-t', !counted && 'text-muted-foreground')}>
+                  <td className={cell}>
                     <span className={cn('whitespace-nowrap font-medium', struck)}>{invoice.number}</span>
                     {linksText(invoice).map((line) => (
-                      <span key={line} className="block text-sm">
+                      <span key={line} className={cn(subLine, 'whitespace-nowrap text-inherit')}>
                         {line}
                       </span>
                     ))}
@@ -162,21 +162,21 @@ export function PayerInvoicesTable({ invoices }: { invoices: PayerInvoiceListIte
                       </button>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">{formatLongDate(invoice.issuedAt, true)}</td>
-                  <td className="px-3 py-3">{invoice.payerName}</td>
-                  <td className="px-3 py-3">
+                  <td className={cn(cell, 'whitespace-nowrap')}>{formatLongDate(invoice.issuedAt, true)}</td>
+                  <td className={cell}>{invoice.payerName}</td>
+                  <td className={cell}>
                     {invoice.periodStart && invoice.periodEnd ? periodText(invoice.periodStart, invoice.periodEnd) : '—'}
-                    <span className="block text-sm text-muted-foreground">
+                    <span className={subLine}>
                       {invoice._count.lines} séance{invoice._count.lines > 1 ? 's' : ''}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                  <td className={cn(cell, 'whitespace-nowrap text-right')}>
                     <span className={cn('tabular-nums', struck)}>{formatAmount(invoice.amountCents, invoice.currency)}</span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">
+                  <td className={cn(cell, 'whitespace-nowrap')}>
                     <InvoiceStatusBadge invoice={invoice} />
                   </td>
-                  <td className="sticky right-0 bg-card py-1.5 pr-3">
+                  <td className={cn(actionCell, 'sticky right-0 bg-card')}>
                     <div className="flex justify-end">
                       <InvoicePreviewButton invoice={invoice} />
                       <Button

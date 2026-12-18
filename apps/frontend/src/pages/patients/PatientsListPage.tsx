@@ -13,6 +13,7 @@ import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
 import { SortableHeader } from '../../components/shared/table/SortableHeader';
 import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
+import { cell, tableHead } from '../../components/shared/table/rhythm';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -30,7 +31,7 @@ import {
   instantsOf,
   textOf,
 } from '../../lib/table';
-import { calculateAge, formatLongDate } from '../../lib/utils';
+import { calculateAge, cn, formatLongDate } from '../../lib/utils';
 
 type Filter = 'current' | 'archived';
 const FILTERS = [
@@ -186,7 +187,6 @@ export default function PatientsListPage() {
       sortKey={key}
       sort={sort}
       onSort={sortBy}
-      className="px-5"
       filter={<ColumnFilter label={label} def={COLUMN_FILTERS[key]} value={filters[key]} onChange={filterBy(key)} />}
     />
   );
@@ -265,8 +265,8 @@ export default function PatientsListPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-base">
-                <thead>
-                  <tr className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
+                <thead className={tableHead}>
+                  <tr className="border-b border-border">
                     {header('name', 'Nom')}
                     {header('age', 'Âge')}
                     {!isAssistant && header('bmi', 'IMC')}
@@ -283,9 +283,9 @@ export default function PatientsListPage() {
                       key={patient.id}
                       // The whole row opens the file; the name stays a link for the keyboard
                       onClick={() => navigate(`/patients/${patient.id}`)}
-                      className="h-14 cursor-pointer transition-colors hover:bg-muted/60"
+                      className="cursor-pointer transition-colors hover:bg-muted/60"
                     >
-                      <td className="px-5 py-3">
+                      <td className={cell}>
                         <Link
                           to={`/patients/${patient.id}`}
                           className="font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -293,16 +293,16 @@ export default function PatientsListPage() {
                           {patient.lastName} {patient.firstName}
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
+                      <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>
                         {calculateAge(patient.dateOfBirth ?? null)}
                       </td>
                       {!isAssistant && (
-                        <td className="px-5 py-3">
+                        <td className={cell}>
                           {patient.bmi ? <BmiBadge bmi={patient.bmi} /> : <span className="text-muted-foreground">—</span>}
                         </td>
                       )}
-                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{patient.phone ?? '—'}</td>
-                      <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
+                      <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>{patient.phone ?? '—'}</td>
+                      <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>
                         {archived
                           ? formatLongDate(patient.archivedAt, true)
                           : patient.lastAppointmentAt

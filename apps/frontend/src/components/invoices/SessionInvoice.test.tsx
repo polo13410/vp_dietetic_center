@@ -85,7 +85,7 @@ describe('SessionInvoice', () => {
 
     expect(await screen.findByText('Facture n° 2026-0010')).toHaveClass('line-through');
     expect(screen.getByText('Avoir n° A-2026-0001')).toHaveClass('line-through');
-    expect(screen.getByText('-50,00 € · Annule la 2026-0010')).toBeInTheDocument();
+    expect(screen.getByText('−50,00 € · Annule la 2026-0010')).toBeInTheDocument();
     expect(screen.getByText('50,00 € · Annulée par l’avoir A-2026-0001 · Remplacée par la 2026-0014')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Télécharger l’avoir n° A-2026-0001' })).toBeInTheDocument();
   });

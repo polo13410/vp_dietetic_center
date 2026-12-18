@@ -85,7 +85,7 @@ describe('invoiceDocumentContent of a Swiss practitioner', () => {
       currency: 'CHF',
     });
     expect(c.identifiers).toEqual(['GLN : 7601003000016', 'N° RCC : H123456']);
-    expect(c.total).toBe('60.00 CHF');
+    expect(c.total).toBe('60,00 CHF');
   });
 });
 

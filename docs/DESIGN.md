@@ -141,7 +141,7 @@ Un seul composant par usage. Ils sont dans `apps/frontend/src/components/shared/
 | `Stepper`      | Assistants en plusieurs étapes (création de patient, etc.) : `steps` (`label`, `description` optionnelle) et `current` (index). Avec `onStepClick`, on peut revenir à une étape terminée ; jamais sauter en avant. |
 | `SegmentedControl` | Choix entre deux à quatre vues ou filtres, tous visibles (« Semaine · Jour · Liste », « Suivis · Archivés », « Mois · Trimestre · Année ») : `label` (lu par les lecteurs d'écran), `options`, `value`, `onChange`. Pas de menu déroulant pour si peu de choix. |
 | `Pagination`   | Sous une liste paginée : « Page 2 sur 5 » + « Précédent » / « Suivant ». N'affiche rien s'il n'y a qu'une page. |
-| `StatusBadge`  | Tout statut ou type affiché en pastille. Couleurs via les tons sémantiques (§ 1.2). Un nouveau statut s'ajoute dans sa table, avec un libellé français. |
+| `StatusBadge`  | Tout statut ou type affiché en pastille. Couleurs via les tons sémantiques (§ 1.2). Un nouveau statut s'ajoute dans sa table, avec un libellé français. Hauteur fixe 24 px (`h-6`, bordure comprise), `px-2.5 text-sm font-medium`, `rounded-full`, sur une seule ligne : il tient exactement dans une ligne `text-base`. |
 | `PearMascot`   | Logo officiel de la mascotte (`public/logo_small.png`) pour états vides, accueil, fin d'assistant. Proportions conservées, taille ajustable via `className`. Décoratif par défaut ; `title` fournit le texte alternatif si nécessaire. |
 | `SaveIndicator`| Sous tout champ enregistré automatiquement (avec le hook `useAutosave` : enregistre peu après la frappe et en quittant le champ) : « Enregistrement… », « Enregistré à 14 h 32 », ou l'erreur en clair. Rien avant la première modification. |
 | `ConfirmDialog`| Toute suppression ou action irréversible : titre en question, conséquence en une phrase, bouton d'action nommé (« Désactiver », pas « Confirmer »). |
@@ -156,7 +156,13 @@ Boutons (`components/ui/button.tsx`) :
 - `destructive` : seulement dans la fenêtre de confirmation, pas dans la page.
 - Toujours un libellé verbe + objet (« Nouveau compte », « Enregistrer la séance »). Icône à gauche facultative.
 
-Tableaux : en-tête `text-sm text-muted-foreground` sur fond `muted`, cellules `text-base`, lignes d'au moins 56 px. Les actions d'une ligne sont des boutons visibles (pas un menu `…` caché quand il n'y a que deux actions), ou un menu `…` d'au moins 44 px.
+Tableaux : un seul rythme, dans `components/shared/table/rhythm.ts` (ne pas réécrire les classes à la main).
+
+- En-tête `tableHead` sur le `<thead>` (fond `muted`, `text-sm font-medium text-muted-foreground`) et `headCell` sur chaque `<th>` : 48 px de haut. Flèche de tri et entonnoir collés au libellé (`gap-1`) ; l'en-tête d'une colonne de montants est calé à droite comme ses cellules.
+- Cellule `cell` : `px-4 py-3 align-top`, première colonne `pl-6`, dernière `pr-4`. Ligne principale `text-base leading-6` : 24 px, badges et liens compris (un élément de 44 px, avatar ou bouton dans une cellule, prend `-my-2.5` pour tenir sur la ligne). Ligne secondaire `subLine` : `block text-sm leading-5 text-muted-foreground`, sans marge au-dessus. Une ligne à deux niveaux fait donc 68 px, une ligne simple 48 px.
+- Colonne d'actions `actionCell` : boutons `size-11` centrés sur la ligne (`align-middle`, sans padding vertical). Les actions d'une ligne sont des boutons visibles (pas un menu `…` caché quand il n'y a que deux actions), ou un menu `…` d'au moins 44 px.
+- Pas de largeur imposée aux colonnes (`min-w-[…]`, `w-24`) : elles prennent la taille de leur contenu. Seule une barre de proportion garde une largeur fixe.
+- Montants : `formatMoney` / `formatAmount`, un seul format français quelle que soit la devise (« 40,00 € », « −50,00 CHF », vrai signe moins) ; le PDF remet un tiret, absent de ses polices.
 
 Tri et filtres (`components/shared/table/`) : chaque colonne d'un tableau se trie et se filtre.
 

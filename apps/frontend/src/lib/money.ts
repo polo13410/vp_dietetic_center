@@ -15,13 +15,11 @@ export const currentCurrency = (): Currency => current;
 /** « € » or « CHF », next to an amount field */
 export const currencySymbol = (currency: Currency = current) => (currency === 'CHF' ? 'CHF' : '€');
 
-/** « 50,00 € » in France, « 50.00 CHF » in Switzerland (each country's way of writing it) */
+/** « 40,00 € », « −50,00 CHF »: one French format whatever the currency, with a true minus sign */
 export function formatMoney(cents: number, currency: Currency = current, minimumFractionDigits = 2): string {
-  return new Intl.NumberFormat(currency === 'CHF' ? 'fr-CH' : 'fr-FR', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits,
-  }).format(cents / 100);
+  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency, minimumFractionDigits })
+    .format(cents / 100)
+    .replace('-', '−');
 }
 
 /** What people type around an amount and is not part of it: spaces, « € », « CHF », « fr. » */

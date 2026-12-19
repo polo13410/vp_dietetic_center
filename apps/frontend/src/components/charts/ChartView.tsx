@@ -2,7 +2,7 @@ import type { ChartData } from '@vp/types';
 import { useRef, useState } from 'react';
 
 import { type ChartConfig, niceScale, seriesColor, timeLabel } from '../../lib/chart-config';
-import { cn } from '../../lib/utils';
+import { cn, formatNumber } from '../../lib/utils';
 import { anchorOf, ChartTip, type TipAnchor, TipRow } from '../audit/ChartTip';
 
 /** A value that can be added to the filter (a click on a bar), and whether it is. */
@@ -19,7 +19,6 @@ interface Props {
   pick?: { x?: Pick; series?: Pick };
 }
 
-const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 /** A value that can be picked: a real one, not « Autres » nor « Non renseigné » */
 const pickable = (item: { key: string | null; other?: true }, pick?: Pick): item is { key: string } =>
   !!pick && item.key !== null && !item.other;
@@ -112,7 +111,7 @@ function Columns({
       <div className="relative h-56 font-mono text-xs tabular-nums text-muted-foreground" aria-hidden>
         {ticks.map((t) => (
           <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(t / top) * 100}%` }}>
-            {fmt(t)}
+            {formatNumber(t, 1)}
           </span>
         ))}
       </div>
@@ -136,8 +135,8 @@ function Columns({
                 : { role: 'listitem' })}
               // An empty step is not a stop for the keyboard (up to 400 of them)
               tabIndex={c.total ? 0 : -1}
-              aria-label={`${timeLabel(bucket, c.key!, true)} : ${fmt(c.total)} ${metric.toLowerCase()}${
-                data.series.length && c.total ? ` — ${c.parts.filter((p) => p.value).map((p) => `${p.label} ${fmt(p.value)}`).join(', ')}` : ''
+              aria-label={`${timeLabel(bucket, c.key!, true)} : ${formatNumber(c.total, 1)} ${metric.toLowerCase()}${
+                data.series.length && c.total ? ` — ${c.parts.filter((p) => p.value).map((p) => `${p.label} ${formatNumber(p.value, 1)}`).join(', ')}` : ''
               }`}
               onMouseEnter={(e) => setTip({ i, anchor: anchorOf(e.currentTarget.lastElementChild ?? e.currentTarget, box.current) })}
               onFocus={(e) => setTip({ i, anchor: anchorOf(e.currentTarget, box.current) })}
@@ -170,10 +169,10 @@ function Columns({
             <>
               <p className="font-medium first-letter:uppercase">{timeLabel(bucket, hovered.key!, true)}</p>
               <p className="mb-1.5 text-muted-foreground tabular-nums">
-                {fmt(hovered.total)} {metric.toLowerCase()}
+                {formatNumber(hovered.total, 1)} {metric.toLowerCase()}
               </p>
               {data.series.length > 0 &&
-                hovered.parts.filter((p) => p.value).map((p) => <TipRow key={`${p.key}-${p.label}`} color={p.color} label={p.label} value={fmt(p.value)} />)}
+                hovered.parts.filter((p) => p.value).map((p) => <TipRow key={`${p.key}-${p.label}`} color={p.color} label={p.label} value={formatNumber(p.value, 1)} />)}
               {(pickX || (pick && data.series.length > 0)) && (
                 <p className="mt-1.5 border-t pt-1.5 text-xs text-muted-foreground">
                   {pickX ? (pickX.active(hovered.key!) ? 'Cliquez pour revenir à la période' : 'Cliquez pour filtrer sur ce jour') : 'Cliquez sur une couleur pour filtrer'}
@@ -222,7 +221,7 @@ function Ranking({ data, metric, pick }: { data: ChartData; metric: string; pick
               <span className="min-w-0 truncate text-sm text-muted-foreground">{r.label}</span>
             )}
             <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
-              {fmt(r.total)} {metric.toLowerCase()}
+              {formatNumber(r.total, 1)} {metric.toLowerCase()}
             </span>
           </div>
           <span
@@ -230,15 +229,15 @@ function Ranking({ data, metric, pick }: { data: ChartData; metric: string; pick
             role="img"
             aria-label={
               data.series.length
-                ? r.parts.filter((p) => p.value).map((p) => `${p.label} ${fmt(p.value)}`).join(', ')
-                : `${r.label} ${fmt(r.total)}`
+                ? r.parts.filter((p) => p.value).map((p) => `${p.label} ${formatNumber(p.value, 1)}`).join(', ')
+                : `${r.label} ${formatNumber(r.total, 1)}`
             }
           >
             {r.parts.map((p, j) =>
               p.value ? (
                 <span
                   key={j}
-                  title={data.series.length ? `${p.label} : ${fmt(p.value)}` : undefined}
+                  title={data.series.length ? `${p.label} : ${formatNumber(p.value, 1)}` : undefined}
                   onClick={pickable(p, pick?.series) ? () => pick!.series!.toggle(p.key!) : undefined}
                   className={cn('block h-full', pickable(p, pick?.series) && 'cursor-pointer')}
                   style={{ width: `${(p.value / max) * 100}%`, background: p.color }}

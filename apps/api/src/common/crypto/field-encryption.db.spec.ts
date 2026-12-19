@@ -13,6 +13,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { encryptBackfill } from '../../scripts/encrypt-backfill';
+import { testPrisma } from '../../test/prisma';
 
 import { withFieldEncryption } from './field-encryption.extension';
 
@@ -46,7 +47,7 @@ describe.skipIf(!url)('field encryption on a real database', () => {
     (await raw.$queryRawUnsafe<{ v: string }[]>(`SELECT "${column}" AS v FROM "${table}" WHERE id = $1`, id))[0].v;
 
   beforeAll(async () => {
-    admin = new PrismaClient({ datasourceUrl: url });
+    admin = testPrisma(url);
     await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
     dir = mkdtempSync(join(tmpdir(), 'vp-fle-'));
     cpSync(join(prismaDir, 'schema.prisma'), join(dir, 'schema.prisma'));
@@ -56,7 +57,7 @@ describe.skipIf(!url)('field encryption on a real database', () => {
     }
     deploy();
 
-    raw = new PrismaClient({ datasourceUrl: scratchUrl });
+    raw = testPrisma(scratchUrl);
     const run = (sql: string) => raw.$executeRawUnsafe(sql);
     await run(`INSERT INTO "user" (id, email, first_name, last_name, role, updated_at)
       VALUES ('u-1', 'praticienne@test.local', 'Valérie', 'Dupont', 'PRATICIENNE', now())`);
@@ -67,7 +68,7 @@ describe.skipIf(!url)('field encryption on a real database', () => {
 
     copyMigration(MIGRATION);
     deploy();
-    db = withFieldEncryption(new PrismaClient({ datasourceUrl: scratchUrl })) as unknown as PrismaClient;
+    db = withFieldEncryption(testPrisma(scratchUrl)) as unknown as PrismaClient;
   }, 120_000);
 
   afterAll(async () => {

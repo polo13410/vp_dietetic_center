@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { testPrisma } from '../../test/prisma';
+
 import { SignalsService } from './signals.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -25,7 +27,7 @@ describe.skipIf(!url)('signals on a real database', () => {
 
   beforeAll(async () => {
     vi.useFakeTimers({ now, toFake: ['Date'] });
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
     service = new SignalsService(prisma as any, {} as any, {} as any);
     const user = await prisma.user.create({
       data: { email: `signals-${randomUUID()}@test.local`, firstName: 'Ana', lastName: 'Lys', role: 'ADMIN' },

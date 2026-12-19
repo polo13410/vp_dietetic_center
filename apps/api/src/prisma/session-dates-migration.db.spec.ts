@@ -14,6 +14,8 @@ import { join, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { testPrisma } from '../test/prisma';
+
 const url = process.env.TEST_DATABASE_URL;
 const MIGRATION = '20261203110000_align_session_dates';
 const prismaDir = resolve(__dirname, '../../prisma');
@@ -46,7 +48,7 @@ describe.skipIf(!url)('session dates migration on existing data', () => {
     cpSync(join(prismaDir, 'migrations', migration), join(dir, 'migrations', migration), { recursive: true });
 
   beforeAll(async () => {
-    admin = new PrismaClient({ datasourceUrl: url });
+    admin = testPrisma(url);
     await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
 
     dir = mkdtempSync(join(tmpdir(), 'vp-migration-'));
@@ -57,7 +59,7 @@ describe.skipIf(!url)('session dates migration on existing data', () => {
     }
     deploy();
 
-    db = new PrismaClient({ datasourceUrl: scratchUrl });
+    db = testPrisma(scratchUrl);
     const run = (sql: string) => db.$executeRawUnsafe(sql);
     await run(`INSERT INTO "user" (id, email, first_name, last_name, role, updated_at)
       VALUES ('u-val', 'praticienne@test.local', 'Valérie', 'Dupont', 'PRATICIENNE', now())`);

@@ -22,6 +22,7 @@
  * demo data on that existing, active practitioner account instead of creating the demo accounts.
  * Never on a production database: the seed refuses a database whose name contains « prod ».
  */
+import { PrismaPg } from '@prisma/adapter-pg';
 import {
   AppointmentStatus,
   AppointmentType,
@@ -52,7 +53,9 @@ import { GpReportsService } from '../src/modules/patient-file/gp-reports.service
 if (process.env.SEED_PRACTITIONER_EMAIL && !process.env.KMS_KEY_NAME) {
   throw new Error('Seeding staging needs KMS_KEY_NAME (the environment’s Cloud KMS key)');
 }
-const prisma = withFieldEncryption(new PrismaClient());
+const prisma = withFieldEncryption(
+  new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) }),
+);
 
 const DAY = 24 * 3600 * 1000;
 const today = new Date();

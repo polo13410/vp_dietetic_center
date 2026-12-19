@@ -59,7 +59,10 @@ export class ChartsService {
     const [, result] = await this.prisma
       .$transaction([this.prisma.$executeRaw`SET LOCAL statement_timeout = '10s'`, this.prisma.$queryRaw<AggregateRow[]>(sql)])
       .catch((error: unknown) => {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.meta?.code === QUERY_CANCELED) {
+        // Prisma 7 (pg driver adapter): the Postgres code is on the adapter's error, not on meta.code
+        const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: string } } } }).meta
+          ?.driverAdapterError?.cause;
+        if (error instanceof Prisma.PrismaClientKnownRequestError && cause?.originalCode === QUERY_CANCELED) {
           throw new ServiceUnavailableException('Ce graphique prend trop de temps à calculer. Réduisez la période.');
         }
         throw error;

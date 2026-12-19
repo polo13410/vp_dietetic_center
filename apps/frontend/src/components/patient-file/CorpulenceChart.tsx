@@ -1,23 +1,38 @@
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import type { CorpulenceChartData, IotfRow } from '../../lib/patient-file';
+import { type CorpulenceChartData, IOTF_CLASSES, type IotfClass, type IotfRow, toneColor } from '../../lib/patient-file';
 import { cn, formatLongDate, formatNumber } from '../../lib/utils';
 
 type CurveKey = Exclude<keyof IotfRow, 'age'>;
 
-/** The IOTF curves, from the top, with the adult BMI each one reaches at 18. */
-const CURVES: { key: CurveKey; label: string; color: string; dashed?: boolean }[] = [
-  { key: 'obesity', label: 'Obésité (IMC 30 à 18 ans)', color: 'hsl(var(--danger))' },
-  { key: 'overweight', label: 'Surpoids (IMC 25 à 18 ans)', color: 'hsl(var(--warning))' },
-  { key: 'thinness1', label: 'Minceur grade 1 (IMC 18,5)', color: 'hsl(var(--info))', dashed: true },
-  { key: 'thinness2', label: 'Minceur grade 2 (IMC 17)', color: 'hsl(var(--info))', dashed: true },
-  { key: 'thinness3', label: 'Minceur grade 3 (IMC 16)', color: 'hsl(var(--muted-foreground))', dashed: true },
+/**
+ * The IOTF curves, from the top, with the adult BMI each one reaches at 18, and the class of the
+ * zone just below each curve (the zone above the top curve is obesity).
+ */
+const CURVES: { key: CurveKey; label: string; below: IotfClass }[] = [
+  { key: 'obesity', label: 'Obésité (IMC 30 à 18 ans)', below: 'OVERWEIGHT' },
+  { key: 'overweight', label: 'Surpoids (IMC 25 à 18 ans)', below: 'NORMAL' },
+  { key: 'thinness1', label: 'Minceur grade 1 (IMC 18,5)', below: 'THINNESS_1' },
+  { key: 'thinness2', label: 'Minceur grade 2 (IMC 17)', below: 'THINNESS_2' },
+  { key: 'thinness3', label: 'Minceur grade 3 (IMC 16)', below: 'THINNESS_3' },
 ];
+
+/** The zones from the top, with the adult BMI that bounds them at 18. */
+const ZONES: { class: IotfClass; range: string }[] = [
+  { class: 'OBESITY', range: '≥ 30 à 18 ans' },
+  { class: 'OVERWEIGHT', range: '25 à 30' },
+  { class: 'NORMAL', range: '18,5 à 25' },
+  { class: 'THINNESS_1', range: '17 à 18,5' },
+  { class: 'THINNESS_2', range: '16 à 17' },
+  { class: 'THINNESS_3', range: '< 16' },
+];
+
+const soft = (c: IotfClass) => toneColor(IOTF_CLASSES[c].tone, true);
 
 /**
  * The corpulence chart of a child or teenager (§ 3.1): their BMI against age, on the IOTF cut-off
- * curves of their sex (Cole et al. 2000 and 2007, served by the API). Values are also listed in
- * words: nothing is only readable on hover.
+ * curves of their sex (Cole et al. 2000 and 2007, served by the API), the zones between the curves
+ * coloured like the IOTF badges. Values are also listed in words: nothing is only readable on hover.
  */
 export function CorpulenceChart({ data, className }: { data: CorpulenceChartData; className?: string }) {
   const points = data.points.map((p) => ({ age: p.ageYears, bmi: p.bmi, measuredAt: p.measuredAt }));
@@ -29,7 +44,23 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
     <div className="space-y-3">
       <div className={cn('h-72 w-full', className)} role="img" aria-label="Courbe de corpulence (IMC selon l’âge)">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart margin={{ top: 12, right: 12, bottom: 4, left: -8 }}>
+          <ComposedChart margin={{ top: 12, right: 12, bottom: 4, left: -8 }}>
+            {/* Painted from the top: each curve's area covers what is under it with the zone below it */}
+            <ReferenceArea y1={domain[0]} y2={domain[1]} fill={soft('OBESITY')} fillOpacity={1} />
+            {CURVES.map((curve) => (
+              <Area
+                key={curve.key}
+                data={data.cutoffs}
+                dataKey={curve.key}
+                baseValue={domain[0]}
+                fill={soft(curve.below)}
+                fillOpacity={1}
+                stroke="none"
+                activeDot={false}
+                tooltipType="none"
+                isAnimationActive={false}
+              />
+            ))}
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis
               dataKey="age"
@@ -43,6 +74,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
             />
             <YAxis
               domain={domain}
+              allowDataOverflow
               tick={{ fontSize: 13, fill: 'hsl(var(--muted-foreground))' }}
               stroke="hsl(var(--border))"
               width={44}
@@ -60,9 +92,9 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
                 data={data.cutoffs}
                 dataKey={curve.key}
                 name={curve.label}
-                stroke={curve.color}
-                strokeWidth={1.5}
-                strokeDasharray={curve.dashed ? '5 4' : undefined}
+                stroke="hsl(var(--muted-foreground))"
+                strokeOpacity={0.5}
+                strokeWidth={1}
                 dot={false}
                 activeDot={false}
                 isAnimationActive={false}
@@ -78,7 +110,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
               activeDot={{ r: 6 }}
               isAnimationActive={false}
             />
-          </LineChart>
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
 
@@ -86,16 +118,19 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
         <li className="flex items-center gap-1.5">
           <span className="inline-block h-1 w-5 rounded bg-primary" aria-hidden /> IMC du patient
         </li>
-        {CURVES.map((curve) => (
-          <li key={curve.key} className="flex items-center gap-1.5">
-            <span
-              className="inline-block w-5 border-t-2"
-              style={{ borderColor: curve.color, borderTopStyle: curve.dashed ? 'dashed' : 'solid' }}
-              aria-hidden
-            />
-            {curve.label}
-          </li>
-        ))}
+        {ZONES.map((zone) => {
+          const { label, tone } = IOTF_CLASSES[zone.class];
+          return (
+            <li key={zone.class} className="flex items-center gap-1.5">
+              <span
+                className="inline-block size-3 rounded-sm border"
+                style={{ background: toneColor(tone, true), borderColor: toneColor(tone) }}
+                aria-hidden
+              />
+              <span style={{ color: toneColor(tone) }}>{label}</span> {zone.range}
+            </li>
+          );
+        })}
       </ul>
       <p className="sr-only">
         {points

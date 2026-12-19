@@ -73,7 +73,7 @@ resource "google_sql_database_instance" "main" {
   count            = local.is_staging ? 1 : 0
   project          = var.project_id
   name             = local.db_instance_name
-  database_version = "POSTGRES_15"
+  database_version = "POSTGRES_18"
   region           = var.region
 
   deletion_protection = true

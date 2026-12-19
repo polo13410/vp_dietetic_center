@@ -106,7 +106,8 @@ export const trimToNull = ({ value }: { value: unknown }) => {
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
 };
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+/** Trims a text. */
+export const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 /** Optional, but when sent it may be null (cleared). */
 export const nullable = ValidateIf((_, value) => value !== null && value !== undefined);
 

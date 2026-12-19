@@ -4,9 +4,8 @@ import { Equals, IsBoolean, IsNotEmpty, IsOptional, IsString, Matches, MaxLength
 
 import { digitsOnly, IsSiret } from '../../../common/validation/identifiers';
 
-import { nullable, trimToNull } from './me.dto';
+import { nullable, trim, trimToNull } from './me.dto';
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const NAME_REQUIRED = 'Donnez un nom au cabinet.';
 
 /** A place where she consults: its address (and its own SIRET, if any) goes on the invoices. */

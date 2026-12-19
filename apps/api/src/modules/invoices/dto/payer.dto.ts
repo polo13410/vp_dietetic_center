@@ -15,11 +15,10 @@ import {
   Min,
 } from 'class-validator';
 
-import { nullable, trimToNull } from '../../me/dto/me.dto';
+import { nullable, trim, trimToNull } from '../../me/dto/me.dto';
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DAY_MESSAGE = 'La date doit être au format AAAA-MM-JJ.';
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 /** An organisation that pays all or part of some sessions (« Organismes », lot 16). */
 export class CreatePayerDto {

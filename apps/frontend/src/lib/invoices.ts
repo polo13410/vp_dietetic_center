@@ -162,7 +162,7 @@ export function rhythmLabel(payer: { billingRhythm: BillingRhythm; rhythmMonths:
 
 /** « 30,00 € par séance, 10 séances au plus, du 1er novembre 2026 au 31 octobre 2027 » */
 export function coverageTerms(c: Pick<PatientCoverageDto, 'kind' | 'value' | 'maxSessions' | 'startDate' | 'endDate'>) {
-  const parts = [c.kind === 'PERCENT' ? `${c.value} % de chaque séance` : `${formatEuros(c.value)} par séance`];
+  const parts = [c.kind === 'PERCENT' ? `${c.value} % de chaque séance` : `${formatMoney(c.value)} par séance`];
   if (c.maxSessions) parts.push(`${c.maxSessions} séance${c.maxSessions > 1 ? 's' : ''} au plus`);
   if (c.startDate && c.endDate) parts.push(`du ${dayLabel(c.startDate)} au ${dayLabel(c.endDate)}`);
   else if (c.startDate) parts.push(`à partir du ${dayLabel(c.startDate)}`);
@@ -179,8 +179,6 @@ export function parseEuros(text: string): number | null {
 
 /** 1250 → « 12,50 » for an input */
 export const eurosInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
-
-const formatEuros = (cents: number) => formatMoney(cents);
 
 /** « 30 novembre 2026 » for a day ("2026-11-30" or a date-only value at midnight UTC). */
 export function dayLabel(day: string, short = false): string {

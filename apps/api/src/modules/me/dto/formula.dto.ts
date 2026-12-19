@@ -15,7 +15,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+import { nullable, trim } from './me.dto';
 
 /** Up to 10 000 €: anything above is a typing mistake. */
 const MAX_PRICE_CENTS = 1_000_000;
@@ -37,7 +37,7 @@ export class CreateFormulaDto {
   label: string;
 
   @ApiPropertyOptional({ nullable: true, example: 6000, description: 'Prix en centimes (vide : à compléter)' })
-  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @nullable
   @IsInt({ message: 'Le prix n’est pas valide.' })
   @Min(0, { message: 'Le prix ne peut pas être négatif.' })
   @Max(MAX_PRICE_CENTS, { message: 'Le prix ne peut pas dépasser 10 000 €.' })
@@ -66,7 +66,7 @@ export class UpdateFormulaDto {
   label?: string;
 
   @ApiPropertyOptional({ nullable: true, description: 'Prix en centimes (null : à compléter)' })
-  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @nullable
   @IsInt({ message: 'Le prix n’est pas valide.' })
   @Min(0, { message: 'Le prix ne peut pas être négatif.' })
   @Max(MAX_PRICE_CENTS, { message: 'Le prix ne peut pas dépasser 10 000 €.' })

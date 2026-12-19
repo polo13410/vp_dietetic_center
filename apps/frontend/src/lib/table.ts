@@ -20,8 +20,6 @@ export type FilterValue =
   | { type: 'date'; from?: string; to?: string }
   | { type: 'number'; min?: number; max?: number };
 
-export type FilterType = FilterValue['type'];
-
 /** How a column is filtered: its type, and the choices of an enum column. */
 export type ColumnFilterDef =
   | { type: 'text'; placeholder?: string }

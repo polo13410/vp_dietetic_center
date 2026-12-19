@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PatientAccessService } from '../../common/access/patient-access.service';
 import { withFieldEncryption } from '../../common/crypto/field-encryption.extension';
+import { testPrisma } from '../../test/prisma';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PayerInvoicesService } from '../invoices/payer-invoices.service';
 import { ConsultationsService } from '../patient-file/consultations.service';
@@ -30,7 +31,7 @@ describe.skipIf(!url)('patient import on a real database', () => {
 
   beforeAll(async () => {
     // As in the app: clinical texts are encrypted (the database refuses them in clear)
-    prisma = withFieldEncryption(new PrismaClient({ datasourceUrl: url })) as unknown as PrismaClient;
+    prisma = withFieldEncryption(testPrisma(url)) as unknown as PrismaClient;
     const access = new PatientAccessService(prisma as any);
     service = new PatientImportService(prisma as any);
     sessions = new ConsultationsService(

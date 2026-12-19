@@ -1,6 +1,7 @@
 # ─── Base ─────────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+FROM node:26-alpine AS base
+# Node 25+ no longer bundles corepack
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────
@@ -31,8 +32,9 @@ RUN pnpm prisma generate
 RUN pnpm build
 
 # ─── Production ───────────────────────────────────────────────────────────────
-FROM node:24-alpine AS production
-RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+FROM node:26-alpine AS production
+# Node 25+ no longer bundles corepack
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -45,6 +47,8 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
+# Prisma 7 reads the database URL from it: the migrate job runs `npx prisma migrate deploy`
+COPY --from=builder /app/apps/api/prisma.config.ts ./apps/api/prisma.config.ts
 WORKDIR /app/apps/api
 
 # Utilisateur non-root
@@ -54,6 +58,6 @@ USER nestjs
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD wget -qO- http://localhost:3000/api/v1/health || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1
 
 CMD ["node", "dist/main"]

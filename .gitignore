@@ -47,6 +47,10 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Claude Code: worktrees are full copies of the repo; local settings stay on each machine
+.claude/worktrees/
+.claude/settings.local.json
+
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
@@ -74,3 +78,6 @@ next-env.d.ts
 
 # Patient files to import (real health data): never committed
 *.numbers
+
+# Vitest reporter, blob and attachment output
+.vitest/

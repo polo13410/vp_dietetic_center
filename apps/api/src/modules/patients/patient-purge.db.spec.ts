@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { PatientAccessService } from '../../common/access/patient-access.service';
 import { withFieldEncryption } from '../../common/crypto/field-encryption.extension';
+import { testPrisma } from '../../test/prisma';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PayerInvoicesService } from '../invoices/payer-invoices.service';
 import { PayersService } from '../invoices/payers.service';
@@ -35,7 +36,7 @@ describe.skipIf(!url)('permanent deletion of a patient on a real database', () =
 
   beforeAll(async () => {
     // As in the app: clinical texts are encrypted (the database refuses them in clear)
-    prisma = withFieldEncryption(new PrismaClient({ datasourceUrl: url })) as unknown as PrismaClient;
+    prisma = withFieldEncryption(testPrisma(url)) as unknown as PrismaClient;
     const access = new PatientAccessService(prisma as any);
     payerInvoices = new PayerInvoicesService(prisma as any, access);
     invoices = new InvoicesService(prisma as any, access, payerInvoices);

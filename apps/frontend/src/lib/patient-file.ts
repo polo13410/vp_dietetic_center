@@ -234,14 +234,20 @@ export const EVENT_CATEGORIES: Record<LifeEventCategory, string> = {
   OTHER: 'Autre',
 };
 
-/** BMI categories (thresholds are computed by the API), shown with the semantic tones. */
-export const BMI_CATEGORIES: Record<BmiCategory, { label: string; tone: BadgeTone }> = {
-  UNDERWEIGHT: { label: 'Maigreur', tone: 'info' },
-  NORMAL: { label: 'Normal', tone: 'success' },
-  OVERWEIGHT: { label: 'Surpoids', tone: 'warning' },
-  OBESITY: { label: 'Obésité', tone: 'warning' },
-  MASSIVE_OBESITY: { label: 'Obésité massive', tone: 'danger' },
+/**
+ * BMI categories, shown with the semantic tones, in badges and as the zones of the BMI chart. The
+ * category of a measurement is computed by the API; `from` (its lower bound) only draws the zones.
+ */
+export const BMI_CATEGORIES: Record<BmiCategory, { label: string; tone: BadgeTone; from: number }> = {
+  UNDERWEIGHT: { label: 'Maigreur', tone: 'info', from: 0 },
+  NORMAL: { label: 'Normal', tone: 'success', from: 18.5 },
+  OVERWEIGHT: { label: 'Surpoids', tone: 'warning', from: 25 },
+  OBESITY: { label: 'Obésité', tone: 'orange', from: 30 },
+  MASSIVE_OBESITY: { label: 'Obésité massive', tone: 'danger', from: 40 },
 };
+
+/** A tone as a chart colour: the strong one for text and lines, the soft one for zones. */
+export const toneColor = (tone: BadgeTone, soft = false) => `hsl(var(--${tone}${soft ? '-soft' : ''}))`;
 
 /**
  * Under 18 there is no adult category: the BMI is placed on the IOTF curves (§ 3.1). Thinness
@@ -253,7 +259,7 @@ export const IOTF_CLASSES: Record<IotfClass, { label: string; tone: BadgeTone }>
   THINNESS_1: { label: 'Minceur grade 1', tone: 'info' },
   NORMAL: { label: 'Corpulence normale', tone: 'success' },
   OVERWEIGHT: { label: 'Surpoids', tone: 'warning' },
-  OBESITY: { label: 'Obésité', tone: 'warning' },
+  OBESITY: { label: 'Obésité', tone: 'orange' },
 };
 
 /** The constant of her BMR formula (§ 3.1), shown « 0,96 » like on her sheet. */

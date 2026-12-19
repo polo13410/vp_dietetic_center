@@ -103,7 +103,7 @@ For a local admin session use the [Cloud SQL Auth Proxy](https://cloud.google.co
 
 ## Apply
 
-Prerequisites: Terraform >= 1.7, `gcloud auth login` and `gcloud auth application-default login`
+Prerequisites: Terraform >= 1.17, `gcloud auth login` and `gcloud auth application-default login`
 as the project owner, bootstrap already run for the environment.
 
 The API always reads `<env>-token-encryption-key` (it encrypts the secrets of the authenticator

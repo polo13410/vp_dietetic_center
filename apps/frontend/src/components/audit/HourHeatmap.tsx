@@ -2,7 +2,7 @@ import { Clock } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import type { AuditStats } from '../../lib/audit';
-import { cn } from '../../lib/utils';
+import { cn, formatNumber } from '../../lib/utils';
 import { Section } from '../shared/Section';
 
 import type { Drill } from './AuditSurveillance';
@@ -21,7 +21,6 @@ const fullDay = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const parisHour = () =>
   Number(new Date().toLocaleString('fr-FR', { hour: 'numeric', hour12: false, timeZone: 'Europe/Paris' }));
-const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 
 interface Row {
   key: string;
@@ -121,7 +120,7 @@ export function HourHeatmap({
                   {row.totals.map((_, h) => {
                     const n = value(row, h);
                     const future = row.day === today && h > now;
-                    const label = `${row.name} ${h} h : ${average ? `${fmt(n)} accès en moyenne` : `${n} accès`}`;
+                    const label = `${row.name} ${h} h : ${average ? `${formatNumber(n, 1)} accès en moyenne` : `${n} accès`}`;
                     const cell = cn(
                       'h-6 rounded-[3px]',
                       selected && row.day !== selected && 'opacity-35',
@@ -177,7 +176,7 @@ export function HourHeatmap({
               />
             ))}
             <span>Plus</span>
-            <span className="ml-2 font-mono tabular-nums">max {fmt(max)}/h</span>
+            <span className="ml-2 font-mono tabular-nums">max {formatNumber(max, 1)}/h</span>
           </div>
 
           <ChartTip anchor={tip?.anchor ?? null}>
@@ -188,7 +187,7 @@ export function HourHeatmap({
                 </p>
                 {average ? (
                   <>
-                    <p className="tabular-nums">{fmt(value(tip.row, tip.hour))} accès par jour en moyenne</p>
+                    <p className="tabular-nums">{formatNumber(value(tip.row, tip.hour), 1)} accès par jour en moyenne</p>
                     <p className="text-muted-foreground tabular-nums">
                       {tip.row.totals[tip.hour]} au total sur {tip.row.occurrences} {tip.row.key}
                       {tip.row.occurrences > 1 ? 's' : ''}

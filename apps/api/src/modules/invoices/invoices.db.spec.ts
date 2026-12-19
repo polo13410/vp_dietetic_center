@@ -10,6 +10,7 @@ import { InvoiceType, PaymentMethod, PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PatientAccessService } from '../../common/access/patient-access.service';
+import { testPrisma } from '../../test/prisma';
 import { AppointmentsService } from '../appointments/appointments.service';
 import { ConsultationsService } from '../patient-file/consultations.service';
 
@@ -27,7 +28,7 @@ describe.skipIf(!url)('invoices on a real database', () => {
   const practitioners: string[] = [];
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
     const access = new PatientAccessService(prisma as any);
     invoices = new InvoicesService(prisma as any, access, new PayerInvoicesService(prisma as any, access));
     sessions = new ConsultationsService(prisma as any, access, invoices);

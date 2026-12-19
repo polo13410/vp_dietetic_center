@@ -9,6 +9,8 @@ import { ForbiddenException } from '@nestjs/common';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { testPrisma } from '../../test/prisma';
+
 import { ChartsService } from './charts.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -28,7 +30,7 @@ describe.skip('practice charts on a real database', () => {
   const byKey = (data: { buckets: { key: string | null; total: number }[] }) => Object.fromEntries(data.buckets.map((b) => [b.key, b.total]));
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
     service = new ChartsService(prisma as any);
     const practitioner = async (firstName: string) => {
       const u = await prisma.user.create({

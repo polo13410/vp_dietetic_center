@@ -21,6 +21,7 @@
       ? require
       : (await import('node:module')).createRequire(process.cwd() + '/package.json');
   const { PrismaClient } = req('@prisma/client');
+  const { PrismaPg } = req('@prisma/adapter-pg');
   // Same as DEFAULT_FORMULAS in src/modules/me/default-formulas.ts
   const DEFAULT_FORMULAS = [
     { label: 'Bilan', firstAppointment: true, durationMinutes: 60 },
@@ -38,7 +39,7 @@
     throw new Error('USER_ROLE must be ADMIN or PRATICIENNE');
   }
 
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {

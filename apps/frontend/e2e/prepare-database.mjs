@@ -18,8 +18,10 @@ const run = (command) => execSync(command, { stdio: 'inherit', env: process.env 
 // Creates the database if it does not exist yet
 run('pnpm exec prisma migrate deploy');
 
-const { PrismaClient } = createRequire(`${process.cwd()}/package.json`)('@prisma/client');
-const prisma = new PrismaClient();
+const require = createRequire(`${process.cwd()}/package.json`);
+const { PrismaClient } = require('@prisma/client');
+const { PrismaPg } = require('@prisma/adapter-pg');
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 await prisma.$executeRawUnsafe('DROP SCHEMA public CASCADE');
 await prisma.$executeRawUnsafe('CREATE SCHEMA public');
 await prisma.$disconnect();

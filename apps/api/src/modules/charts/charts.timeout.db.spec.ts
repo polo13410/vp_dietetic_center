@@ -6,6 +6,8 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { testPrisma } from '../../test/prisma';
+
 import { ChartsService } from './charts.service';
 
 vi.mock('./chart-source', async (original) => ({
@@ -19,7 +21,7 @@ describe.skipIf(!url)('a chart past the statement timeout', () => {
   let prisma: PrismaClient;
 
   beforeAll(() => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
   });
 
   afterAll(async () => {

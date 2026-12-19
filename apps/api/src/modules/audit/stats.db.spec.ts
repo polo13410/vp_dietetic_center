@@ -9,6 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { testPrisma } from '../../test/prisma';
+
 import { StatsService } from './stats.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -25,7 +27,7 @@ describe.skipIf(!url)('stats on a real database', () => {
   const v6 = `fd00:${(1 + Math.floor(Math.random() * 0xffe)).toString(16)}:${(1 + Math.floor(Math.random() * 0xffe)).toString(16)}:1`;
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
     service = new StatsService(prisma as any);
     const user = await prisma.user.create({
       data: { email: `stats-${randomUUID()}@test.local`, firstName: 'Ana', lastName: 'Lys', role: 'ADMIN' },

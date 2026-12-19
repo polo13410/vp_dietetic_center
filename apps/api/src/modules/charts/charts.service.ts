@@ -57,9 +57,16 @@ export class ChartsService {
     const sql = aggregateSql(q, rows, parisDays(q.range.from, q.range.to));
     // Postgres itself cancels a slow chart: a request aborted upstream would keep its pool connection busy
     const [, result] = await this.prisma
-      .$transaction([this.prisma.$executeRaw`SET LOCAL statement_timeout = '10s'`, this.prisma.$queryRaw<AggregateRow[]>(sql)])
+      .$transaction(
+        [this.prisma.$executeRaw`SET LOCAL statement_timeout = '10s'`, this.prisma.$queryRaw<AggregateRow[]>(sql)],
+        // Prisma 7 gives batch transactions a 5 s timeout: keep it past the statement timeout, or its P2028 hides the 57014
+        { timeout: 15_000 },
+      )
       .catch((error: unknown) => {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.meta?.code === QUERY_CANCELED) {
+        // Prisma 7 (pg driver adapter): the Postgres code is on the adapter's error, not on meta.code
+        const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: string } } } }).meta
+          ?.driverAdapterError?.cause;
+        if (error instanceof Prisma.PrismaClientKnownRequestError && cause?.originalCode === QUERY_CANCELED) {
           throw new ServiceUnavailableException('Ce graphique prend trop de temps à calculer. Réduisez la période.');
         }
         throw error;

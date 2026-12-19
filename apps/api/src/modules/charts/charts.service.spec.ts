@@ -26,7 +26,11 @@ describe('ChartsService.aggregate', () => {
     const cancelled = new Prisma.PrismaClientKnownRequestError('Raw query failed', {
       code: 'P2010',
       clientVersion: 'test',
-      meta: { code: '57014', message: 'ERROR: canceling statement due to statement timeout' },
+      meta: {
+        driverAdapterError: {
+          cause: { kind: 'postgres', code: '57014', originalCode: '57014', originalMessage: 'canceling statement due to statement timeout' },
+        },
+      },
     });
     prisma.$queryRaw.mockRejectedValue(cancelled);
     const error = await service.aggregate(query, ADMIN, '2026-12-10').catch((e) => e);

@@ -9,6 +9,7 @@ import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { parisDays } from '../../common/paris-time';
+import { testPrisma } from '../../test/prisma';
 
 import { parseChart } from './chart-query';
 import { aggregateSql } from './chart-source';
@@ -27,7 +28,7 @@ describe.skipIf(!url)('charts on a real database', () => {
     service.aggregate({ source: 'audit', metric: 'accesses', x: 'day', range: '2026-12-01..2026-12-03', userIds: userId, ...query }, ADMIN, '2026-12-10');
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasourceUrl: url });
+    prisma = testPrisma(url);
     service = new ChartsService(prisma as any);
     const user = await prisma.user.create({
       data: { email: `charts-${randomUUID()}@test.local`, firstName: 'Iris', lastName: 'Bel', role: 'ADMIN' },

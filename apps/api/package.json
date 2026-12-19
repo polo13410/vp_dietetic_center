@@ -32,7 +32,8 @@
     "@nestjs/platform-express": "^12.7.3",
     "@nestjs/swagger": "^12.1.3",
     "@nestjs/throttler": "^6.8.0",
-    "@prisma/client": "6.19.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@vp/types": "workspace:*",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
@@ -59,7 +60,7 @@
     "@types/passport-jwt": "^4.0.2",
     "@vitest/coverage-v8": "5.1.2",
     "@vp/config": "workspace:*",
-    "prisma": "6.19.3",
+    "prisma": "7.10.1",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "5.1.2"

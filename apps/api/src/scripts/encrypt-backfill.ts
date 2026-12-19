@@ -4,6 +4,7 @@
  * them (migration 20261205120000_field_encryption), and the document files stored in clear.
  * Does nothing once everything is encrypted.
  */
+import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
 
 import { DataKeys, wrapperFromEnv } from '../common/crypto/data-keys';
@@ -57,7 +58,7 @@ export async function encryptDocumentFiles(base: PrismaClient, storage: StorageS
 }
 
 if (require.main === module) {
-  const base = new PrismaClient();
+  const base = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   // The API's storage settings: the bucket, required in production (NODE_ENV)
   const env: Record<string, string | undefined> = {
     'gcs.bucketName': process.env.GCS_BUCKET_NAME,

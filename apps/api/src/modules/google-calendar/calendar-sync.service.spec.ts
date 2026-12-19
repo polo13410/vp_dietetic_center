@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { gaxiosError } from '../../test/gaxios-error';
 import { mockPrisma } from '../../test/setup';
 
 import { CalendarSyncService } from './calendar-sync.service';
@@ -176,6 +177,17 @@ describe('CalendarSyncService', () => {
 
   it('marks her access withdrawn when Google refuses the token', async () => {
     client.request.mockRejectedValueOnce(googleError(400, 'invalid_grant'));
+    expect(await service.sync(APPT_ID)).toBe('FAILED');
+    expect(connections.markRevoked).toHaveBeenCalledWith('val');
+  });
+
+  it('reads the status and the withdrawn token of a real gaxios error', async () => {
+    mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ googleEventId: EVENT_ID, googleEventOwnerId: 'val' }));
+    client.request.mockRejectedValueOnce(await gaxiosError(410));
+    expect(await service.sync(APPT_ID)).toBe('SYNCED');
+    expect(calls()).toEqual([`PATCH /${EVENT_ID}`, 'POST ']);
+
+    client.request.mockRejectedValueOnce(await gaxiosError(400, { error: 'invalid_grant' }));
     expect(await service.sync(APPT_ID)).toBe('FAILED');
     expect(connections.markRevoked).toHaveBeenCalledWith('val');
   });

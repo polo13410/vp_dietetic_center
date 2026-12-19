@@ -99,11 +99,6 @@ export function formatEuros(cents: number): string {
   return formatMoney(cents, undefined, cents % 100 === 0 ? 0 : 2);
 }
 
-/** "14 h 32" (docs/DESIGN.md § 7). */
-export function formatTime(date: Date): string {
-  return `${date.getHours()} h ${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
 /** A duration typed in minutes: a whole number from 15 minutes to 8 hours (same as the API). */
 export function durationError(value: string): string | null {
   if (!/^\d+$/.test(value.trim())) return 'Indiquez la durée en minutes, par exemple 45.';

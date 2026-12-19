@@ -11,16 +11,9 @@ import {
   Max,
   MaxLength,
   Min,
-  ValidateIf,
 } from 'class-validator';
 
-const trimToNull = ({ value }: { value: unknown }) => {
-  if (typeof value !== 'string') return value;
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
-};
-/** Optional, but when sent it may be null (cleared). */
-const nullable = ValidateIf((_, value) => value !== null && value !== undefined);
+import { nullable, trimToNull } from '../../me/dto/me.dto';
 
 export class CreateConsultationDto {
   @ApiPropertyOptional({
@@ -73,7 +66,7 @@ export class UpdateConsultationDto {
     nullable: true,
     description: 'Formula: its label and price are copied into the session (null removes it)',
   })
-  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @nullable
   @IsUUID()
   formulaId?: string | null;
 

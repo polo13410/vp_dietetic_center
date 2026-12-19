@@ -4,6 +4,7 @@ import { BarChart3, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { type ChartConfig, chartTitle, configToTile, rangeLabel, tileToConfig } from '../../lib/chart-config';
+import { formatNumber } from '../../lib/utils';
 import { Field } from '../shared/Field';
 import { Section } from '../shared/Section';
 import { Button } from '../ui/button';
@@ -13,7 +14,6 @@ import { Input } from '../ui/input';
 import { ChartBody, ChartMenus, type PickFor, sourceInfoQuery, useChart } from './ChartParts';
 import { RangePicker } from './RangePicker';
 
-const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 
 /**
  * A chart on a dashboard, over the page's filter: a pinned one (« Modifier » reopens it in the
@@ -38,7 +38,7 @@ export function ChartTileCard({
   const config = tileToConfig(tile);
   const chart = useChart(config, filter);
   const [editing, setEditing] = useState(false);
-  const total = chart.result.data && !chart.error ? `${fmt(chart.result.data.total)} ${chart.metric.toLowerCase()}` : null;
+  const total = chart.result.data && !chart.error ? `${formatNumber(chart.result.data.total, 1)} ${chart.metric.toLowerCase()}` : null;
 
   return (
     <Section

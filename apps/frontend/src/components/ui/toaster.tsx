@@ -48,7 +48,7 @@ export function Toaster() {
             )}
           </div>
           <Toast.Close asChild>
-            <button className="text-muted-foreground hover:text-foreground mt-0.5">
+            <button aria-label="Fermer" className="text-muted-foreground hover:text-foreground mt-0.5">
               <X className="w-3.5 h-3.5" />
             </button>
           </Toast.Close>

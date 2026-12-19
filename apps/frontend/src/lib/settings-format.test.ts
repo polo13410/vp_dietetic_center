@@ -7,7 +7,6 @@ import {
   durationError,
   formatDuration,
   formatEuros,
-  formatTime,
   parseEuros,
   rppsError,
   signatureFileError,
@@ -47,10 +46,6 @@ describe('settings-format', () => {
     expect(signatureFileError({ type: 'image/png', size: 40_000 })).toBeNull();
     expect(signatureFileError({ type: 'image/jpeg', size: 40_000 })).toBe('La signature doit être une image PNG.');
     expect(signatureFileError({ type: 'image/png', size: 600 * 1024 })).toMatch(/500 Ko/);
-  });
-
-  it('writes the time the French way', () => {
-    expect(formatTime(new Date(2026, 10, 22, 14, 5))).toBe('14 h 05');
   });
 
   it('writes a duration in minutes or hours, and checks the one typed', () => {

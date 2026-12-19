@@ -9,8 +9,7 @@ import {
 } from 'react';
 
 import { apiErrorMessage } from '../../hooks/useMe';
-import { formatTime } from '../../lib/settings-format';
-import { cn } from '../../lib/utils';
+import { cn, formatTime } from '../../lib/utils';
 import { Field } from '../shared/Field';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';

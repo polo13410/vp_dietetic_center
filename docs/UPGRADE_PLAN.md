@@ -7,7 +7,7 @@ Checked the same day against the code and the npm registry: the versions, peer r
 
 ## TL;DR: order
 
-**Status 2026-12-19:** rows 1–7 are merged into `staging` (#110–#117, #111 after its staging check). Next: 8 → 9, then 10, then 11; 12 and 13 are infra, applied by hand; 14 stays blocked.
+**Status 2026-12-19 (evening):** rows 1–12 are merged into `staging` and deployed there (#110–#126). Row 12 is applied to the staging state; the prod plan shows no changes (its apply is left to the owner). Row 13: steps 1–2 done (CI on Postgres 18, clone rehearsal); the upgrade itself waits for the prod release (#119) and a maintenance window. 14 stays blocked.
 
 | # | PR (branch) | What | Effort | Risk | Needs |
 |---|---|---|---|---|---|
@@ -18,12 +18,12 @@ Checked the same day against the code and the npm registry: the versions, peer r
 | 5 | **done #117** `chore/deps-vite8` | Vite 8, @vitejs/plugin-react 6 | 1–2 h | medium (prod bundle) | 4 helps (Vitest 5 accepts Vite 8) |
 | 6 | **done #116** `chore/deps-eslint10` | ESLint 10, eslint-plugin-import → eslint-plugin-import-x, delete dead eslintrc files | 1 h | low (lint only) | none |
 | 7 | **done #111** `chore/deps-google-clients` | google-auth-library 11, @google-cloud/storage 9 | 2–3 h incl. staging check | **medium-high**: sign-in, KMS field encryption, Calendar, documents | none |
-| 8 | `chore/ts6` | TypeScript 6.0 + tsconfig cleanup | 2–3 h | medium (build only) | none; **required by 9** |
-| 9 | `chore/nest12` | NestJS 12 + every `@nestjs/*` | 2–4 h | medium | 8 |
-| 10 | `chore/prisma7` | Prisma 7 + `@prisma/adapter-pg` + `prisma.config.ts` | 1 day + staging soak | **high**: every query, the migrate job, field encryption | ideally after 9 (one runtime major at a time) |
-| 11 | `chore/node26` | Node 24 → 26 (CI, Dockerfiles, @types/node) | 1 h | low-medium | after 2–10 (every new major accepts Node 26) |
-| 12 | `chore/terraform-upgrade` | Terraform 1.7.5 → 1.17 in CI, google/google-beta `~> 5.0` → `~> 8.0` | 2–4 h, applied by hand | medium (infra drift) | none; **required by 13** |
-| 13 | `chore/postgres-17` (or 18) | Cloud SQL POSTGRES_15 → 17/18, plus CI and docker-compose images | half a day + a maintenance window | **high**: one instance holds both staging and prod | 12; before Nov 2027 |
+| 8 | **done #122** `chore/ts6` | TypeScript 6.0 + tsconfig cleanup | 2–3 h | medium (build only) | none; **required by 9** |
+| 9 | **done #124** `chore/nest12` | NestJS 12 + every `@nestjs/*` | 2–4 h | medium | 8 |
+| 10 | **done #125** `chore/prisma7` | Prisma 7 + `@prisma/adapter-pg` + `prisma.config.ts` | 1 day + staging soak | **high**: every query, the migrate job, field encryption | ideally after 9 (one runtime major at a time) |
+| 11 | **done #126** `chore/node26` | Node 24 → 26 (CI, Dockerfiles, @types/node) | 1 h | low-medium | after 2–10 (every new major accepts Node 26) |
+| 12 | **done #123** `chore/terraform-upgrade` | Terraform 1.7.5 → 1.17 in CI, google/google-beta `~> 5.0` → `~> 8.0` | 2–4 h, applied by hand | medium (infra drift) | none; **required by 13** |
+| 13 | steps 1–2 **done #121** + rehearsal; `chore/postgres-18` | Cloud SQL POSTGRES_15 → 17/18, plus CI and docker-compose images | half a day + a maintenance window | **high**: one instance holds both staging and prod | 12; before Nov 2027 |
 | 14 | `chore/ts7` | TypeScript 7 | ? | — | **blocked** upstream (see below) |
 
 You can run 1–7 in any order or in parallel. They touch disjoint `package.json` lines, but they share `pnpm-lock.yaml`, so merge them one at a time and rebase. 8 → 9 is a hard chain. Run 10, 12 and 13 alone, each with its own staging soak.
@@ -155,13 +155,25 @@ The project owner applies this by hand, plans before applying, staging state fir
   - Remember to pass `-var="calendar_sync_enabled=true"` on every staging plan and apply (a project rule), and the matching value in prod (sync is ON there).
 - **(checked)** `.terraform.lock.hcl` is **git-ignored** (`.gitignore:59`): the 5.45.2 lock exists only on the owner's machine, and CI resolves `~> 5.0` on its own. Decide in this PR whether to start committing it (HashiCorp recommends it, so CI and both states use the same provider build). Local Terraform is already 1.17.2.
 
-## 13. Cloud SQL POSTGRES_15 → 17 (or 18)
+## 13. Cloud SQL POSTGRES_15 → 18
+
+- **Rehearsal 2026-12-19 (done):** `vp-dietetic-db` offers 16, 17 and 18 in place; target **18**. Clone (`gcloud sql instances clone`): ~25 min. In-place upgrade of the clone to 18 on db-f1-micro: **42 min**, so plan **a 1 h 30 window** (both environments down). Cloud SQL took its own backup before upgrading. On the upgraded clone (18.7), both databases: 26/26 migrations applied, none failed, no invalid index; `ANALYZE` < 0.5 s each (the "permission denied" warnings on shared catalogs are normal for a non-superuser). The 15 DB specs on an empty database of the clone, Prisma 7: 67 passed, 5 skipped, 1 failed: the 20-invoices-at-once test, with "Unable to start a transaction in the given time" (Prisma's 2 s `maxWait`), because each query took 26 ms from the owner's machine through the proxy, against ~1 ms in-region; it passes in CI on Postgres 18. Run the specs with `--no-file-parallelism` there: max_connections is **25** on this tier, unchanged by the upgrade. The clone was deleted afterwards.
+- **Order:** let Prisma 7 + Node 26 soak on staging, release them to prod (#119), check prod, then upgrade, so a problem afterwards can only come from Postgres 18.
+- **Runbook (PowerShell, owner):**
+  1. Announce the window to the practitioners (evening, 1 h 30).
+  2. `gcloud sql backups create --instance vp-dietetic-db --project vp-dietetic-center --description "before-pg18"`
+  3. `gcloud sql instances patch vp-dietetic-db --project vp-dietetic-center --database-version=POSTGRES_18` (the exact command rehearsed; it waits; if gcloud gives up waiting, the operation continues: `gcloud sql operations list --instance vp-dietetic-db --project vp-dietetic-center --limit 3`).
+  4. Merge the `chore/postgres-18` PR (`database_version = "POSTGRES_18"`), then `terraform plan` on the staging state (with `calendar_sync_enabled=true` and the password from Secret Manager, as in the infra README) must show **No changes**; same for prod.
+  5. `ANALYZE` on `vp_staging` and `vp_prod` (Cloud SQL Studio in the console, or psql through the Cloud SQL proxy), then `/api/v1/health` on both, sign in, open a patient file, issue an invoice, view a chart.
+- Rollback: `gcloud sql backups list --instance vp-dietetic-db --project vp-dietetic-center`, then `gcloud sql backups restore <id> --restore-instance vp-dietetic-db --project vp-dietetic-center`; it brings back Postgres 15 and the data as of the backup.
+
+Original notes:
 
 - PG 15 community EOL is **November 2027**. After that, Cloud SQL moves the instance to paid extended support, which matters for the budget. Target the newest version Cloud SQL offers in-place for this instance:
   `gcloud sql instances describe <instance> --format="value(upgradableDatabaseVersions)"` (PowerShell only). This also confirms the version is available for our ENTERPRISE edition and shared-core tier.
 - **One instance hosts both `vp_staging` and `vp_prod`** (`main.tf:71`, owned by the staging state). A major upgrade takes **both environments down at once**, for minutes. There is no "staging first" on this instance, so rehearse instead:
   1. Bump `postgres:15-alpine` → `postgres:17-alpine` in `ci.yml` (×2) and `docker-compose.yml` in its own PR first, so the tests and migrations run against the target version.
-  2. Clone the instance (PITR clone, already documented in the infra README), upgrade the clone, and point a throwaway API at it (or run the DB specs against it) to check migrations, field encryption and charts.
+  2. Clone the instance (`gcloud sql instances clone`), upgrade the clone, and point a throwaway API at it (or run the DB specs against it) to check migrations, field encryption and charts.
   3. Take an on-demand backup, announce a maintenance window to the practitioners, and change `database_version` in Terraform (in-place major upgrade, on provider ≥ step 12). Apply from the staging state.
   4. Afterwards, run `ANALYZE` on both databases (planner statistics don't survive a major upgrade), check `/api/v1/health`, sign in, open a patient file, then delete the clone.
 - Schedule it early in 2027, well before the deadline. Do it after step 12 (newer provider) and after step 10 (Prisma 7 + `pg` tested on the target version in CI).

@@ -1,6 +1,7 @@
 # ─── Base ─────────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+FROM node:26-alpine AS base
+# Node 25+ no longer bundles corepack
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────

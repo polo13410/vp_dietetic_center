@@ -74,3 +74,6 @@ next-env.d.ts
 
 # Patient files to import (real health data): never committed
 *.numbers
+
+# Vitest reporter, blob and attachment output
+.vitest/

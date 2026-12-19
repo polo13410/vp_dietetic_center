@@ -63,12 +63,12 @@
     "@types/qrcode": "1.5.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
     "@vp/config": "workspace:*",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
-    "vitest": "^4.1.12"
+    "vitest": "5.1.2"
   }
 }

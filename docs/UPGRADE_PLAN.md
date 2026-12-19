@@ -140,6 +140,7 @@ Breaking changes that hit us:
 - Every target version above accepts Node 26 (Prisma 7 engines `>=24`, Vitest 5 `>=26`, jsdom 31 `>=26`, react-router `>=22.22`).
 - Change `.github/workflows/ci.yml` (`node-version: "24"` ×2), `apps/api/Dockerfile` and `apps/frontend/Dockerfile` (`node:24-alpine` → `node:26-alpine`; nginx stays as it is), and `@types/node` ^24 → ^26 in both apps. Bump the tsconfig `lib` only if you want the new APIs.
 - No native modules to rebuild (xlsx is pure JS, and Prisma 7 has no engine binary).
+- **(found)** Node 25+ no longer bundles corepack, so `corepack enable` fails in `node:26-alpine`. The Dockerfiles now run `npm install -g pnpm@12.30.1` (the `packageManager` version; bump both together). CI is unaffected (`pnpm/action-setup`); the migrate job uses `npx`.
 
 ## 12. Terraform 1.7.5 → 1.17, providers google/google-beta 5 → 8
 

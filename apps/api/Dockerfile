@@ -1,6 +1,7 @@
 # ─── Base ─────────────────────────────────────────────────────────────────────
 FROM node:26-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+# Node 25+ no longer bundles corepack
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────
@@ -32,7 +33,8 @@ RUN pnpm build
 
 # ─── Production ───────────────────────────────────────────────────────────────
 FROM node:26-alpine AS production
-RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+# Node 25+ no longer bundles corepack
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 ENV NODE_ENV=production

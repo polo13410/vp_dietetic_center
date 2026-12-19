@@ -3,6 +3,7 @@ import { UserRole } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PatientAccessService } from '../../common/access/patient-access.service';
+import { gaxiosError } from '../../test/gaxios-error';
 import { createMockUser, mockPrisma } from '../../test/setup';
 
 import { normalizeName, PatientPurgeService } from './patient-purge.service';
@@ -97,6 +98,13 @@ describe('PatientPurgeService', () => {
     expect(logged).toContain('(503)');
     // Ids and status codes only
     expect(logged).not.toMatch(/Dupont|Marie|a\.pdf|token/);
+  });
+
+  it('logs the status of a real gaxios error', async () => {
+    const warn = vi.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    storage.deletePrefix.mockRejectedValue(await gaxiosError(503));
+    await purge();
+    expect(warn.mock.calls.map(([m]) => String(m)).join('\n')).toContain('(503)');
   });
 
   it('waits a little longer before each new try', async () => {

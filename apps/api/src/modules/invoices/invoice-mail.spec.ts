@@ -2,6 +2,7 @@ import { BadGatewayException, BadRequestException, ForbiddenException, NotFoundE
 import { InvoiceRecipient, InvoiceType } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { gaxiosError } from '../../test/gaxios-error';
 import { createMockUser, mockAccess, mockPrisma } from '../../test/setup';
 
 import { buildInvoiceMime, InvoiceMailService } from './invoice-mail';
@@ -129,6 +130,16 @@ describe('InvoiceMailService', () => {
     await expect(service.send(user, 'inv-1', message, pdf)).rejects.toThrow(again);
     expect(mail.markRevoked).toHaveBeenCalledWith(user.id);
     expect(mockPrisma.invoice.update).not.toHaveBeenCalled();
+  });
+
+  it('reads a withdrawn access from a real gaxios error, a 401 included', async () => {
+    const again = 'Gmail a été déconnecté chez Google : reconnectez-le dans les réglages';
+    gmail.request.mockRejectedValueOnce(await gaxiosError(400, { error: 'invalid_grant' }));
+    await expect(service.send(user, 'inv-1', message, pdf)).rejects.toThrow(again);
+    gmail.request.mockRejectedValueOnce(await gaxiosError(401));
+    await expect(service.send(user, 'inv-1', message, pdf)).rejects.toThrow(again);
+    gmail.request.mockRejectedValueOnce(await gaxiosError(403));
+    await expect(service.send(user, 'inv-1', message, pdf)).rejects.toThrow("Gmail n'a pas accepté l'envoi");
   });
 
   it('refuses what is not a PDF, a subject on several lines and over-long texts', async () => {

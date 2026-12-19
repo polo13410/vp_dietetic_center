@@ -356,7 +356,7 @@ describe('AuditSurveillance', () => {
     expect(screen.queryByText('Non renseigné')).not.toBeInTheDocument();
   });
 
-  it('shows her pinned charts with their own period; one its source no longer knows says why', async () => {
+  it('shows her pinned charts on the page’s period; one its source no longer knows says why', async () => {
     const tile: ChartTile = { title: 'Accès par utilisateur', source: 'audit', metric: 'accesses', x: 'user', range: '7d' };
     const { user } = renderTab({
       tiles: [
@@ -365,8 +365,11 @@ describe('AuditSurveillance', () => {
       ],
     });
     const card = (await screen.findByRole('heading', { name: 'Accès par utilisateur' })).closest('section')!;
-    await waitFor(() => expect(card).toHaveTextContent('7 derniers jours'));
-    await waitFor(() => expect(chartCalls()).toContainEqual({ source: 'audit', metric: 'accesses', x: 'user', range: '7d' }));
+    // Pinned on 7 days, drawn on the page's 30: the period chosen at the top rules every chart
+    await waitFor(() =>
+      expect(chartCalls()).toContainEqual({ source: 'audit', metric: 'accesses', x: 'user', range: '2026-11-11..2026-12-10' }),
+    );
+    expect(chartCalls()).not.toContainEqual(expect.objectContaining({ range: '7d' }));
     const old = (await screen.findByRole('heading', { name: 'Ancien graphique' })).closest('section')!;
     expect(within(old).getByRole('alert')).toHaveTextContent('La mesure « reasons » n’existe pas.');
 

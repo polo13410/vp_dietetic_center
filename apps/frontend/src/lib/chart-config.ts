@@ -33,7 +33,7 @@ export const CHART_PARAMS = ['metric', 'x', 'by', 'range'] as const;
 
 const KEY = /^[a-zA-Z]{1,40}$/;
 const RANGE = /^[a-z0-9.-]{2,30}$/;
-const isTime = (x: string): x is ChartTimeBucket => (CHART_TIME_BUCKETS as readonly string[]).includes(x);
+export const isTime = (x: string): x is ChartTimeBucket => (CHART_TIME_BUCKETS as readonly string[]).includes(x);
 
 export const xKey = (x: ChartConfig['x']) => ('time' in x ? x.time : x.dimension);
 

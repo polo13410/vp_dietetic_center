@@ -45,9 +45,9 @@ describe('UsersPage', () => {
   it('lists the accounts by name, then sorts by a column', async () => {
     renderWithProviders(<UsersPage />);
     await screen.findByText('Valérie Pera');
-    expect(names()).toEqual(['SASophie Arnaud', 'AMAda Min', 'VPValérie Pera']);
+    expect(names()).toEqual(['Sophie Arnaud', 'Ada Min', 'Valérie Pera']);
     fireEvent.click(screen.getByRole('button', { name: 'Rôle' }));
-    expect(names()[0]).toBe('AMAda Min');
+    expect(names()[0]).toBe('Ada Min');
     expect(screen.getByRole('columnheader', { name: /Rôle/ })).toHaveAttribute('aria-sort', 'ascending');
   });
 
@@ -56,10 +56,10 @@ describe('UsersPage', () => {
     await screen.findByText('Valérie Pera');
     fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Statut' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Actif' }));
-    expect(names()).toEqual(['AMAda Min', 'VPValérie Pera']);
+    expect(names()).toEqual(['Ada Min', 'Valérie Pera']);
     fireEvent.click(screen.getByRole('button', { name: 'Filtrer la colonne Double authentification' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'À configurer' }));
-    expect(names()).toEqual(['AMAda Min']);
+    expect(names()).toEqual(['Ada Min']);
     expect(screen.getByRole('status')).toHaveTextContent('2 filtres actifs · 1 ligne');
     fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
     expect(names()).toHaveLength(3);

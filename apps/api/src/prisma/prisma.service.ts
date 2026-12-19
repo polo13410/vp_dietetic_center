@@ -22,7 +22,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleInit() {
     await this.$connect();
-    this.logger.log('Database connected');
+    // The pg adapter connects lazily: prove the database answers, without holding up boot (an
+    // unreachable host could hang until the TCP timeout) and without crashing it if it is down
+    void this.$queryRaw`SELECT 1`.then(
+      () => this.logger.log('Database connected'),
+      (error: Error) => this.logger.error(`Database unreachable: ${error.message.replace(/\s+/g, ' ').trim()}`),
+    );
   }
 
   async onModuleDestroy() {

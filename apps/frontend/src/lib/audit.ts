@@ -77,9 +77,14 @@ export const SIGNAL_RULES: Record<SignalRule, string> = {
   account_change: 'Compte modifié',
 };
 
+// One formatter for every call: toLocaleDateString builds one each time
+const parisDays = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' });
+
 /** The day (YYYY-MM-DD) of an instant in Paris, as the API counts days. */
-export const parisDay = (date: string | Date) =>
-  new Date(date).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+export const parisDay = (date: string | Date) => {
+  const d = new Date(date);
+  return Number.isNaN(d.getTime()) ? String(d) : parisDays.format(d);
+};
 
 /** A security signal as listed by GET /audit-logs/signals (dates as ISO strings). */
 export interface SecuritySignal {

@@ -92,7 +92,6 @@ resource "google_sql_database_instance" "main" {
       # (roles/cloudsql.client) and client certificates. Direct password logins are refused.
       ipv4_enabled = true
       ssl_mode     = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
-      require_ssl  = true # legacy flag: provider v5 sends false by default, which conflicts with ssl_mode
     }
 
     # Light PITR: restore to any second of the last 3 days (WAL kept 3 days, a few cents a month
@@ -215,6 +214,9 @@ resource "google_cloud_run_v2_service" "api" {
   name     = "${var.env}-api"
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
+
+  # Terraform refuses to destroy or replace it (provider v6+ default, set explicitly)
+  deletion_protection = true
 
   template {
     service_account = local.api_sa
@@ -374,6 +376,9 @@ resource "google_cloud_run_v2_job" "api_migrate" {
   name     = "${var.env}-api-migrate"
   location = var.region
 
+  # Terraform refuses to destroy or replace it (provider v6+ default, set explicitly)
+  deletion_protection = true
+
   template {
     task_count = 1
 
@@ -448,6 +453,9 @@ resource "google_cloud_run_v2_service" "frontend" {
   name     = "${var.env}-frontend"
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
+
+  # Terraform refuses to destroy or replace it (provider v6+ default, set explicitly)
+  deletion_protection = true
 
   template {
     service_account = local.frontend_sa

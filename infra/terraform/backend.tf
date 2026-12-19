@@ -1,15 +1,15 @@
 terraform {
-  required_version = ">= 1.7"
+  required_version = ">= 1.17"
 
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 5.0"
+      version = "~> 8.0"
     }
     # Firebase Hosting resources only exist in the beta provider
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 5.0"
+      version = "~> 8.0"
     }
   }
 

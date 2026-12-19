@@ -117,8 +117,16 @@ export function chartError(config: ChartConfig, info: ChartSourceInfo): string |
   return null;
 }
 
-const day = (key: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${key.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { ...options, timeZone: 'UTC' });
+// One formatter per set of options: toLocaleDateString builds one per call, and an axis has hundreds
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+function day(key: string, options: Intl.DateTimeFormatOptions) {
+  const id = JSON.stringify(options);
+  let format = dayFormats.get(id);
+  if (!format) dayFormats.set(id, (format = new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: 'UTC' })));
+  const date = new Date(`${key.slice(0, 10)}T12:00:00Z`);
+  // A key that is no date (the axis is being changed) reads « Invalid Date », as toLocaleDateString did, instead of throwing
+  return Number.isNaN(date.getTime()) ? String(date) : format.format(date);
+}
 
 /** How a step of a time axis reads: « 3 déc. », « 3 déc. 14 h », « sem. du 30 nov. », « déc. 2026 ». */
 export function timeLabel(bucket: ChartTimeBucket, key: string, long = false): string {

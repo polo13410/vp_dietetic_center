@@ -65,9 +65,14 @@ export function formatTime(date: string | Date): string {
   return `${d.getHours()} h ${d.getMinutes().toString().padStart(2, '0')}`;
 }
 
+// Building a formatter is costly (toLocaleString builds one per call) and dashboards format hundreds of numbers
+const numberFormats = new Map<number, Intl.NumberFormat>();
+
 /** A number in French (« 1 400,3 »), with at most `digits` decimals. */
 export function formatNumber(value: number, digits = 2): string {
-  return value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
+  let format = numberFormats.get(digits);
+  if (!format) numberFormats.set(digits, (format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: digits })));
+  return format.format(value);
 }
 
 /**

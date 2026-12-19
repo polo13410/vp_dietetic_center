@@ -49,6 +49,9 @@ describe('chart config in the URL', () => {
     expect(timeLabel('hour', '2026-12-01T09')).toBe('1 déc. 9 h');
     expect(timeLabel('week', '2026-11-30', true)).toBe('semaine du 30 novembre');
     expect(timeLabel('month', '2026-12')).toBe('déc. 2026');
+    // A key that is no date (the axis is changing) reads as before instead of throwing
+    expect(timeLabel('day', 'user-1')).toBe('Invalid Date');
+    expect(parisDay('pas une date')).toBe('Invalid Date');
   });
 });
 

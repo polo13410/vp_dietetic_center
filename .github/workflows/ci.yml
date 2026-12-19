@@ -21,7 +21,7 @@ jobs:
     # Empty database: the migrations are applied to it, then the database tests run on it
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: vp_test
           POSTGRES_USER: vp_user
@@ -90,7 +90,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: vp_e2e
           POSTGRES_USER: vp_user

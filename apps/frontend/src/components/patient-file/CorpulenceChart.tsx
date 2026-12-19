@@ -50,6 +50,8 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
             <Tooltip
               labelFormatter={(age) => `${formatNumber(Number(age), 1)} ans`}
               formatter={(value, name) => [formatNumber(Number(value)), name]}
+              // Recharts 3 sorts by name by default: keep the curves from the top down, as drawn
+              itemSorter={() => 0}
               contentStyle={{ fontSize: 14, borderRadius: 8 }}
             />
             {CURVES.map((curve) => (

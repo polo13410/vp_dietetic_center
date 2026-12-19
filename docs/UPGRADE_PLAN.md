@@ -7,7 +7,7 @@ Checked the same day against the code and the npm registry: the versions, peer r
 
 ## TL;DR: order
 
-**Status 2026-12-19 (evening):** rows 1–12 are merged into `staging` and deployed there (#110–#126). Row 12 is applied to the staging state; the prod plan shows no changes (its apply is left to the owner). Row 13: steps 1–2 done (CI on Postgres 18, clone rehearsal); the upgrade itself waits for the prod release (#119) and a maintenance window. 14 stays blocked.
+**Status 2026-12-20:** rows 1–13 are done and in prod (#110–#131, prod release #119). Row 12 is applied to both states. Row 13: Cloud SQL upgraded to Postgres 18.7 on 2026-12-19, 22:23–23:06 UTC (43 min), after an on-demand backup `before-pg18` (id 1797718872912); `ANALYZE` run on both databases, both apps checked, both Terraform plans show no changes (#128). Only 14 is left, blocked upstream.
 
 | # | PR (branch) | What | Effort | Risk | Needs |
 |---|---|---|---|---|---|
@@ -23,7 +23,7 @@ Checked the same day against the code and the npm registry: the versions, peer r
 | 10 | **done #125** `chore/prisma7` | Prisma 7 + `@prisma/adapter-pg` + `prisma.config.ts` | 1 day + staging soak | **high**: every query, the migrate job, field encryption | ideally after 9 (one runtime major at a time) |
 | 11 | **done #126** `chore/node26` | Node 24 → 26 (CI, Dockerfiles, @types/node) | 1 h | low-medium | after 2–10 (every new major accepts Node 26) |
 | 12 | **done #123** `chore/terraform-upgrade` | Terraform 1.7.5 → 1.17 in CI, google/google-beta `~> 5.0` → `~> 8.0` | 2–4 h, applied by hand | medium (infra drift) | none; **required by 13** |
-| 13 | steps 1–2 **done #121** + rehearsal; `chore/postgres-18` | Cloud SQL POSTGRES_15 → 17/18, plus CI and docker-compose images | half a day + a maintenance window | **high**: one instance holds both staging and prod | 12; before Nov 2027 |
+| 13 | **done #121, #128** `chore/postgres-18` | Cloud SQL POSTGRES_15 → 17/18, plus CI and docker-compose images | half a day + a maintenance window | **high**: one instance holds both staging and prod | 12; before Nov 2027 |
 | 14 | `chore/ts7` | TypeScript 7 | ? | — | **blocked** upstream (see below) |
 
 You can run 1–7 in any order or in parallel. They touch disjoint `package.json` lines, but they share `pnpm-lock.yaml`, so merge them one at a time and rebase. 8 → 9 is a hard chain. Run 10, 12 and 13 alone, each with its own staging soak.

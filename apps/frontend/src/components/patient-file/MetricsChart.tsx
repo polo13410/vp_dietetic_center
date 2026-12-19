@@ -3,6 +3,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -11,11 +12,20 @@ import {
 } from 'recharts';
 
 import type { ChartPoint, ChartSeries } from '../../lib/measure-timeline';
-import { EVENT_CATEGORIES, type LifeEvent, METRICS } from '../../lib/patient-file';
+import { BMI_CATEGORIES, EVENT_CATEGORIES, type LifeEvent, METRICS, toneColor } from '../../lib/patient-file';
 import { cn, formatDate, formatLongDate, formatNumber } from '../../lib/utils';
 
 const DAY = 86_400_000;
 const SERIES: Record<ChartSeries, { label: string; unit: string }> = { ...METRICS, BMI: { label: 'IMC', unit: '' } };
+
+/** The BMI categories as zones of the chart, cut to the shown range; a zone too thin for its name stays unnamed. */
+function bmiZones([low, high]: [number, number]) {
+  const categories = Object.values(BMI_CATEGORIES);
+  return categories
+    .map((c, i) => ({ ...c, y1: Math.max(c.from, low), y2: Math.min(categories[i + 1]?.from ?? Infinity, high) }))
+    .filter((z) => z.y2 > z.y1)
+    .map((z) => ({ ...z, named: z.y2 - z.y1 >= (high - low) * 0.12 }));
+}
 
 /**
  * One measurement over time (weight, BMI, height, or the extra measurements), with the patient's life
@@ -90,6 +100,21 @@ export function MetricsChart({
       <div className={cn('relative h-64 w-full', className)} role="img" aria-label={`Courbe : ${label}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 12, right: 12, bottom: 0, left: -8 }}>
+            {series === 'BMI' &&
+              bmiZones(domain).map((z) => (
+                <ReferenceArea
+                  key={z.label}
+                  y1={z.y1}
+                  y2={z.y2}
+                  fill={toneColor(z.tone, true)}
+                  fillOpacity={1}
+                  label={
+                    z.named
+                      ? { value: z.label, position: 'insideTopRight', fill: toneColor(z.tone), fontSize: 12 }
+                      : undefined
+                  }
+                />
+              ))}
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis
               dataKey="t"

@@ -43,6 +43,8 @@
   --color-success-soft: hsl(var(--success-soft));
   --color-warning: hsl(var(--warning));
   --color-warning-soft: hsl(var(--warning-soft));
+  --color-orange: hsl(var(--orange));
+  --color-orange-soft: hsl(var(--orange-soft));
   --color-danger: hsl(var(--danger));
   --color-danger-soft: hsl(var(--danger-soft));
   --color-info: hsl(var(--info));
@@ -115,6 +117,8 @@
     --success-soft: 116.5 41.5% 92%; /* #E3F3E2 */
     --warning: 39.1 100% 27.1%; /* #8A5A00 */
     --warning-soft: 42.6 86.4% 91.4%; /* #FCF1D6 */
+    --orange: 24.1 84.4% 35.3%; /* #A64B0E, between warning and danger (obesity) */
+    --orange-soft: 24 85.4% 92%; /* #FCE7D9 */
     --danger: 3.8 66.7% 42.4%; /* #B42D24 */
     --danger-soft: 7.5 75% 93.7%; /* #FBE6E3 */
     --info: 203.9 64.6% 34.3%; /* #1F6390 */
@@ -176,6 +180,8 @@
     --success-soft: 143.6 37.8% 14.5%; /* #173322 */
     --warning: 39.9 76.5% 63.3%; /* #E9B95A */
     --warning-soft: 39 55.6% 14.1%; /* #382A10 */
+    --orange: 24.9 81.3% 68.6%; /* #F0A46E */
+    --orange-soft: 22.5 51.3% 15.3%; /* #3B2213 */
     --danger: 5.4 78.9% 72.2%; /* #F08A80 */
     --danger-soft: 4.7 45.2% 16.5%; /* #3D1A17 */
     --info: 206.9 69.9% 70%; /* #7DB8E8 */

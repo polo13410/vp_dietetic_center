@@ -2,11 +2,12 @@ import { cn } from '../../lib/utils';
 import { Badge } from '../ui/badge';
 
 /** Semantic tones from globals.css (docs/DESIGN.md § 1.2): strong text on a soft background */
-export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+export type BadgeTone = 'success' | 'warning' | 'orange' | 'danger' | 'info' | 'neutral';
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   success: 'bg-success-soft text-success border-success/25',
   warning: 'bg-warning-soft text-warning border-warning/25',
+  orange: 'bg-orange-soft text-orange border-orange/25',
   danger: 'bg-danger-soft text-danger border-danger/25',
   info: 'bg-info-soft text-info border-info/25',
   neutral: 'bg-neutral-soft text-neutral border-neutral/25',

@@ -7,8 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@vp/types': path.resolve(__dirname, '../../packages/types/src/index.ts'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@vp/types': path.resolve(import.meta.dirname, '../../packages/types/src/index.ts'),
     },
   },
   server: {
@@ -23,15 +23,5 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router'],
-          query: ['@tanstack/react-query'],
-          ui: ['@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu'],
-          charts: ['recharts'],
-        },
-      },
-    },
   },
 });

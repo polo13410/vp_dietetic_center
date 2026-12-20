@@ -195,23 +195,10 @@ export function MetricsChart({
               formatter={(_v, _name, item) => [describe(item.payload as (typeof data)[number]), label]}
               contentStyle={{ fontSize: 14, borderRadius: 8 }}
             />
-            {shownEvents.map((e) => (
-              <ReferenceLine
-                key={e.id}
-                x={new Date(e.date).getTime()}
-                stroke="hsl(var(--info))"
-                strokeDasharray="4 3"
-                label={(props: { viewBox?: { x?: number; y?: number } }) => (
-                  <EventMarker
-                    x={props.viewBox?.x ?? 0}
-                    y={props.viewBox?.y ?? 0}
-                    event={e}
-                    onShow={setHovered}
-                    onHide={() => setHovered((h) => (h?.event.id === e.id ? null : h))}
-                  />
-                )}
-              />
-            ))}
+            {eventLines(
+              shownEvents.map((e) => ({ event: e, x: new Date(e.date).getTime() })),
+              setHovered,
+            )}
             <Line
               type="monotone"
               dataKey="value"
@@ -230,23 +217,56 @@ export function MetricsChart({
       <p className="sr-only">
         {data.map((d) => `${formatLongDate(new Date(d.t))} : ${describe(d)}`).join(' ; ')}
       </p>
-      {shownEvents.length > 0 && (
-        <ul className="space-y-0.5 text-sm text-muted-foreground">
-          {shownEvents.map((e) => (
-            <li key={e.id}>
-              <span className="text-info" aria-hidden>
-                ◆
-              </span>{' '}
-              {formatLongDate(e.date, true)} · {e.title}
-            </li>
-          ))}
-        </ul>
-      )}
+      <EventList events={shownEvents} />
     </div>
   );
 }
 
-interface HoveredEvent {
+/**
+ * The life events as dashed lines across a chart, each with a ◆ that shows what happened on hover
+ * or focus. Elements, not a component: the chart reads its children directly.
+ */
+export function eventLines(
+  events: { event: LifeEvent; x: number }[],
+  setHovered: React.Dispatch<React.SetStateAction<HoveredEvent | null>>,
+) {
+  return events.map(({ event, x }) => (
+    <ReferenceLine
+      key={event.id}
+      x={x}
+      stroke="hsl(var(--info))"
+      strokeDasharray="4 3"
+      label={(props: { viewBox?: { x?: number; y?: number } }) => (
+        <EventMarker
+          x={props.viewBox?.x ?? 0}
+          y={props.viewBox?.y ?? 0}
+          event={event}
+          onShow={setHovered}
+          onHide={() => setHovered((h) => (h?.event.id === event.id ? null : h))}
+        />
+      )}
+    />
+  ));
+}
+
+/** The life events of a chart in words, under it. */
+export function EventList({ events }: { events: LifeEvent[] }) {
+  if (events.length === 0) return null;
+  return (
+    <ul className="space-y-0.5 text-sm text-muted-foreground">
+      {events.map((e) => (
+        <li key={e.id}>
+          <span className="text-info" aria-hidden>
+            ◆
+          </span>{' '}
+          {formatLongDate(e.date, true)} · {e.title}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export interface HoveredEvent {
   event: LifeEvent;
   x: number;
   y: number;
@@ -285,7 +305,7 @@ function EventMarker({
   );
 }
 
-function EventTooltip({ event, x, y }: HoveredEvent) {
+export function EventTooltip({ event, x, y }: HoveredEvent) {
   return (
     <div
       role="tooltip"

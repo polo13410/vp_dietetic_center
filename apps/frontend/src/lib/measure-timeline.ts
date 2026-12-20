@@ -36,21 +36,37 @@ export function heightChanges(measurements: Pick<TimelineMeasurement, 'type' | '
   return new Set(measurements.filter((m) => m.type === 'HEIGHT').map((m) => m.value)).size > 1;
 }
 
-/** A point of the charts: one measurement. */
+/** A point of the charts: one measurement, and for a weighing the BMI and the height it was computed with. */
 export interface ChartPoint {
   type: MetricType;
   value: number;
   measuredAt: string;
+  figures?: Pick<NonNullable<TimelineMeasurement['figures']>, 'minor' | 'height' | 'bmi'> | null;
+}
+
+/** A stretch of the weight curve where the BMI is computed with one height: its BMI zones are drawn in kg at that height. */
+export interface HeightRun {
+  from: number;
+  to: number;
+  heightCm: number;
 }
 
 /**
- * The height that turns the weight curve into a BMI one: the height used at the latest adult
- * weighing. Null for a child (their BMI is read on the corpulence chart) or without a height.
+ * The stretches of the weight curve (oldest weighing first, times in ms) with one height each: a
+ * weighing's height holds from it to the next weighing, the first one from `start`, the last one to
+ * `end`. A weighing without a height (or a child's, read on the corpulence chart) has no stretch.
  */
-export function adultHeight(measurements: TimelineMeasurement[]): number | null {
-  // Latest first: the first adult weighing with a height is the latest
-  const weighing = measurements.find((m) => m.figures?.height && !m.figures.minor);
-  return weighing?.figures?.height?.value ?? null;
+export function heightRuns(weighings: { t: number; heightCm: number | null }[], start: number, end: number): HeightRun[] {
+  const runs: HeightRun[] = [];
+  weighings.forEach((w, i) => {
+    const from = i === 0 ? start : w.t;
+    const to = i === weighings.length - 1 ? end : weighings[i + 1].t;
+    const last = runs.at(-1);
+    if (w.heightCm === null) return;
+    if (last && last.heightCm === w.heightCm && last.to === from) last.to = to;
+    else runs.push({ from, to, heightCm: w.heightCm });
+  });
+  return runs;
 }
 
 /** Whether any measurement of these types was taken. */

@@ -20,7 +20,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { coverageTerms, usePatientCoverages } from '../../lib/invoices';
-import { adultHeight, heightChanges } from '../../lib/measure-timeline';
+import { heightChanges } from '../../lib/measure-timeline';
 import {
   type Brief,
   FILE_ANCHORS,
@@ -344,7 +344,6 @@ function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size
             measurements={measurements}
             events={events}
             types={curves}
-            heightCm={adultHeight(measurements)}
             className={page ? 'h-64' : 'h-32'}
           />
         ) : (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { measureTimeline } from '../test/patient-fixtures';
 
-import { adultHeight, heightChanges, parseDecimal, timelineRows } from './measure-timeline';
+import { heightChanges, heightRuns, parseDecimal, timelineRows } from './measure-timeline';
 
 describe('measure timeline', () => {
   it('puts measurements and life events in one list, latest first', () => {
@@ -35,12 +35,20 @@ describe('measure timeline', () => {
     ).toBe(true);
   });
 
-  it('takes the height of the latest adult weighing for the BMI axis, never a child’s', () => {
-    const latest = measureTimeline.measurements.find((m) => m.figures?.height)!;
-    expect(adultHeight(measureTimeline.measurements)).toBe(latest.figures!.height!.value);
-    const child = measureTimeline.measurements.map((m) => (m.figures ? { ...m, figures: { ...m.figures, minor: true } } : m));
-    expect(adultHeight(child)).toBeNull();
-    expect(adultHeight(measureTimeline.measurements.map((m) => ({ ...m, figures: m.figures && { ...m.figures, height: null } })))).toBeNull();
+  it('draws the BMI zones of each weighing with its own height, from it to the next weighing', () => {
+    const weighings = [
+      { t: 10, heightCm: 170 },
+      { t: 20, heightCm: 180 },
+      { t: 30, heightCm: 180 },
+      { t: 40, heightCm: null },
+      { t: 50, heightCm: 185 },
+    ];
+    expect(heightRuns(weighings, 0, 60)).toEqual([
+      { from: 0, to: 20, heightCm: 170 },
+      { from: 20, to: 40, heightCm: 180 },
+      { from: 50, to: 60, heightCm: 185 },
+    ]);
+    expect(heightRuns([{ t: 10, heightCm: 170 }, { t: 20, heightCm: 170 }], 0, 30)).toEqual([{ from: 0, to: 30, heightCm: 170 }]);
   });
 
   it('reads a value typed with a comma', () => {

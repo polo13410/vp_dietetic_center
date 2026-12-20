@@ -2,7 +2,7 @@ import { Activity, Baby, Flag, ListOrdered, Pencil, Plus, Ruler, Scale, Trash2 }
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { adultHeight, hasAny, heightChanges, parseDecimal, type TimelineRow, timelineRows } from '../../lib/measure-timeline';
+import { hasAny, heightChanges, parseDecimal, type TimelineRow, timelineRows } from '../../lib/measure-timeline';
 import {
   EVENT_CATEGORIES,
   FILE_ANCHORS,
@@ -66,7 +66,6 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
                   measurements={measurements}
                   events={lifeEvents}
                   types={['WEIGHT']}
-                  heightCm={adultHeight(measurements)}
                   className="h-64"
                 />
               ) : (

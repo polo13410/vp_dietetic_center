@@ -5,7 +5,11 @@ import { cn, formatLongDate, formatNumber } from '../../lib/utils';
 
 type CurveKey = Exclude<keyof IotfRow, 'age'>;
 
-/** Below 2 years the IOTF has no cut-off: only the two lines the carnet de santé extends. */
+/**
+ * Below 2 years the IOTF has no cut-off: only the two lines the carnet de santé extends. Their zones
+ * are coloured too, as on the PNNS chart: above IOTF-25 overweight (obesity included), between them
+ * normal, below IOTF-17 thinness.
+ */
 const IOTF_START = 2;
 
 /**
@@ -35,8 +39,8 @@ const ZONES: { class: IotfClass; range: string }[] = [
 const soft = (c: IotfClass) => toneColor(IOTF_CLASSES[c].tone, true);
 
 type Point = CorpulenceChartData['points'][number] & { age: number };
-/** One age of the chart: curve values (`z_…` for the zones, from 2 years only), or one of the patient's measurements. */
-type Row = { age: number; point?: Point } & Partial<Record<CurveKey | `z_${CurveKey}` | 'bmi', number>>;
+/** One age of the chart: curve values, or one of the patient's measurements. */
+type Row = { age: number; point?: Point } & Partial<Record<CurveKey | 'bmi', number>>;
 
 /**
  * Curves and measurements on one list of ages, so hovering lands on each measurement (a measurement
@@ -46,13 +50,7 @@ function chartRows(data: CorpulenceChartData, points: Point[]): Row[] {
   const curves = new Map<number, Row>();
   const at = (age: number) => curves.get(age) ?? curves.set(age, { age }).get(age)!;
   data.early.forEach(({ age, overweight, thinness2 }) => Object.assign(at(age), { overweight, thinness2 }));
-  data.cutoffs.forEach(({ age, ...values }) => {
-    const row = at(age);
-    for (const key of Object.keys(values) as CurveKey[]) {
-      row[key] = values[key];
-      row[`z_${key}`] = values[key];
-    }
-  });
+  data.cutoffs.forEach(({ age, ...values }) => Object.assign(at(age), values));
   return [...curves.values(), ...points.map((p) => ({ age: p.age, bmi: p.bmi, point: p }))].sort((a, b) => a.age - b.age);
 }
 
@@ -84,12 +82,22 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
           <ComposedChart data={rows} margin={{ top: 12, right: 12, bottom: 4, left: -8 }}>
             {/* Painted from the top: each curve's area covers what is under it with the zone below it */}
             <ReferenceArea x1={IOTF_START} x2={18} y1={domain[0]} y2={domain[1]} fill={soft('OBESITY')} fillOpacity={1} />
+            {data.early.length > 0 && (
+              <ReferenceArea
+                x1={data.early[0].age}
+                x2={IOTF_START}
+                y1={domain[0]}
+                y2={domain[1]}
+                fill={soft('OVERWEIGHT')}
+                fillOpacity={1}
+              />
+            )}
             {CURVES.flatMap((curve) =>
               curve.below
                 ? [
                     <Area
                       key={curve.key}
-                      dataKey={`z_${curve.key}`}
+                      dataKey={curve.key}
                       connectNulls
                       baseValue={domain[0]}
                       fill={soft(curve.below)}
@@ -187,7 +195,8 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
           .join(' ; ')}
       </p>
       <p className="text-sm text-muted-foreground">
-        Avant 2 ans, les deux courbes montrent le pic de corpulence : elles ne définissent pas le surpoids. Références (
+        Avant 2 ans, seules IOTF-25 et IOTF-17 sont tracées, prolongées comme dans le carnet pour montrer le pic de corpulence :
+        les zones y sont indicatives. Références (
         {data.sex === 'F' ? 'filles' : 'garçons'}) : {data.sources.join(' ; ')}.
       </p>
     </div>

@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 
-import type { ChartPoint } from '../../lib/measure-timeline';
+import { type ChartPoint, heightRuns } from '../../lib/measure-timeline';
 import { BMI_CATEGORIES, EVENT_CATEGORIES, type LifeEvent, METRICS, type MetricType, toneColor } from '../../lib/patient-file';
 import { cn, formatDate, formatLongDate, formatNumber } from '../../lib/utils';
 
@@ -36,23 +36,21 @@ function bmiTicks([low, high]: [number, number]) {
 /**
  * One measurement over time (weight, height, or the extra measurements), with the patient's life
  * events drawn on it and listed underneath, so a change can be read against what was happening.
- * For an adult whose height is known, the weight curve is also the BMI one: at a fixed height the
- * BMI is the weight divided by the height squared, so a BMI axis on the right and the BMI zones,
- * converted to kg, are drawn on it.
+ * On an adult's weight curve the BMI zones are drawn in kg, each stretch with the height its
+ * weighings' BMI was computed with (the latest measured on or before that day), so a zone matches
+ * the BMI badge of the list. With one height for the whole curve, a BMI axis is also drawn on the
+ * right. Hovering a weighing gives its BMI and the height used.
  */
 export function MetricsChart({
   measurements,
   events = [],
   types,
-  heightCm,
   className,
 }: {
   measurements: ChartPoint[];
   events?: LifeEvent[];
   /** The measurements that can be shown; a choice appears when there are several */
   types: MetricType[];
-  /** An adult's height (see adultHeight): the weight curve gets its BMI axis and zones */
-  heightCm?: number | null;
   /** Height of the chart (default h-64) */
   className?: string;
 }) {
@@ -69,7 +67,13 @@ export function MetricsChart({
       measurements
         .filter((m) => m.type === series)
         .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))
-        .map((m) => ({ t: new Date(m.measuredAt).getTime(), value: m.value })),
+        .map((m) => ({
+          t: new Date(m.measuredAt).getTime(),
+          value: m.value,
+          bmi: m.figures?.bmi?.value ?? null,
+          height: m.figures?.height ?? null,
+          adult: m.figures ? !m.figures.minor : false,
+        })),
     [series, measurements],
   );
 
@@ -79,12 +83,25 @@ export function MetricsChart({
   const values = data.map((d) => d.value);
   const pad = Math.max((Math.max(...values) - Math.min(...values)) * 0.2, 1);
   const domain: [number, number] = [Math.floor(Math.min(...values) - pad), Math.ceil(Math.max(...values) + pad)];
-  // shortcut: one height for the whole curve (the latest adult one), exact unless the adult height was re-measured differently
-  const squared = series === 'WEIGHT' && heightCm ? (heightCm / 100) ** 2 : null;
-  const bmiDomain: [number, number] | null = squared ? [domain[0] / squared, domain[1] / squared] : null;
-  const withBmi = (kg: number) => (squared ? ` · IMC ${formatNumber(kg / squared, 1)}` : '');
   const first = data[0].t;
   const last = data[data.length - 1].t;
+  const xDomain: [number, number] = [first - 7 * DAY, last + 7 * DAY];
+  const runs =
+    series === 'WEIGHT'
+      ? heightRuns(data.map((d) => ({ t: d.t, heightCm: d.adult ? (d.height?.value ?? null) : null })), ...xDomain)
+      : [];
+  // The BMI axis only holds when the whole curve has one height
+  const single = runs.length === 1 && runs[0].from === xDomain[0] && runs[0].to === xDomain[1] ? runs[0] : null;
+  const squared = single ? (single.heightCm / 100) ** 2 : null;
+  const bmiDomain: [number, number] | null = squared ? [domain[0] / squared, domain[1] / squared] : null;
+  const describe = (d: (typeof data)[number]) =>
+    `${formatNumber(d.value, 1)} ${unit}`.trim() +
+    (d.bmi && d.height
+      ? ` · IMC ${formatNumber(d.bmi)} · taille ${formatNumber(d.height.value)} cm` +
+        (d.height.measuredAt.slice(0, 10) === new Date(d.t).toISOString().slice(0, 10)
+          ? ''
+          : ` (mesurée le ${formatDate(new Date(d.height.measuredAt), 'dd/MM/yyyy')})`)
+      : '');
   const shownEvents = events.filter((e) => {
     const t = new Date(e.date).getTime();
     return t >= first - 30 * DAY && t <= last + 30 * DAY;
@@ -116,34 +133,38 @@ export function MetricsChart({
       <div
         className={cn('relative h-64 w-full', className)}
         role="img"
-        aria-label={`Courbe : ${label}${squared ? ', avec l’IMC' : ''}`}
+        aria-label={`Courbe : ${label}${runs.length > 0 ? ', avec l’IMC' : ''}`}
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 12, right: squared ? 0 : 12, bottom: 0, left: -8 }}>
-            {squared &&
-              bmiDomain &&
-              bmiZones(bmiDomain).map((z) => (
+            {runs.flatMap((run, r) => {
+              const sq = (run.heightCm / 100) ** 2;
+              return bmiZones([domain[0] / sq, domain[1] / sq]).map((z) => (
                 <ReferenceArea
-                  key={z.label}
-                  y1={z.y1 * squared}
-                  y2={z.y2 * squared}
+                  key={`${r}-${z.label}`}
+                  x1={run.from}
+                  x2={run.to}
+                  y1={z.y1 * sq}
+                  y2={z.y2 * sq}
                   // Converted to kg, a bound can pass the axis by a rounding error: clip it rather than drop the zone
                   ifOverflow="hidden"
                   fill={toneColor(z.tone, true)}
                   fillOpacity={1}
+                  // Named once, on the latest stretch
                   label={
-                    z.named
+                    z.named && r === runs.length - 1
                       ? { value: z.label, position: 'insideTopRight', fill: toneColor(z.tone), fontSize: 12 }
                       : undefined
                   }
                 />
-              ))}
+              ));
+            })}
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis
               dataKey="t"
               type="number"
               scale="time"
-              domain={[first - 7 * DAY, last + 7 * DAY]}
+              domain={xDomain}
               // Over a long history (weights entered from years before) the year matters more than the day
               tickFormatter={(t) => formatDate(new Date(t), last - first > 300 * DAY ? 'MM/yyyy' : 'dd/MM')}
               tick={{ fontSize: 13, fill: 'hsl(var(--muted-foreground))' }}
@@ -171,7 +192,7 @@ export function MetricsChart({
             )}
             <Tooltip
               labelFormatter={(t) => formatLongDate(new Date(Number(t)))}
-              formatter={(v) => [`${formatNumber(Number(v), 1)} ${unit}`.trim() + withBmi(Number(v)), label]}
+              formatter={(_v, _name, item) => [describe(item.payload as (typeof data)[number]), label]}
               contentStyle={{ fontSize: 14, borderRadius: 8 }}
             />
             {shownEvents.map((e) => (
@@ -207,7 +228,7 @@ export function MetricsChart({
 
       {/* Values and events in words too: nothing is only readable on hover */}
       <p className="sr-only">
-        {data.map((d) => `${formatLongDate(new Date(d.t))} : ${formatNumber(d.value, 1)} ${unit}`.trim() + withBmi(d.value)).join(' ; ')}
+        {data.map((d) => `${formatLongDate(new Date(d.t))} : ${describe(d)}`).join(' ; ')}
       </p>
       {shownEvents.length > 0 && (
         <ul className="space-y-0.5 text-sm text-muted-foreground">

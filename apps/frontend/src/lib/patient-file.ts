@@ -116,16 +116,19 @@ export interface TimelineMeasurement extends Measurement {
   figures: Consultation['figures'] | null;
 }
 
-/** The IOTF cut-offs at one exact age */
+/** The IOTF cut-offs at one exact age, from 2 years, with IOTF-35 (drawn only) */
 export interface IotfRow extends IotfCutoffsDto {
   age: number;
+  severeObesity: number;
 }
 
-/** Under 18: the patient's BMI against age on the IOTF curves (§ 3.1). */
+/** Under 18: the patient's BMI against age, on the curves of the carnet de santé (§ 3.1). */
 export interface CorpulenceChartData {
   sex: 'F' | 'M';
+  /** Before 2 years: only IOTF-25 and IOTF-17, extended as in the carnet (not a definition of overweight) */
+  early: Pick<IotfRow, 'age' | 'overweight' | 'thinness2'>[];
   cutoffs: IotfRow[];
-  points: { measurementId: string; measuredAt: string; ageYears: number; bmi: number }[];
+  points: { measurementId: string; measuredAt: string; ageYears: number; bmi: number; weightKg: number; heightCm: number }[];
   sources: string[];
 }
 

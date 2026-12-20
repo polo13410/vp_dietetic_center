@@ -1,12 +1,11 @@
 import type { CreateUserDto, TableSortKey, UpdateUserDto, UserDto } from '@vp/types';
-import { Pencil, Plus, Search, UserX, Users } from 'lucide-react';
+import { MoreHorizontal, Plus, Search, UserX } from 'lucide-react';
 import { useState } from 'react';
 
 import { UserFormDialog } from '../../components/admin/UserFormDialog';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { Section } from '../../components/shared/Section';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { ColumnFilter } from '../../components/shared/table/ColumnFilter';
 import { FilteredEmptyRow } from '../../components/shared/table/FilteredEmptyRow';
@@ -14,6 +13,14 @@ import { SortableHeader } from '../../components/shared/table/SortableHeader';
 import { TableFiltersBar } from '../../components/shared/table/TableFiltersBar';
 import { actionCell, cell, headCell, tableHead } from '../../components/shared/table/rhythm';
 import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
 import { Input } from '../../components/ui/input';
 import { LoadingSpinner } from '../../components/ui/loading-screen';
 import { useCurrentUser, useIsRole } from '../../hooks/useAuth';
@@ -136,7 +143,7 @@ export default function UsersPage() {
       <PageHeader
         area="users"
         title="Utilisateurs"
-        subtitle="Les personnes qui peuvent se connecter à l’application"
+        subtitle={users ? `${countLabel(users.length)} pouvant se connecter à l’application` : undefined}
         actions={
           <Button onClick={handleCreate}>
             <Plus /> Nouveau compte
@@ -144,17 +151,12 @@ export default function UsersPage() {
         }
       />
 
-      <Section
-        icon={Users}
-        title="Comptes"
-        description={users ? countLabel(users.length) : undefined}
-        flush
-      >
-        <div className="border-b border-border px-5 pb-5 sm:px-6">
+      <div className="space-y-6">
+        <Card className="flex flex-wrap items-center gap-3 p-3">
           <label htmlFor="users-search" className="sr-only">
             Rechercher un compte
           </label>
-          <div className="relative max-w-md">
+          <div className="relative min-w-[16rem] flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
               aria-hidden
@@ -168,124 +170,124 @@ export default function UsersPage() {
               className="pl-10"
             />
           </div>
-        </div>
+        </Card>
 
-        {isLoading ? (
-          <LoadingSpinner />
-        ) : !filtered?.length ? (
-          query ? (
-            <EmptyState
-              icon={UserX}
-              title="Aucun compte ne correspond à cette recherche"
-              description="Vérifiez l’orthographe du nom ou de l’adresse e-mail"
-              action={
-                <Button variant="outline" onClick={() => setSearch('')}>
-                  Effacer la recherche
-                </Button>
-              }
-            />
+        <Card className="overflow-hidden">
+          {isLoading ? (
+            <LoadingSpinner />
+          ) : !filtered?.length ? (
+            query ? (
+              <EmptyState
+                icon={UserX}
+                title="Aucun compte ne correspond à cette recherche"
+                description="Vérifiez l’orthographe du nom ou de l’adresse e-mail"
+                action={
+                  <Button variant="outline" onClick={() => setSearch('')}>
+                    Effacer la recherche
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                illustration="pear"
+                title="Aucun compte pour l’instant"
+                action={
+                  <Button onClick={handleCreate}>
+                    <Plus /> Nouveau compte
+                  </Button>
+                }
+              />
+            )
           ) : (
-            <EmptyState
-              illustration="pear"
-              title="Aucun compte pour l’instant"
-              action={
-                <Button onClick={handleCreate}>
-                  <Plus /> Nouveau compte
-                </Button>
-              }
-            />
-          )
-        ) : (
-          <>
-            <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[56rem] text-base">
-                <thead className={tableHead}>
-                  <tr>
-                    {HEADERS.map(([key, label]) => (
-                      <SortableHeader
-                        key={key}
-                        label={label}
-                        sortKey={key}
-                        sort={table.sort}
-                        onSort={table.toggle}
-                        filter={
-                          <ColumnFilter
-                            label={label}
-                            def={FILTERS[key]}
-                            value={table.filters[key]}
-                            onChange={(value) => table.setFilter(key, value)}
-                          />
-                        }
-                      />
-                    ))}
-                    <th scope="col" className={headCell}>
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {table.rows.length === 0 && (
-                    <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} />
-                  )}
-                  {table.rows.map((user) => (
-                    <tr key={user.id}>
-                      <td className={cell}>
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="-my-2.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-area-users-soft text-base font-semibold text-area-users"
-                            aria-hidden
-                          >
-                            {user.firstName[0]}
-                            {user.lastName[0]}
-                          </span>
+            <>
+              <TableFiltersBar activeCount={table.activeCount} onReset={table.reset} shown={table.rows.length} />
+              <div className="overflow-x-auto">
+                <table className="w-full text-base">
+                  <thead className={tableHead}>
+                    <tr className="border-b border-border">
+                      {HEADERS.map(([key, label]) => (
+                        <SortableHeader
+                          key={key}
+                          label={label}
+                          sortKey={key}
+                          sort={table.sort}
+                          onSort={table.toggle}
+                          filter={
+                            <ColumnFilter
+                              label={label}
+                              def={FILTERS[key]}
+                              value={table.filters[key]}
+                              onChange={(value) => table.setFilter(key, value)}
+                            />
+                          }
+                        />
+                      ))}
+                      <th scope="col" className={headCell}>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {table.rows.length === 0 && (
+                      <FilteredEmptyRow colSpan={HEADERS.length + 1} onReset={table.reset} />
+                    )}
+                    {table.rows.map((user) => (
+                      <tr key={user.id}>
+                        <td className={cell}>
                           <span className="font-medium">
                             {user.firstName} {user.lastName}
                           </span>
-                        </div>
-                      </td>
-                      <td className={cn(cell, 'text-muted-foreground')}>{user.email}</td>
-                      <td className={cn(cell, 'whitespace-nowrap')}>{ROLE_LABELS[user.role] ?? user.role}</td>
-                      <td className={cell}>
-                        {user.isActive ? (
-                          <StatusBadge status="ACTIVE" label="Actif" tone="success" />
-                        ) : (
-                          <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
-                        )}
-                      </td>
-                      <td className={cn(cell, 'text-muted-foreground')}>
-                        {user.twoFactorEnabledAt ? 'Active' : 'À configurer'}
-                      </td>
-                      <td className={actionCell}>
-                        <div className="flex items-center justify-end gap-2">
-                          <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
-                            <Pencil /> Modifier
-                          </Button>
-                          {user.twoFactorEnabledAt && user.id !== me?.id && (
-                            <Button variant="ghost" size="sm" onClick={() => setResetTarget(user)}>
-                              Réinitialiser la double authentification
-                            </Button>
+                        </td>
+                        <td className={cn(cell, 'whitespace-nowrap text-muted-foreground')}>{user.email}</td>
+                        <td className={cn(cell, 'whitespace-nowrap')}>{ROLE_LABELS[user.role] ?? user.role}</td>
+                        <td className={cell}>
+                          {user.isActive ? (
+                            <StatusBadge status="ACTIVE" label="Actif" tone="success" />
+                          ) : (
+                            <StatusBadge status="DISABLED" label="Désactivé" tone="danger" />
                           )}
-                          {user.isActive && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:bg-danger-soft hover:text-destructive"
-                              onClick={() => setDeleteTarget(user)}
-                            >
-                              Désactiver
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </Section>
+                        </td>
+                        <td className={cn(cell, 'text-muted-foreground')}>
+                          {user.twoFactorEnabledAt ? 'Active' : 'À configurer'}
+                        </td>
+                        <td className={cn(actionCell, 'text-right')}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Actions pour le compte de ${user.firstName} ${user.lastName}`}
+                              >
+                                <MoreHorizontal aria-hidden />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => handleEdit(user)}>Modifier</DropdownMenuItem>
+                              {user.twoFactorEnabledAt && user.id !== me?.id && (
+                                <DropdownMenuItem onClick={() => setResetTarget(user)}>
+                                  Réinitialiser la double authentification
+                                </DropdownMenuItem>
+                              )}
+                              {user.isActive && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem className="text-destructive" onClick={() => setDeleteTarget(user)}>
+                                    Désactiver le compte
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Card>
+      </div>
 
       <UserFormDialog
         open={formOpen}

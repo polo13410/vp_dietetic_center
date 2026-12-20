@@ -16,6 +16,7 @@ import {
   periodOf,
   valuesFor,
 } from '../../lib/audit-filters';
+import { isTime as isTimeAxis } from '../../lib/chart-config';
 import { apiMessage } from '../../lib/patient-import';
 import { ChartTileCard } from '../charts/ChartTileCard';
 import { CustomizableGrid } from '../shared/CustomizableGrid';
@@ -211,7 +212,7 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
             profile="lg"
             scope="Cette disposition est enregistrée sur votre compte."
             blocks={{
-              // Charts of the engine, on the page's period (pinned ones keep their own)
+              // Charts of the engine, on the page's period
               activity: {
                 render: () => (
                   <ChartTileCard
@@ -245,8 +246,16 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
                 ),
               },
             }}
+            // Pinned charts follow the page's period as the app's do: a timeline keeps the whole
+            // period, the rest narrows to the chosen day
             tile={(chart, edit) => (
-              <ChartTileCard tile={chart} filter={chartFilter} pickFor={pickFor} onChange={edit.change} onRemove={edit.remove} />
+              <ChartTileCard
+                tile={{ ...chart, range: span(isTimeAxis(chart.x) ? period : detailPeriod) }}
+                filter={chartFilter}
+                pickFor={pickFor}
+                onChange={(next) => edit.change({ ...next, range: chart.range })}
+                onRemove={edit.remove}
+              />
             )}
           />
         </>

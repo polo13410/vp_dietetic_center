@@ -1,8 +1,8 @@
-import { Activity, Baby, Flag, Gauge, ListOrdered, Pencil, Plus, Ruler, Scale, Trash2 } from 'lucide-react';
+import { Activity, Baby, Flag, ListOrdered, Pencil, Plus, Ruler, Scale, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { bmiSeries, hasAny, heightChanges, parseDecimal, type TimelineRow, timelineRows } from '../../lib/measure-timeline';
+import { hasAny, heightChanges, parseDecimal, type TimelineRow, timelineRows } from '../../lib/measure-timeline';
 import {
   EVENT_CATEGORIES,
   FILE_ANCHORS,
@@ -39,7 +39,7 @@ export const EXTRA_METRICS: MetricType[] = ['WAIST', 'HIP', 'BODY_FAT', 'MUSCLE_
 const ALL_METRICS = Object.keys(METRICS) as MetricType[];
 
 /**
- * The « Mesures » tab: the curves on top (weight with the life events, the BMI of the adult weighings,
+ * The « Mesures » tab: the curves on top (weight with the life events and, for an adult, its BMI axis and zones,
  * height when it changes, the child BMI-for-age chart under 18, the extra measurements), then one timeline, latest first, of every
  * measurement and life event. A measurement can be added at any date, before the follow-up too
  * (« à cette époque je faisais 70 kg »), and each row is corrected or deleted in place.
@@ -50,7 +50,6 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
   if (!timeline) return null;
   const { measurements, lifeEvents, corpulence } = timeline;
   const weighed = hasAny(measurements, ['WEIGHT']);
-  const bmi = bmiSeries(measurements);
 
   // Her layout (see PATIENT_LAYOUTS). A chart without data stays out, as before: a single growth
   // chart takes the whole width.
@@ -63,20 +62,17 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
           render: () => (
             <Section icon={Scale} title="Poids" id={FILE_ANCHORS.weight} size="compact">
               {weighed ? (
-                <MetricsChart measurements={measurements} events={lifeEvents} types={['WEIGHT']} className="h-64" />
+                <MetricsChart
+                  measurements={measurements}
+                  events={lifeEvents}
+                  types={['WEIGHT']}
+                  className="h-64"
+                />
               ) : (
                 <p className="text-base text-muted-foreground">
                   Pas encore de pesée. Ajoutez une mesure, même ancienne : elle apparaîtra sur la courbe.
                 </p>
               )}
-            </Section>
-          ),
-        },
-        bmi: {
-          available: bmi.length > 0,
-          render: () => (
-            <Section icon={Gauge} title="IMC" id="imc" size="compact">
-              <MetricsChart measurements={bmi} events={lifeEvents} types={['BMI']} className="h-64" />
             </Section>
           ),
         },
@@ -87,11 +83,11 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
               <Section
                 icon={Baby}
                 title="IMC de l’enfant selon l’âge"
-                description="Courbes de référence IOTF, avant 18 ans"
+                description="Courbes du carnet de santé (IOTF), de 0 à 18 ans"
                 id="corpulence"
                 size="compact"
               >
-                <CorpulenceChart data={corpulence} />
+                <CorpulenceChart data={corpulence} events={lifeEvents} />
               </Section>
             ),
         },
@@ -99,7 +95,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
           available: heightChanges(measurements),
           render: () => (
             <Section icon={Ruler} title="Taille" id={FILE_ANCHORS.height} size="compact">
-              <MetricsChart measurements={measurements} types={['HEIGHT']} className="h-64" />
+              <MetricsChart measurements={measurements} events={lifeEvents} types={['HEIGHT']} className="h-64" />
             </Section>
           ),
         },

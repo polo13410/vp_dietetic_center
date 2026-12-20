@@ -36,22 +36,37 @@ export function heightChanges(measurements: Pick<TimelineMeasurement, 'type' | '
   return new Set(measurements.filter((m) => m.type === 'HEIGHT').map((m) => m.value)).size > 1;
 }
 
-/** A curve of the charts: a measurement, or the BMI computed at each weighing. */
-export type ChartSeries = MetricType | 'BMI';
+/** A point of the charts: one measurement, and for a weighing the BMI and the height it was computed with. */
 export interface ChartPoint {
-  type: ChartSeries;
+  type: MetricType;
   value: number;
   measuredAt: string;
+  figures?: Pick<NonNullable<TimelineMeasurement['figures']>, 'minor' | 'height' | 'bmi'> | null;
+}
+
+/** A stretch of the weight curve where the BMI is computed with one height: its BMI zones are drawn in kg at that height. */
+export interface HeightRun {
+  from: number;
+  to: number;
+  heightCm: number;
 }
 
 /**
- * The BMI of each weighing, adults only: a child's raw BMI misleads, their curve is the IOTF chart
- * of the « Mesures » tab. Judged at each weighing, so a teenager followed into adulthood gets theirs.
+ * The stretches of the weight curve (oldest weighing first, times in ms) with one height each: a
+ * weighing's height holds from it to the next weighing, the first one from `start`, the last one to
+ * `end`. A weighing without a height (or a child's, read on the corpulence chart) has no stretch.
  */
-export function bmiSeries(measurements: TimelineMeasurement[]): ChartPoint[] {
-  return measurements.flatMap((m) =>
-    m.figures?.bmi && !m.figures.minor ? [{ type: 'BMI' as const, value: m.figures.bmi.value, measuredAt: m.measuredAt }] : [],
-  );
+export function heightRuns(weighings: { t: number; heightCm: number | null }[], start: number, end: number): HeightRun[] {
+  const runs: HeightRun[] = [];
+  weighings.forEach((w, i) => {
+    const from = i === 0 ? start : w.t;
+    const to = i === weighings.length - 1 ? end : weighings[i + 1].t;
+    const last = runs.at(-1);
+    if (w.heightCm === null) return;
+    if (last && last.heightCm === w.heightCm && last.to === from) last.to = to;
+    else runs.push({ from, to, heightCm: w.heightCm });
+  });
+  return runs;
 }
 
 /** Whether any measurement of these types was taken. */

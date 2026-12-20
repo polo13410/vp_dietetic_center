@@ -179,8 +179,6 @@ describe('MeasuresPanel', () => {
     // The adult BMI axis is not for a child: their BMI is read on the corpulence chart
     expect(screen.getByRole('img', { name: 'Courbe : Poids' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)' })).toBeInTheDocument();
-    expect(screen.getByText(/Références \(filles\) : Cole TJ et al\. BMJ 2000/)).toBeInTheDocument();
-    expect(screen.getByText(/Avant 2 ans, seules IOTF-25 et IOTF-17 sont tracées/)).toBeInTheDocument();
     // Weight and height in words too
     expect(screen.getByText(/IMC 22,96, 45 kg, 140 cm/)).toBeInTheDocument();
     const [weight] = rows();

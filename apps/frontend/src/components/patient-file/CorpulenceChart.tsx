@@ -58,9 +58,9 @@ function chartRows(data: CorpulenceChartData, points: Point[]): Row[] {
  * The corpulence chart of a child or teenager (§ 3.1), as in the carnet de santé: their BMI against
  * age from birth to 18, on the curves of their sex served by the API. From 2 years the IOTF cut-offs
  * (Cole et al.), the zones between them coloured like the IOTF badges; before 2 years only IOTF-25
- * and IOTF-17 extended with the French curves, to show the corpulence peak, without zones. Hovering
- * a measurement gives its weight and height. Values are also listed in words: nothing is only
- * readable on hover.
+ * and IOTF-17 extended with the French curves, to show the corpulence peak, with their zones. Hovering
+ * a measurement (and only a measurement) gives its weight and height. Values are also listed in
+ * words: nothing is only readable on hover.
  */
 export function CorpulenceChart({ data, className }: { data: CorpulenceChartData; className?: string }) {
   const points: Point[] = data.points.map((p) => ({ ...p, age: p.ageYears }));
@@ -130,11 +130,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
               stroke="hsl(var(--border))"
               width={44}
             />
-            <Tooltip
-              content={(props) => <CorpulenceTooltip {...props} />}
-              // Recharts 3 sorts by name by default: keep the curves from the top down, as drawn
-              itemSorter={() => 0}
-            />
+            <Tooltip content={(props) => <CorpulenceTooltip {...props} />} cursor={false} />
             {CURVES.map((curve) => (
               <Line
                 key={curve.key}
@@ -194,51 +190,27 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
           )
           .join(' ; ')}
       </p>
-      <p className="text-sm text-muted-foreground">
-        Avant 2 ans, seules IOTF-25 et IOTF-17 sont tracées, prolongées comme dans le carnet pour montrer le pic de corpulence :
-        les zones y sont indicatives. Références (
-        {data.sex === 'F' ? 'filles' : 'garçons'}) : {data.sources.join(' ; ')}.
-      </p>
     </div>
   );
 }
 
-interface TooltipEntry {
-  name?: unknown;
-  value?: unknown;
-  dataKey?: unknown;
-  payload?: unknown;
-}
-
-/** The age, then the patient's measurement when one is hovered (BMI, weight, height), then the curves. */
-function CorpulenceTooltip({ active, label, payload }: { active?: boolean; label?: unknown; payload?: readonly TooltipEntry[] }) {
-  if (!active || !payload?.length) return null;
-  const point = (payload[0]?.payload as Row | undefined)?.point;
-  const curves = payload.filter((e) => e.dataKey !== 'bmi' && typeof e.value === 'number');
+/** Only on one of the patient's measurements: its age, date, BMI, weight and height. Nothing between them. */
+function CorpulenceTooltip({ active, payload }: { active?: boolean; payload?: readonly { payload?: unknown }[] }) {
+  const point = active ? payload?.map((e) => (e.payload as Row | undefined)?.point).find(Boolean) : undefined;
+  if (!point) return null;
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
-      <p className="font-medium">{formatNumber(Number(label), 1)} ans</p>
-      {point && (
-        <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
-          <dt className="text-muted-foreground">Mesure</dt>
-          <dd>{formatLongDate(point.measuredAt)}</dd>
-          <dt className="text-muted-foreground">IMC</dt>
-          <dd className="font-medium">{formatNumber(point.bmi)}</dd>
-          <dt className="text-muted-foreground">Poids</dt>
-          <dd>{formatMetric('WEIGHT', point.weightKg)}</dd>
-          <dt className="text-muted-foreground">Taille</dt>
-          <dd>{formatMetric('HEIGHT', point.heightCm)}</dd>
-        </dl>
-      )}
-      {curves.length > 0 && (
-        <ul className="mt-1 space-y-0.5 text-muted-foreground">
-          {curves.map((e) => (
-            <li key={String(e.dataKey)} className="tabular-nums">
-              {String(e.name)} : {formatNumber(Number(e.value))}
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="font-medium">{formatNumber(point.age, 1)} ans</p>
+      <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
+        <dt className="text-muted-foreground">Mesure</dt>
+        <dd>{formatLongDate(point.measuredAt)}</dd>
+        <dt className="text-muted-foreground">IMC</dt>
+        <dd className="font-medium">{formatNumber(point.bmi)}</dd>
+        <dt className="text-muted-foreground">Poids</dt>
+        <dd>{formatMetric('WEIGHT', point.weightKg)}</dd>
+        <dt className="text-muted-foreground">Taille</dt>
+        <dd>{formatMetric('HEIGHT', point.heightCm)}</dd>
+      </dl>
     </div>
   );
 }

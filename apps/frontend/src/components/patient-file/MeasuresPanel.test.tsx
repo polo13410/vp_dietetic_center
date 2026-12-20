@@ -133,7 +133,7 @@ describe('MeasuresPanel', () => {
 
   it('draws the corpulence chart and names a child’s IOTF class', async () => {
     const child: MeasureTimeline = {
-      lifeEvents: [],
+      lifeEvents: measureTimeline.lifeEvents,
       measurements: [
         {
           ...measureTimeline.measurements[4],
@@ -181,6 +181,9 @@ describe('MeasuresPanel', () => {
     expect(screen.getByRole('img', { name: 'Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)' })).toBeInTheDocument();
     // Weight and height in words too
     expect(screen.getByText(/IMC 22,96, 45 kg, 140 cm/)).toBeInTheDocument();
+    // The life event of 2020 (at about 5 and a half) is drawn and listed on the corpulence chart too
+    const corpulenceBlock = screen.getByRole('img', { name: 'Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)' }).parentElement!;
+    expect(within(corpulenceBlock).getByText(/2020 · Grossesse/)).toBeInTheDocument();
     const [weight] = rows();
     expect(weight).toHaveTextContent('Surpoids (IOTF)');
     expect(weight).toHaveTextContent('formule adulte');

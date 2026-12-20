@@ -1,7 +1,20 @@
+import { useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { type CorpulenceChartData, formatMetric, IOTF_CLASSES, type IotfClass, type IotfRow, toneColor } from '../../lib/patient-file';
+import {
+  type CorpulenceChartData,
+  formatMetric,
+  IOTF_CLASSES,
+  type IotfClass,
+  type IotfRow,
+  type LifeEvent,
+  toneColor,
+} from '../../lib/patient-file';
 import { cn, formatLongDate, formatNumber } from '../../lib/utils';
+
+import { EventList, eventLines, EventTooltip, type HoveredEvent } from './MetricsChart';
+
+const YEAR = 365.25 * 86_400_000;
 
 type CurveKey = Exclude<keyof IotfRow, 'age'>;
 
@@ -62,8 +75,25 @@ function chartRows(data: CorpulenceChartData, points: Point[]): Row[] {
  * a measurement (and only a measurement) gives its weight and height. Values are also listed in
  * words: nothing is only readable on hover.
  */
-export function CorpulenceChart({ data, className }: { data: CorpulenceChartData; className?: string }) {
+export function CorpulenceChart({
+  data,
+  events = [],
+  className,
+}: {
+  data: CorpulenceChartData;
+  /** The patient's life events, drawn at their age like on the other curves */
+  events?: LifeEvent[];
+  className?: string;
+}) {
+  const [hovered, setHovered] = useState<HoveredEvent | null>(null);
   const points: Point[] = data.points.map((p) => ({ ...p, age: p.ageYears }));
+  // The age on an event's date, from any measurement's date and age (to the day or so: ages are rounded to 0.01)
+  const ref = points[0];
+  const shownEvents = ref
+    ? events
+        .map((event) => ({ event, x: ref.age + (new Date(event.date).getTime() - new Date(ref.measuredAt).getTime()) / YEAR }))
+        .filter(({ x }) => x >= 0 && x <= 18)
+    : [];
   const low = Math.min(
     ...data.cutoffs.map((r) => r.thinness3),
     ...data.early.map((r) => r.thinness2),
@@ -77,7 +107,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
 
   return (
     <div className="space-y-3">
-      <div className={cn('h-80 w-full', className)} role="img" aria-label="Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)">
+      <div className={cn('relative h-80 w-full', className)} role="img" aria-label="Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 12, right: 12, bottom: 4, left: -8 }}>
             {/* Painted from the top: each curve's area covers what is under it with the zone below it */}
@@ -131,6 +161,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
               width={44}
             />
             <Tooltip content={(props) => <CorpulenceTooltip {...props} />} cursor={false} />
+            {eventLines(shownEvents, setHovered)}
             {CURVES.map((curve) => (
               <Line
                 key={curve.key}
@@ -158,6 +189,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
             />
           </ComposedChart>
         </ResponsiveContainer>
+        {hovered && <EventTooltip {...hovered} />}
       </div>
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground" aria-label="Légende">
@@ -181,6 +213,7 @@ export function CorpulenceChart({ data, className }: { data: CorpulenceChartData
           <span className="inline-block w-5 border-t border-dashed border-muted-foreground" aria-hidden /> IOTF-35, obésité sévère
         </li>
       </ul>
+      <EventList events={shownEvents.map((e) => e.event)} />
       <p className="sr-only">
         {points
           .map(

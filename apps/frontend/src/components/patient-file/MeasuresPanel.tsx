@@ -87,7 +87,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
                 id="corpulence"
                 size="compact"
               >
-                <CorpulenceChart data={corpulence} />
+                <CorpulenceChart data={corpulence} events={lifeEvents} />
               </Section>
             ),
         },
@@ -95,7 +95,7 @@ export function MeasuresPanel({ patientId }: { patientId: string }) {
           available: heightChanges(measurements),
           render: () => (
             <Section icon={Ruler} title="Taille" id={FILE_ANCHORS.height} size="compact">
-              <MetricsChart measurements={measurements} types={['HEIGHT']} className="h-64" />
+              <MetricsChart measurements={measurements} events={lifeEvents} types={['HEIGHT']} className="h-64" />
             </Section>
           ),
         },

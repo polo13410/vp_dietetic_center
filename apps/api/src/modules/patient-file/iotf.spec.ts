@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IOTF_TABLE, iotfClass, iotfCutoffs } from './iotf';
+import { IOTF_CHART, IOTF_TABLE, iotfClass, iotfCutoffs } from './iotf';
 
 const KEYS = ['thinness3', 'thinness2', 'thinness1', 'overweight', 'obesity'] as const;
 
@@ -59,5 +59,35 @@ describe('IOTF cut-offs (Cole 2000 and 2007)', () => {
     expect(iotfClass(14.64, at10)).toBe('NORMAL');
     expect(iotfClass(19.84, at10)).toBe('OVERWEIGHT');
     expect(iotfClass(24, at10)).toBe('OBESITY');
+  });
+});
+
+describe('corpulence chart curves (carnet de santé 2018)', () => {
+  it.each(['M', 'F'] as const)('draws IOTF-35 above IOTF-30, reaching 35 at 18 (%s)', (sex) => {
+    const rows = IOTF_CHART[sex].cutoffs;
+    expect(rows).toHaveLength(33);
+    rows.forEach((row) => expect(row.severeObesity).toBeGreaterThan(row.obesity));
+    expect(rows.at(-1)?.severeObesity).toBe(35);
+  });
+
+  it('reads the published IOTF-35 values (Cole & Lobstein 2012)', () => {
+    expect(IOTF_CHART.M.cutoffs[0]).toMatchObject({ age: 2, severeObesity: 21.2 });
+    expect(IOTF_CHART.F.cutoffs[16]).toMatchObject({ age: 10, severeObesity: 28.36 });
+  });
+
+  it.each(['M', 'F'] as const)('extends IOTF-25 and IOTF-17 month by month before 2 years, joining the IOTF tables (%s)', (sex) => {
+    const early = IOTF_CHART[sex].early;
+    expect(early.map((r) => r.age)).toEqual(Array.from({ length: 24 }, (_, i) => Math.round(((i + 1) / 12) * 100) / 100));
+    expect(early.at(-1)).toEqual({ age: 2, overweight: IOTF_TABLE[sex][0].overweight, thinness2: IOTF_TABLE[sex][0].thinness2 });
+    // The corpulence peak around 9 months
+    const peak = early.reduce((a, b) => (b.overweight > a.overweight ? b : a));
+    expect(peak.age).toBeGreaterThanOrEqual(0.58);
+    expect(peak.age).toBeLessThanOrEqual(0.83);
+    early.forEach((row) => expect(row.overweight).toBeGreaterThan(row.thinness2));
+  });
+
+  it('keeps the carnet values at 1 month (the fade starts there)', () => {
+    expect(IOTF_CHART.F.early[0]).toEqual({ age: 0.08, overweight: 16.61, thinness2: 12.94 });
+    expect(IOTF_CHART.M.early[0]).toEqual({ age: 0.08, overweight: 17.13, thinness2: 13.07 });
   });
 });

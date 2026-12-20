@@ -272,7 +272,7 @@ describe('calculations (docs/REFONTE.md § 3.1)', () => {
       ],
     };
 
-    it('places each weight between 2 and 18 with the height of its date', () => {
+    it('places each weight before 18 with the height of its date', () => {
       const chart = corpulenceChart(boy, [
         { id: 'w2', value: 26, measuredAt: day('2024-01-01') },
         { id: 'w1', value: 19, measuredAt: day('2021-01-01') },
@@ -281,11 +281,18 @@ describe('calculations (docs/REFONTE.md § 3.1)', () => {
       ]);
       expect(chart?.sex).toBe('M');
       expect(chart?.cutoffs).toHaveLength(33);
+      expect(chart?.early).toHaveLength(24);
       expect(chart?.points).toEqual([
-        { measurementId: 'w1', measuredAt: day('2021-01-01'), ageYears: 5, bmi: 15.7 },
-        { measurementId: 'w2', measuredAt: day('2024-01-01'), ageYears: 8, bmi: 16.64 },
+        { measurementId: 'w1', measuredAt: day('2021-01-01'), ageYears: 5, bmi: 15.7, weightKg: 19, heightCm: 110 },
+        { measurementId: 'w2', measuredAt: day('2024-01-01'), ageYears: 8, bmi: 16.64, weightKg: 26, heightCm: 125 },
       ]);
       expect(chart?.sources[0]).toMatch(/Cole/);
+    });
+
+    it('places a baby’s weighings too, as in the carnet de santé', () => {
+      const baby = { sex: 'F' as const, dateOfBirth: day('2026-01-01'), heights: [{ value: 70, measuredAt: day('2026-10-01') }] };
+      const chart = corpulenceChart(baby, [{ id: 'w', value: 9, measuredAt: day('2026-10-01') }]);
+      expect(chart?.points).toEqual([{ measurementId: 'w', measuredAt: day('2026-10-01'), ageYears: 0.75, bmi: 18.37, weightKg: 9, heightCm: 70 }]);
     });
 
     it('is not drawn for an adult or without the sex', () => {

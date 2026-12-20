@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../lib/api';
@@ -46,12 +46,10 @@ describe('PatientRecap', () => {
     expect(screen.getByText(/depuis le bilan \(79 kg\)/)).toBeInTheDocument();
   });
 
-  it('switches the key figures curve between weight and BMI', async () => {
+  it('draws the BMI on the key figures weight curve, no separate BMI curve', async () => {
     renderWithProviders(<PatientRecap patientId={PATIENT_ID} />);
-    const pills = await screen.findByRole('group', { name: 'Mesure affichée' });
-    expect(within(pills).getAllByRole('button').map((b) => b.textContent)).toEqual(['Poids', 'IMC']);
-    fireEvent.click(within(pills).getByRole('button', { name: 'IMC' }));
-    expect(screen.getByRole('img', { name: 'Courbe : IMC' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Courbe : Poids, avec l’IMC' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Mesure affichée' })).not.toBeInTheDocument();
   });
 
   it('offers the height of a growing child, not their raw BMI', async () => {

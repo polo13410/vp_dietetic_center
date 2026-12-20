@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { measureTimeline } from '../test/patient-fixtures';
 
-import { bmiSeries, heightChanges, parseDecimal, timelineRows } from './measure-timeline';
+import { adultHeight, heightChanges, parseDecimal, timelineRows } from './measure-timeline';
 
 describe('measure timeline', () => {
   it('puts measurements and life events in one list, latest first', () => {
@@ -35,13 +35,12 @@ describe('measure timeline', () => {
     ).toBe(true);
   });
 
-  it('draws the BMI of each adult weighing, never a child’s raw BMI', () => {
-    const weights = measureTimeline.measurements.filter((m) => m.type === 'WEIGHT');
-    expect(bmiSeries(measureTimeline.measurements)).toEqual(
-      weights.map((m) => ({ type: 'BMI', value: m.figures!.bmi!.value, measuredAt: m.measuredAt })),
-    );
-    const child = weights.map((m) => ({ ...m, figures: { ...m.figures!, minor: true } }));
-    expect(bmiSeries(child)).toEqual([]);
+  it('takes the height of the latest adult weighing for the BMI axis, never a child’s', () => {
+    const latest = measureTimeline.measurements.find((m) => m.figures?.height)!;
+    expect(adultHeight(measureTimeline.measurements)).toBe(latest.figures!.height!.value);
+    const child = measureTimeline.measurements.map((m) => (m.figures ? { ...m, figures: { ...m.figures, minor: true } } : m));
+    expect(adultHeight(child)).toBeNull();
+    expect(adultHeight(measureTimeline.measurements.map((m) => ({ ...m, figures: m.figures && { ...m.figures, height: null } })))).toBeNull();
   });
 
   it('reads a value typed with a comma', () => {

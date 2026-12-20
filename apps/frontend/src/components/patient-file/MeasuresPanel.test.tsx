@@ -159,11 +159,15 @@ describe('MeasuresPanel', () => {
       ],
       corpulence: {
         sex: 'F',
-        cutoffs: [
-          { age: 12, thinness3: 13.39, thinness2: 14.28, thinness1: 15.62, overweight: 21.68, obesity: 26.67 },
-          { age: 12.5, thinness3: 13.65, thinness2: 14.56, thinness1: 15.93, overweight: 22.14, obesity: 27.24 },
+        early: [
+          { age: 0.75, overweight: 19.52, thinness2: 15.07 },
+          { age: 2, overweight: 18.02, thinness2: 13.9 },
         ],
-        points: [{ measurementId: 'm-0', measuredAt: '2026-06-01T00:00:00.000Z', ageYears: 12, bmi: 22.96 }],
+        cutoffs: [
+          { age: 12, thinness3: 13.39, thinness2: 14.28, thinness1: 15.62, overweight: 21.68, obesity: 26.67, severeObesity: 31.66 },
+          { age: 12.5, thinness3: 13.65, thinness2: 14.56, thinness1: 15.93, overweight: 22.14, obesity: 27.24, severeObesity: 32.33 },
+        ],
+        points: [{ measurementId: 'm-0', measuredAt: '2026-06-01T00:00:00.000Z', ageYears: 12, bmi: 22.96, weightKg: 45, heightCm: 140 }],
         sources: ['Cole TJ et al. BMJ 2000;320:1240 (surpoids, obésité)', 'Cole TJ et al. BMJ 2007;335:194 (minceur)'],
       },
     };
@@ -172,19 +176,24 @@ describe('MeasuresPanel', () => {
 
     expect(await screen.findByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Taille' })).toBeInTheDocument();
-    // The adult BMI curve is not for a child
-    expect(screen.queryByRole('heading', { name: 'IMC' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Seuils internationaux IOTF \(filles\) : Cole TJ et al\. BMJ 2000/)).toBeInTheDocument();
+    // The adult BMI axis is not for a child: their BMI is read on the corpulence chart
+    expect(screen.getByRole('img', { name: 'Courbe : Poids' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Courbe de corpulence (IMC selon l’âge, de 0 à 18 ans)' })).toBeInTheDocument();
+    expect(screen.getByText(/Références \(filles\) : Cole TJ et al\. BMJ 2000/)).toBeInTheDocument();
+    expect(screen.getByText(/Avant 2 ans, les deux courbes montrent le pic de corpulence/)).toBeInTheDocument();
+    // Weight and height in words too
+    expect(screen.getByText(/IMC 22,96, 45 kg, 140 cm/)).toBeInTheDocument();
     const [weight] = rows();
     expect(weight).toHaveTextContent('Surpoids (IOTF)');
     expect(weight).toHaveTextContent('formule adulte');
     expect(weight).toHaveTextContent('Calculé avec la taille du 1 juin : 140 cm');
   });
 
-  it('draws the BMI of an adult over time', async () => {
+  it('draws an adult’s BMI on the weight curve, with no separate BMI block', async () => {
     mocked.get.mockImplementation(apiGet(ROUTES) as never);
     renderWithProviders(<MeasuresPanel patientId={PATIENT_ID} />);
-    expect(await screen.findByRole('heading', { name: 'IMC' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Courbe : Poids, avec l’IMC' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'IMC' })).not.toBeInTheDocument();
   });
 
   it('guides when nothing was measured yet', async () => {
@@ -199,7 +208,7 @@ describe('MeasuresPanel', () => {
     expect(screen.queryByRole('heading', { name: 'IMC de l’enfant selon l’âge' })).not.toBeInTheDocument();
   });
 
-  it('keeps its layout by default: one block per row until a wide screen, the BMI and the height side by side', async () => {
+  it('keeps its layout by default: one block per row until a wide screen', async () => {
     const grown = {
       ...measureTimeline,
       measurements: [
@@ -212,8 +221,8 @@ describe('MeasuresPanel', () => {
     await screen.findByRole('list', { name: 'Frise des mesures' });
     expect(layoutBlocks()).toEqual([
       ['weight', 'col-span-12 lg:col-span-12'],
-      ['bmi', 'col-span-12 lg:col-span-6'],
-      ['height', 'col-span-12 lg:col-span-6'],
+      // Alone on its row: the full width
+      ['height', 'col-span-12 lg:col-span-12'],
       ['timeline', 'col-span-12 lg:col-span-12'],
     ]);
     expect(screen.getByRole('button', { name: 'Personnaliser' })).toBeInTheDocument();

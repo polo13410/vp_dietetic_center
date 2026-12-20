@@ -5,15 +5,15 @@
 import type { Sex } from '@prisma/client';
 
 import {
+  type EarlyChartRow,
+  IOTF_CHART,
   IOTF_MAX_AGE,
-  IOTF_MIN_AGE,
   IOTF_SOURCES,
-  IOTF_TABLE,
+  type IotfChartRow,
   type IotfClass,
   iotfClass,
   type IotfCutoffs,
   iotfCutoffs,
-  type IotfRow,
 } from './iotf';
 
 /** Adult BMI categories and the Black formula apply from this age on (§ 3.1). */
@@ -279,17 +279,19 @@ export function sessionSeries(
 
 export interface CorpulenceChart {
   sex: Sex;
-  /** The IOTF cut-offs of the patient's sex, every half year from 2 to 18 */
-  cutoffs: readonly IotfRow[];
-  /** The patient's BMI at each weight measured between 2 and 18 years, oldest first */
-  points: { measurementId: string; measuredAt: Date; ageYears: number; bmi: number }[];
+  /** Before 2 years, the two lines the carnet de santé extends (IOTF-25, IOTF-17) */
+  early: readonly EarlyChartRow[];
+  /** The IOTF cut-offs of the patient's sex and IOTF-35, every half year from 2 to 18 */
+  cutoffs: readonly IotfChartRow[];
+  /** The patient's BMI at each weight measured before 18 years, with the weight and height used, oldest first */
+  points: { measurementId: string; measuredAt: Date; ageYears: number; bmi: number; weightKg: number; heightCm: number }[];
   sources: readonly string[];
 }
 
 /**
- * The corpulence chart of § 3.1: the patient's BMI against age on the IOTF curves, when the sex
- * is known and the patient was weighed between 2 and 18 years with a height known at the time.
- * Null otherwise.
+ * The corpulence chart of § 3.1, as in the carnet de santé (0 to 18 years): the patient's BMI
+ * against age on the IOTF curves, when the sex is known and the patient was weighed before 18
+ * years with a height known at the time. Null otherwise.
  */
 export function corpulenceChart(
   patient: PatientBasis,
@@ -300,11 +302,14 @@ export function corpulenceChart(
     .sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime())
     .flatMap((w) => {
       const ageYears = exactAgeAt(patient.dateOfBirth, w.measuredAt);
-      if (ageYears === null || ageYears < IOTF_MIN_AGE || ageYears >= IOTF_MAX_AGE) return [];
-      const bmi = computeBmi(w.value, heightAt(patient.heights, w.measuredAt, false)?.value);
-      if (!bmi) return [];
-      return [{ measurementId: w.id, measuredAt: w.measuredAt, ageYears: round(ageYears, 2), bmi: bmi.value }];
+      if (ageYears === null || ageYears < 0 || ageYears >= IOTF_MAX_AGE) return [];
+      const height = heightAt(patient.heights, w.measuredAt, false);
+      const bmi = computeBmi(w.value, height?.value);
+      if (!bmi || !height) return [];
+      return [
+        { measurementId: w.id, measuredAt: w.measuredAt, ageYears: round(ageYears, 2), bmi: bmi.value, weightKg: w.value, heightCm: height.value },
+      ];
     });
   if (points.length === 0) return null;
-  return { sex: patient.sex, cutoffs: IOTF_TABLE[patient.sex], points, sources: IOTF_SOURCES };
+  return { sex: patient.sex, ...IOTF_CHART[patient.sex], points, sources: IOTF_SOURCES };
 }

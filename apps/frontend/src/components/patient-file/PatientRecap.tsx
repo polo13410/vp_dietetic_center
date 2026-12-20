@@ -20,7 +20,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { coverageTerms, usePatientCoverages } from '../../lib/invoices';
-import { bmiSeries, type ChartSeries, heightChanges } from '../../lib/measure-timeline';
+import { adultHeight, heightChanges } from '../../lib/measure-timeline';
 import {
   type Brief,
   FILE_ANCHORS,
@@ -28,6 +28,7 @@ import {
   fileFieldAnchor,
   formatDelta,
   formatMetric,
+  type MetricType,
   missingMessage,
   type PatientTab,
   patientTabLink,
@@ -287,8 +288,8 @@ function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size
   const { data: timeline } = useMeasureTimeline(brief.patient.id);
   const measurements = timeline?.measurements ?? [];
   const events = timeline?.lifeEvents ?? [];
-  // Weight, BMI and height, one at a time: their scales are too far apart to share an axis
-  const curves: ChartSeries[] = ['WEIGHT', 'BMI', ...(heightChanges(measurements) ? (['HEIGHT'] as const) : [])];
+  // Weight (with the adult's BMI on its right axis) and height, one at a time: their scales are too far apart to share an axis
+  const curves: MetricType[] = ['WEIGHT', ...(heightChanges(measurements) ? (['HEIGHT'] as const) : [])];
   const page = size === 'page';
   const weight = brief.metrics.find((m) => m.type === 'WEIGHT');
   const height = brief.metrics.find((m) => m.type === 'HEIGHT');
@@ -340,9 +341,10 @@ function KeyFigures({ brief, edit, size }: { brief: Brief; edit?: EditLink; size
         )}
         {weight ? (
           <MetricsChart
-            measurements={[...measurements, ...bmiSeries(measurements)]}
+            measurements={measurements}
             events={events}
             types={curves}
+            heightCm={adultHeight(measurements)}
             className={page ? 'h-64' : 'h-32'}
           />
         ) : (

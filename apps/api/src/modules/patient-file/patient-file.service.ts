@@ -251,7 +251,7 @@ export class PatientFileService {
   /**
    * The « Mesures » tab: every measurement, latest first, each weight with its BMI and BMR computed
    * with the height known on its date; the life events that annotate the curves; and, when the
-   * patient was weighed between 2 and 18 years, the IOTF corpulence chart (§ 3.1). Measurements
+   * patient was weighed before 18 years, the corpulence chart of the carnet de santé (§ 3.1). Measurements
    * taken in a session say which one (« Bilan », « Suivi 2 »…).
    */
   async getMeasureTimeline(user: AccessUser, patientId: string) {

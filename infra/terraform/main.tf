@@ -66,6 +66,32 @@ resource "google_artifact_registry_repository" "docker" {
   repository_id = "vp-dietetic"
   format        = "DOCKER"
   description   = "Docker images for VP Dietetic Center"
+
+  # Every deployment pushes images and nothing else removes them. A keep rule wins over the delete
+  # rule, and an image is never deleted while the index that references it is kept.
+  cleanup_policies {
+    id     = "delete-old"
+    action = "DELETE"
+    condition {
+      tag_state  = "ANY"
+      older_than = "2592000s" # 30 days
+    }
+  }
+  cleanup_policies {
+    id     = "keep-deployed"
+    action = "KEEP"
+    condition {
+      tag_state    = "TAGGED"
+      tag_prefixes = ["prod", "staging"]
+    }
+  }
+  cleanup_policies {
+    id     = "keep-recent"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 30 # per app: 10 builds, each stored as 3 versions (index, image, attestation)
+    }
+  }
 }
 
 # One small instance hosts both databases (vp_staging, vp_prod) to fit the budget.

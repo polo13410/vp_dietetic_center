@@ -144,7 +144,7 @@ function SidebarPanel({
     <aside
       aria-label="Menu principal"
       className={cn(
-        'flex shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200',
+        'sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r pt-[var(--app-top)] border-border bg-card transition-[width] duration-200',
         expanded ? 'w-64' : 'w-[4.75rem]',
         rail && 'hidden sm:flex',
         overlay && 'fixed inset-y-0 left-0 z-50 w-72 shadow-xl',

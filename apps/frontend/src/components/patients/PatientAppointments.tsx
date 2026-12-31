@@ -16,7 +16,7 @@ export function PatientAppointments({ appointments }: { appointments: PatientApp
       {sorted.length === 0 ? (
         <p className="px-4 pb-4 text-base text-muted-foreground">Aucun rendez-vous.</p>
       ) : (
-        <ul className="max-h-96 divide-y overflow-y-auto border-t">
+        <ul className="divide-y border-t">
           {sorted.map((appt) => (
             <li key={appt.id}>
               <Link

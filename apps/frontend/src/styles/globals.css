@@ -14,6 +14,19 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
 }
 
+/* A wide table scrolls sideways only: `overflow-x: auto` alone also makes it scroll up and down (by the
+   few px the touch areas below stick out), which held the swipe or the wheel instead of the page */
+@utility overflow-x-auto {
+  overflow-y: hidden;
+}
+
+/* Sticks under the header without a scroll of its own: a block taller than the screen (its height in
+   --block-h) first scrolls with the page to its end, then stays */
+@utility sticky-whole {
+  position: sticky;
+  top: min(var(--sticky-top) + 1rem, 100dvh - var(--block-h, 0px) - 1rem);
+}
+
 /* Palette, type scale and usage rules: docs/DESIGN.md. Every text pair below meets WCAG AA. */
 @theme inline {
   --color-background: hsl(var(--background));
@@ -152,6 +165,11 @@
     --area-audit-soft: 249.2 44.8% 94.3%; /* #ECEAF7 */
 
     --radius: 0.75rem;
+
+    /* Opaque band above the header, in the installed app only (see below) */
+    --app-top: 0px;
+    /* Under the header (h-16): where sticky content stops */
+    --sticky-top: calc(var(--app-top) + 4rem);
   }
 
   .dark {
@@ -214,6 +232,14 @@
     --area-audit-soft: 244.1 29.9% 19%; /* #24223F */
   }
 
+  /* On the home screen, iOS 26+ blurs the top of the page unless an opaque full-width bar taller than
+     10 px is fixed there */
+  @media (display-mode: standalone) and (pointer: coarse) {
+    :root {
+      --app-top: max(env(safe-area-inset-top), 12px);
+    }
+  }
+
   * {
     @apply border-border;
   }
@@ -222,9 +248,8 @@
     /* 16 px base: every rem-based size scales with the user's browser setting */
     font-size: 100%;
     -webkit-text-size-adjust: 100%;
-    /* No rubber band or pull-to-refresh on the page: in the app only `<main>` scrolls, and a swipe
-       chained to the page moved the whole app, sidebar included, on iPad and phones */
-    overscroll-behavior: none;
+    /* The page itself scrolls (pull-to-refresh works): what is scrolled to stops under the header */
+    scroll-padding-top: calc(var(--sticky-top) + 1rem);
   }
 
   /* iPad and phone: everything (text, spacing, components) at 75 %, the app felt zoomed in there.
@@ -258,7 +283,6 @@
   }
 
   body {
-    overscroll-behavior: none;
     @apply bg-background text-foreground font-sans text-base antialiased;
     font-feature-settings:
       'rlig' 1,

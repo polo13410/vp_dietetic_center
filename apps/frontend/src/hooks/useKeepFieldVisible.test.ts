@@ -31,7 +31,7 @@ describe('revealOffset', () => {
 });
 
 describe('scrollParent', () => {
-  it('finds the scrolling container, and never the page', () => {
+  it('finds the scrolling container, null when it is the page', () => {
     const main = document.createElement('main');
     main.style.overflowY = 'auto';
     const input = document.createElement('input');
@@ -71,6 +71,14 @@ describe('useKeepFieldVisible', () => {
     expect(main.scrollBy).toHaveBeenCalledTimes(1);
     expect(main.scrollBy).toHaveBeenCalledWith({ top: 900 + 44 - window.innerHeight + 24 });
     expect(windowScroll).not.toHaveBeenCalled();
+  });
+
+  it('scrolls the page when nothing around the field scrolls', () => {
+    const { main, input, windowScroll } = setup();
+    main.style.overflowY = 'visible';
+    act(() => input.focus());
+    act(() => vi.advanceTimersByTime(400));
+    expect(windowScroll).toHaveBeenCalledExactlyOnceWith({ top: 900 + 44 - window.innerHeight + 24 });
   });
 
   it('never scrolls while typing', () => {

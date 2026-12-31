@@ -74,8 +74,8 @@ export function toCalendarEvent(source: EventSource, { colorId }: { colorId?: st
   const invited = invitesPatient(source);
   const location = source.type === AppointmentType.IN_PERSON ? practiceAddress(source.practice) : undefined;
 
-  // The same for her and the invited patient: what it is, with whom, for whom
-  const summary = `Consultation - ${practitioner} - ${patient}`;
+  // The same for her and the invited patient: what it is, for whom, with whom
+  const summary = `Consultation - ${patient} - ${practitioner}`;
 
   const lines = [`Rendez-vous ${HOW[source.type]} avec ${practitioner}.`];
   if (source.practice?.phone) lines.push(`Téléphone du cabinet : ${source.practice.phone}`);

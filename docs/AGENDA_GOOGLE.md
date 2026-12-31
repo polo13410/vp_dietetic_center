@@ -49,7 +49,7 @@
    - en mode « Testing », le refresh token **expire au bout de 7 jours** : à exclure ;
    - **retenu** : passer l'app en **« In production » sans validation**. Google tolère une app non validée tant qu'elle sert un usage personnel : moins de 100 utilisateurs, tous connus de nous. Les jetons n'expirent pas. En contrepartie, chaque praticienne voit **une fois** l'écran « Google n'a pas validé cette application » quand elle connecte son agenda (« Paramètres avancés » → « Continuer »). La connexion à l'app (openid/email) n'est pas touchée : l'autorisation de l'agenda est demandée à part, dans Paramètres ;
    - plus tard, si l'app s'ouvre à d'autres cabinets : demander la validation Google (page de confidentialité publique sur un domaine vérifié, vidéo de démo, quelques jours à quelques semaines). Rien à changer dans le code.
-2. **Titre de l'événement.** Il est visible par le patient **et** par la praticienne. **Décidé le 2026-11-29 à la recette** : `Consultation - {Prénom Nom praticienne} - {Prénom Nom patient}`, le même qu'il soit invité ou non (plus clair pour tout le monde).
+2. **Titre de l'événement.** Il est visible par le patient **et** par la praticienne. **Décidé le 2026-12-31** (avant : la praticienne d’abord) : `Consultation - {Prénom Nom patient} - {Prénom Nom praticienne}`, le même qu'il soit invité ou non (plus clair pour tout le monde).
 3. **Case « Envoyer l'invitation au patient »** : cochée par défaut si le patient a un e-mail ? Proposition : oui, avec un réglage par praticienne pour changer ce défaut.
 4. **Rendez-vous existants à la connexion** : les importer dans Google (rendez-vous futurs, **sans** envoyer d'invitation) ? Proposition : oui, avec un bouton « Ajouter mes rendez-vous à venir ».
 

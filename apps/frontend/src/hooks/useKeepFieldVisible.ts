@@ -16,7 +16,7 @@ export function revealOffset(field: { top: number; bottom: number }, top: number
   return field.bottom - bottom + MARGIN;
 }
 
-/** What scrolls the field (`<main>`, a dialog), never the page: moving the page moves the whole app. */
+/** What scrolls the field when it is not the page: a dialog. */
 export function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
@@ -27,8 +27,8 @@ export function scrollParent(el: HTMLElement): HTMLElement | null {
 
 /**
  * Keeps the field being typed in visible above the iPad's virtual keyboard (docs/DESIGN.md § 5).
- * The app scrolls inside `<main>`, which the keyboard covers without resizing: once a field is
- * focused, and when the keyboard opens further, this scrolls it just above the keyboard if Safari
+ * The keyboard covers the page (or the dialog) without resizing it: once a field is focused, and
+ * when the keyboard opens further, this scrolls it just above the keyboard if Safari
  * left it hidden. Never while typing: Safari keeps the caret visible itself, and scrolling on
  * every key made the page jump. `keyboardInset` is the height hidden by the keyboard, to add
  * below the content so the last field can rise.
@@ -47,13 +47,17 @@ export function useKeepFieldVisible<T extends HTMLElement>() {
     const reveal = () => {
       const el = document.activeElement;
       if (!(el instanceof HTMLElement) || !root.contains(el) || !el.matches('input, textarea, select')) return;
-      const top = viewport?.offsetTop ?? 0;
-      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const scroller = scrollParent(el);
+      const screenTop = viewport?.offsetTop ?? 0;
+      const bottom = screenTop + (viewport?.height ?? window.innerHeight);
+      // The sticky header hides the top of the page, not of a dialog
+      const header = scroller ? 0 : parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const top = Math.max(screenTop, header);
       const rect = el.getBoundingClientRect();
       if (rect.height === 0) return; // not laid out (hidden)
       const offset = revealOffset(rect, top, bottom);
       // Instant: a smooth scroll measured while Safari scrolls too lands anywhere
-      if (offset !== 0) scrollParent(el)?.scrollBy?.({ top: offset });
+      if (offset !== 0) (scroller ?? window).scrollBy?.({ top: offset });
     };
     const revealLater = () => {
       clearTimeout(timer);

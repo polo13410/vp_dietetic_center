@@ -23,7 +23,7 @@ export function PatientAccessLog({ patientId }: { patientId: string }) {
       {entries.length === 0 ? (
         <p className="text-base text-muted-foreground">Aucun accès enregistré.</p>
       ) : (
-        <ul className="max-h-80 divide-y overflow-y-auto">
+        <ul className="divide-y">
           {entries.map((e) => (
             <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 py-2">
               <span className="w-44 shrink-0 text-sm tabular-nums text-muted-foreground">

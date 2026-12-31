@@ -35,7 +35,7 @@ export function Header() {
   }, [canSearch]);
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 sm:px-4 lg:px-6">
+    <header className="sticky top-[var(--app-top)] z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 sm:px-4 lg:px-6">
       {/* Phones have no icon rail: the menu opens from here */}
       <button
         type="button"

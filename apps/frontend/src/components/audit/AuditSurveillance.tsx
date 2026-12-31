@@ -136,7 +136,7 @@ export function AuditSurveillance({ audit }: { audit: AuditFilterState }) {
       <SignalList openJournal={showJournal} />
 
       {/* The scope of every figure below: stays in view while scrolling */}
-      <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-end gap-x-4 gap-y-3 border-b bg-background px-1 py-3">
+      <div className="sticky top-[var(--sticky-top)] z-25 -mx-1 flex flex-wrap items-end gap-x-4 gap-y-3 border-b bg-background px-1 py-3">
         <SegmentedControl label="Période" options={PRESETS} value={preset} onChange={choose} />
         {preset === 'dates' && (
           <>

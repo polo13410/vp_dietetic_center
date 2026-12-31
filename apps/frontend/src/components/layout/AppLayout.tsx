@@ -1,4 +1,5 @@
-import { Outlet, useLocation } from 'react-router';
+import { useEffect } from 'react';
+import { Outlet, useLocation, useNavigationType } from 'react-router';
 
 import { useThemeFromAccount } from '../../hooks/useMe';
 import { SignalsBanner } from '../audit/SignalsBanner';
@@ -8,19 +9,25 @@ import { PageShell } from './PageShell';
 import { Sidebar } from './Sidebar';
 
 export function AppLayout() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const navigationType = useNavigationType();
   useThemeFromAccount();
 
-  // Only `main` scrolls; the page itself never does. `relative` makes `main` (and the frame
-  // around it) the containing block of absolutely positioned content such as `sr-only` labels
-  // and radios: otherwise they are placed against the viewport at their spot in the long page,
-  // stretch the document and make the whole page scroll, sidebar included (REFONTE lot 12).
+  // A new page starts at its top; « Back » keeps the position the browser restores, a hash its block
+  useEffect(() => {
+    if (navigationType !== 'POP' && !hash) window.scrollTo(0, 0);
+    // Only when the page changes
+  }, [pathname]);
+
+  // The page itself scrolls, the sidebar and the header stick: no inner area can hold the scroll, and
+  // Safari's own gestures work (docs/DESIGN.md § 5). `clip`, unlike `hidden`, keeps `sticky` working.
   return (
-    <div className="relative flex h-dvh overflow-hidden bg-background">
+    <div className="relative flex min-h-dvh bg-background">
+      <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[var(--app-top)] bg-card" />
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col pt-[var(--app-top)]">
         <Header />
-        <main className="relative flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="relative flex-1 overflow-x-clip">
           <PageShell>
             {/* Admins see unacknowledged security signals on every page but the one that lists them */}
             {pathname !== '/admin/audit' && <SignalsBanner />}

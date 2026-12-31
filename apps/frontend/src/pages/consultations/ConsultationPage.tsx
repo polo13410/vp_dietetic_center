@@ -74,8 +74,7 @@ function SessionScreen({ session }: { session: Consultation }) {
     setStarted(true);
     // « Back » or a reload now lands on the séance, not on time 1 again
     navigate(location.pathname, { replace: true, state: null });
-    const main = rootRef.current?.closest('main');
-    if (main && typeof main.scrollTo === 'function') main.scrollTo({ top: 0 });
+    window.scrollTo(0, 0);
   };
 
   const changePanel = (open: boolean) => {

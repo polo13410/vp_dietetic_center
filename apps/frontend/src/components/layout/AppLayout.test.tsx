@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppLayout } from './AppLayout';
@@ -10,7 +10,7 @@ vi.mock('../audit/SignalsBanner', () => ({ SignalsBanner: () => <p>signaux</p> }
 vi.mock('../../hooks/useMe', () => ({ useThemeFromAccount: () => undefined }));
 
 describe('AppLayout', () => {
-  it('scrolls the content only, and contains absolutely positioned content such as sr-only inputs', () => {
+  it('lets the page scroll: no inner area does, absolutely positioned content stays in the page', () => {
     render(
       <MemoryRouter initialEntries={['/settings']}>
         <Routes>
@@ -22,11 +22,41 @@ describe('AppLayout', () => {
     );
 
     const main = screen.getByRole('main');
-    expect(main).toHaveClass('overflow-y-auto', 'overscroll-y-contain', 'relative');
-    // The frame never scrolls; without `relative` here and on `main`, an sr-only input at the
-    // bottom of a long page stretches the document and the whole page scrolls (Settings, lot 12).
-    expect(main.closest('.h-dvh')).toHaveClass('overflow-hidden', 'relative');
+    expect(main).toHaveClass('relative');
+    // `hidden` or `auto` here would scroll instead of the page, and unstick the header
+    for (let el: HTMLElement | null = main; el; el = el.parentElement) {
+      expect(el.className).not.toMatch(/overflow-(y-)?(auto|scroll|hidden)/);
+    }
     expect(main).toContainElement(screen.getByLabelText('Clair'));
+  });
+
+  it('starts a new page at its top, but leaves the position to the browser on « Back »', async () => {
+    const scrollTo = vi.mocked(window.scrollTo);
+    function Go() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button onClick={() => navigate('/b')}>suivant</button>
+          <button onClick={() => navigate('/c#poids')}>bloc</button>
+          <button onClick={() => navigate(-1)}>retour</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/a']}>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<Go />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByText('suivant'));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    fireEvent.click(screen.getByText('retour'));
+    fireEvent.click(screen.getByText('bloc'));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
   it('shows the security signals banner on every page but the access log', () => {

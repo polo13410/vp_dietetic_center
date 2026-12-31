@@ -15,6 +15,9 @@ class MockIntersectionObserver {
 }
 vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
 
+// Not in jsdom
+if (typeof window !== 'undefined') window.scrollTo = vi.fn();
+
 // Mock matchMedia (not in the files that run in Node, like the PDF tests)
 if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {

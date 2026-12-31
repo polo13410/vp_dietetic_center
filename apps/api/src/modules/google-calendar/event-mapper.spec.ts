@@ -24,7 +24,7 @@ describe('toCalendarEvent', () => {
     expect(toCalendarEvent(source)).toEqual({
       id: 'vp6f1c2d3e4b5a4c6d8e7f9a0b1c2d3e4f',
       status: 'confirmed',
-      summary: 'Consultation - Valérie Dupont - Martine Roux',
+      summary: 'Consultation - Martine Roux - Valérie Dupont',
       description:
         'Rendez-vous au cabinet avec Valérie Dupont.\nTéléphone du cabinet : 04 42 00 00 00\n' +
         'Pour déplacer ou annuler ce rendez-vous, contactez le cabinet.',
@@ -41,7 +41,7 @@ describe('toCalendarEvent', () => {
 
   it('keeps the same title when only the practitioner sees the event', () => {
     const event = toCalendarEvent({ ...source, invitePatient: false });
-    expect(event.summary).toBe('Consultation - Valérie Dupont - Martine Roux');
+    expect(event.summary).toBe('Consultation - Martine Roux - Valérie Dupont');
     expect(event.attendees).toEqual([]);
     expect(event.description).not.toContain('contactez');
   });

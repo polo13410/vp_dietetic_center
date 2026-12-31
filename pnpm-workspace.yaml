@@ -11,3 +11,6 @@ allowBuilds:
 overrides:
   effect: 3.22.4
   deepmerge-ts: ^8.0.2
+  # Dependabot: prisma and @nestjs/cli pin vulnerable versions exactly; drop once they move past these
+  mysql2: ^3.25.0
+  minimatch: ^11.0.25
